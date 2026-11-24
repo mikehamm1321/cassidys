@@ -4,11 +4,12 @@ import {
   DispatchCommandSchema,
   OrderSnapshotSchema,
   type DispatchCommand,
+  type DriverNeed,
   type OrderEventBody,
   type OrderSnapshot,
 } from '@cassidys/contracts';
 import { applyOrderEvents, type Clock, type IdGen } from '@cassidys/domain';
-import type { Transaction } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 import type { Db } from '../db';
 import type { Database } from '../schema';
 import { OrderStore } from '../orders/store';
@@ -16,6 +17,7 @@ import { OutboxQueue } from '../outbox/queue';
 import { LedgerStore } from '../accounting/ledger';
 import { allocateDeliveredCardTips } from '../accounting/card-tips';
 
+type Executor = Db | Transaction<Database>;
 const messages = {
   SHIFT_SETTLED: 'This driver has settled cash; close the shift before starting another',
   NOT_FOUND: 'Delivery run not found',
@@ -34,13 +36,119 @@ const messages = {
   FAILURE_REQUIRED: 'Report the failed delivery before resolving it',
   UNDELIVERED_STOPS:
     'Confirm each stop’s delivery before returning; unresolved stops need manager attention',
+  DRIVER_BANK_NOT_ISSUED: 'Give the driver their cash bank first (Drivers, Issue bank).',
+  DRIVER_NOT_CLOCKED_IN: 'The driver is not clocked in. Clock in first.',
 } as const;
+export type DispatchErrorKind = keyof typeof messages;
+/** Q-82: these two answer with their own code (no DISPATCH_ prefix): the screens offer the fix. */
+const OWN_CODE: ReadonlySet<DispatchErrorKind> = new Set([
+  'DRIVER_BANK_NOT_ISSUED',
+  'DRIVER_NOT_CLOCKED_IN',
+]);
 export class DispatchError extends Error {
-  constructor(readonly kind: keyof typeof messages) {
-    super(messages[kind]);
+  constructor(
+    readonly kind: DispatchErrorKind,
+    message?: string,
+  ) {
+    super(message ?? messages[kind]);
+  }
+  /** The API error code for this refusal. */
+  get apiCode(): string {
+    return OWN_CODE.has(this.kind) ? this.kind : `DISPATCH_${this.kind}`;
   }
 }
-type Executor = Db | Transaction<Database>;
+
+/** What a driver still needs before leaving on a run (Q-82, owner 2026-11-22). */
+export interface DriverReadiness {
+  /** In the order the refusal names them: clocking in comes first at the start of a shift. */
+  needs: DriverNeed[];
+}
+export const bankNotIssued = (name: string) =>
+  new DispatchError(
+    'DRIVER_BANK_NOT_ISSUED',
+    `Give ${name} their cash bank first (Drivers, ${name}, Issue bank).`,
+  );
+export const notClockedIn = (name: string) =>
+  new DispatchError('DRIVER_NOT_CLOCKED_IN', `${name} is not clocked in. Clock in first.`);
+
+/**
+ * Q-82: a driver leaves only when clocked in (an open time entry; a driver on a break still
+ * has one, so a break does not count as clocked out) and when a bank was issued for this
+ * driver shift (a BANK_ISSUED cash movement; it stays for the whole shift, through a clock
+ * out and back in). `lock` takes the open time entry FOR SHARE, so a CLOCK_OUT (which locks
+ * it FOR UPDATE, then refuses while a run is DEPARTED) cannot cross a departure: whichever
+ * commits first, the other sees it. A bank cannot be taken back, and ISSUE_BANK locks the
+ * driver shift row the departure already holds.
+ *
+ * No manager override on purpose: each fix is one tap (Clock in, Issue bank), so there is no
+ * PIN bypass to audit.
+ */
+export async function driverReadiness(
+  db: Executor,
+  locationId: string,
+  shift: { id: string; employeeId: string },
+  options: { lock?: boolean } = {},
+): Promise<DriverReadiness> {
+  let entry = db
+    .selectFrom('time_entries')
+    .select('id')
+    .where('location_id', '=', locationId)
+    .where('employee_id', '=', shift.employeeId)
+    .where('clock_out_at', 'is', null);
+  if (options.lock) entry = entry.forShare();
+  const clockedIn = (await entry.executeTakeFirst()) !== undefined;
+  const bank = await db
+    .selectFrom('driver_cash_movements')
+    .select('id')
+    .where('location_id', '=', locationId)
+    .where('shift_id', '=', shift.id)
+    .where(sql<string>`payload->>'type'`, '=', 'BANK_ISSUED')
+    .executeTakeFirst();
+  const needs: DriverNeed[] = [];
+  if (!clockedIn) needs.push('CLOCK_IN');
+  if (!bank) needs.push('CASH_BANK');
+  return { needs };
+}
+
+/** Throws the refusal for the first thing the driver still needs. */
+export function assertReady(readiness: DriverReadiness, name: string): void {
+  if (readiness.needs.includes('CLOCK_IN')) throw notClockedIn(name);
+  if (readiness.needs.includes('CASH_BANK')) throw bankNotIssued(name);
+}
+
+/** Many drivers at once, for the roster and the board (display only; DEPART re-checks). */
+export async function driversReadiness(
+  db: Executor,
+  locationId: string,
+  shifts: readonly { id: string; employeeId: string }[],
+  employeeIds: readonly string[] = [],
+): Promise<{ clockedIn: Set<string>; banked: Set<string> }> {
+  const employees = [...new Set([...employeeIds, ...shifts.map((s) => s.employeeId)])];
+  const shiftIds = shifts.map((s) => s.id);
+  const clocked = employees.length
+    ? await db
+        .selectFrom('time_entries')
+        .select('employee_id')
+        .where('location_id', '=', locationId)
+        .where('employee_id', 'in', employees)
+        .where('clock_out_at', 'is', null)
+        .execute()
+    : [];
+  const banks = shiftIds.length
+    ? await db
+        .selectFrom('driver_cash_movements')
+        .select('shift_id')
+        .distinct()
+        .where('location_id', '=', locationId)
+        .where('shift_id', 'in', shiftIds)
+        .where(sql<string>`payload->>'type'`, '=', 'BANK_ISSUED')
+        .execute()
+    : [];
+  return {
+    clockedIn: new Set(clocked.map((r) => r.employee_id)),
+    banked: new Set(banks.map((r) => r.shift_id)),
+  };
+}
 async function readRun(db: Executor, locationId: string, id: string) {
   const row = await db
     .selectFrom('delivery_runs')
@@ -213,7 +321,7 @@ export class DispatchStore {
         if (cashState?.settled_at) throw new DispatchError('SHIFT_SETTLED');
         const employee = await trx
           .selectFrom('employees')
-          .select(['active', 'role_id'])
+          .select(['active', 'role_id', 'display_name'])
           .where('location_id', '=', locationId)
           .where('id', '=', shift.employee_id)
           .forShare()
@@ -228,6 +336,16 @@ export class DispatchStore {
           .where('status', '=', 'DEPARTED')
           .executeTakeFirst();
         if (active) throw new DispatchError('DRIVER_BUSY');
+        // Q-82: clocked in and given a bank. Every way a run starts comes through here.
+        assertReady(
+          await driverReadiness(
+            trx,
+            locationId,
+            { id: shift.id, employeeId: shift.employee_id },
+            { lock: true },
+          ),
+          employee.display_name,
+        );
         const assigned = await trx
           .selectFrom('delivery_run_stops')
           .select('order_id')

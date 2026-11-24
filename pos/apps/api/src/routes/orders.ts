@@ -10,6 +10,7 @@ import {
   SubmitOrderRequestSchema,
   type OrderSnapshot,
 } from '@cassidys/contracts';
+import { TenderStore, type CancelAfterSaleRefusal } from '@cassidys/database';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith } from '../errors';
 import { commandContext } from '../orders/command-context';
@@ -25,6 +26,33 @@ import { replanQuietly } from './dispatch-plan';
  * accepts a manager override where Q-07 allows one.
  */
 const ParamsSchema = z.object({ id: z.uuid() });
+/** Q-81: each refusal of a cancel after the sale, in plain words for the terminal. */
+const CANCEL_REFUSALS: Record<CancelAfterSaleRefusal, [string, string]> = {
+  DAY_CLOSED: [
+    'ORDER_DAY_CLOSED',
+    "This order's business day is closed, so the sale stays on that day. Record the money given back as a refund on the payment record: it is recorded on today.",
+  ],
+  ON_RUN: [
+    'ORDER_ON_ACTIVE_RUN',
+    "This delivery is on a driver's run that is still out. While the run is out, the driver reports a problem on the stop and a manager cancels it from the run; once the driver is back, cancel it here.",
+  ],
+  DRIVER_CASH: [
+    'ORDER_HOLDS_DRIVER_CASH',
+    'A driver collected cash on this order and has not been cashed out yet. Cash the driver out first, then cancel the order and give the money back from the drawer.',
+  ],
+  CARD_READER: [
+    'ORDER_CARD_READER_PAYMENT',
+    'This order was paid on the POS card reader. That payment cannot be undone here, so the order cannot be cancelled here.',
+  ],
+  REFUNDED: [
+    'ORDER_ALREADY_REFUNDED',
+    'A refund is already recorded on this order. Record anything more given back as another refund; the order stays as it is.',
+  ],
+  CORRECTED: [
+    'ORDER_PAYMENT_CORRECTED',
+    'A payment on this order was changed between Cash and Credit. Record the money given back as a refund instead; the order stays as it is.',
+  ],
+};
 const ListQuerySchema = z.object({
   scheduled: z.enum(['ONLY', 'NONE']).optional(),
   status: z
@@ -148,6 +176,78 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
         requireStaff(request),
         commandContext(request),
       );
+      await kickPlanner(saved);
+      return visible(saved, request);
+    },
+  );
+
+  /**
+   * Q-81 (owner, 2026-11-22): re-open and cancel an order that has left the shop or is
+   * completed, with a manager's approval and a reason. The hub refuses it when the order's
+   * day is closed, its run is still out, or a payment on it could not be undone next.
+   */
+  app.post(
+    '/orders/:id/cancel-after-sale',
+    { config: { idempotency: { scope }, auth: {} } },
+    async (request) => {
+      const { id } = parseWith(ParamsSchema, request.params, 'params');
+      const body = parseWith(CancelOrderRequestSchema, request.body, 'body');
+      const db = app.db;
+      if (db === undefined) throw ApiError.unavailable('Cancelling needs the hub database');
+      const staff = requireStaff(request);
+      const saved = await service().cancelAfterSale(id, body, staff, commandContext(request), {
+        refuse: async (current) => {
+          const refusal = await new TenderStore(db, app.clock, app.idGen).cancelAfterSaleRefusal(
+            app.locationId,
+            current.id,
+            current.businessDate,
+          );
+          if (refusal !== null) throw ApiError.conflict(...CANCEL_REFUSALS[refusal]);
+        },
+        approverOf: async (overrideId) =>
+          (
+            await db
+              .selectFrom('manager_overrides')
+              .select('approved_by_employee_id')
+              .where('id', '=', overrideId)
+              .where('location_id', '=', app.locationId)
+              .where('consumed_at', 'is', null)
+              .executeTakeFirst()
+          )?.approved_by_employee_id,
+      });
+      const last = saved.revision;
+      const event = (await service().events(id)).find(
+        (e) => e.revision === last && e.event.type === 'OrderCancelledAfterSale',
+      )?.event;
+      // The order event is the durable record; this row puts it in the back-office audit log.
+      if (event?.type === 'OrderCancelledAfterSale')
+        try {
+          await db
+            .insertInto('audit_logs')
+            .values({
+              id: app.idGen.next(),
+              location_id: app.locationId,
+              actor_employee_id: staff.employee.id,
+              device_id: staff.deviceId,
+              action: 'ORDER_CANCELLED_AFTER_SALE',
+              target_type: 'order',
+              target_id: id,
+              reason: event.reason,
+              details: JSON.stringify({
+                from: event.from,
+                approvedBy: event.approvedBy,
+                overrideId: body.overrideId ?? null,
+                revision: last,
+              }),
+              request_id: null,
+            })
+            .execute();
+        } catch (error) {
+          request.log.warn(
+            { reason: error instanceof Error ? error.name : 'ERROR' },
+            'cancel after sale was not written to the audit log',
+          );
+        }
       await kickPlanner(saved);
       return visible(saved, request);
     },

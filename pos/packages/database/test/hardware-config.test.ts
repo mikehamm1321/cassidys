@@ -156,6 +156,85 @@ describe('parsing the printer file', () => {
       expect(message).toContain(part);
   });
 
+  it('reads a printer’s own drawer pulse, cut, feed and status check, and refuses what the code could not honour', () => {
+    const base = { name: 'Counter', profile: 'escpos', transport: 'TCP', host: '192.168.1.50' };
+    const ok = parseHardwareConfig({
+      printers: [
+        {
+          ...base,
+          drawer: { pin: 5, onMs: 120, offMs: 240 },
+          cut: 'full',
+          feedLines: 3,
+          statusCheck: true,
+        },
+      ],
+      stations: [],
+    });
+    expect(ok.printers[0]).toMatchObject({
+      drawer: { pin: 5, onMs: 120, offMs: 240 },
+      cut: 'full',
+      feedLines: 3,
+      statusCheck: true,
+    });
+    const refused = (printer: object): string => {
+      try {
+        parseHardwareConfig({ printers: [printer], stations: [] });
+        return '';
+      } catch (error) {
+        return (error as Error).message;
+      }
+    };
+    expect(refused({ ...base, drawer: { pin: 3, onMs: 50, offMs: 500 } })).toContain(
+      'Counter: drawer is',
+    );
+    expect(refused({ ...base, cut: 'tear' })).toContain('Counter: cut is partial, full or none');
+    expect(refused({ ...base, feedLines: 40 })).toContain('Counter: feedLines is 0 to 12');
+    // A Star printer's pulse is set in the printer; a status check needs ESC/POS on the network.
+    expect(
+      refused({ ...base, profile: 'star-line', drawer: { pin: 2, onMs: 50, offMs: 500 } }),
+    ).toContain('Counter: drawer is for an escpos printer');
+    expect(
+      refused({
+        name: 'Counter',
+        profile: 'escpos',
+        transport: 'WINDOWS',
+        queueName: 'POSBANK A11',
+        statusCheck: true,
+      }),
+    ).toContain('Counter: statusCheck is for an escpos printer on the network (TCP)');
+    expect(refused({ ...base, profile: 'star-line', statusCheck: true })).toContain(
+      'statusCheck is for',
+    );
+    // Switched off is the same as not set, on any printer.
+    expect(refused({ ...base, profile: 'star-line', statusCheck: false })).toBe('');
+  });
+
+  it('checks the one-printer file for a first test at home: the A11 on USB, 42 characters a line, the shop’s three stations on it', () => {
+    const raw = JSON.parse(
+      readFileSync(new URL('../seed/home-one-printer.example.json', import.meta.url), 'utf8'),
+    ) as unknown;
+    const config = parseHardwareConfig(raw);
+    // POSBANK's product page: 180 dpi, Font A 42 characters a line (not the default 48).
+    expect(config.printers).toEqual([
+      {
+        name: 'A11 (home test)',
+        profile: 'escpos',
+        transport: 'WINDOWS',
+        queueName: 'POSBANK A11',
+        columns: 42,
+        widthDots: 504,
+      },
+    ]);
+    // The shop's stations and routes, every one on the single printer and none with a backup.
+    expect(config.stations).toEqual(
+      shopStations({
+        makeLine: 'A11 (home test)',
+        appetizers: 'A11 (home test)',
+        drivers: 'A11 (home test)',
+      }).map(({ backup: _backup, ...station }) => station),
+    );
+  });
+
   it("checks the shop's example file: 5 Star printers, 3 paper stations, the default routes", () => {
     const raw = JSON.parse(
       readFileSync(new URL('../seed/shop-hardware.example.json', import.meta.url), 'utf8'),
@@ -272,6 +351,41 @@ describe.skipIf(!base)('applying the printer file', () => {
     ]);
   });
 
+  it('stores a printer’s own settings, and takes them off again when the file no longer has them', async () => {
+    const entry = {
+      name: 'Settings test',
+      profile: 'escpos',
+      transport: 'TCP',
+      host: '192.168.1.77',
+    };
+    const load = (printer: object) =>
+      applyHardwareConfig(db, {
+        locationId,
+        config: parseHardwareConfig({ printers: [printer], stations: [] }),
+        ids: systemIdGen,
+        now,
+      });
+    const stored = async () =>
+      (
+        await db
+          .selectFrom('printers')
+          .select('settings')
+          .where('location_id', '=', locationId)
+          .where('name', '=', 'Settings test')
+          .executeTakeFirstOrThrow()
+      ).settings;
+    await load({ ...entry, drawer: { pin: 5, onMs: 120, offMs: 240 }, cut: 'full', feedLines: 2 });
+    expect(await stored()).toEqual({
+      drawer: { pin: 5, onMs: 120, offMs: 240 },
+      cut: 'full',
+      feedLines: 2,
+    });
+    await load({ ...entry, statusCheck: true });
+    expect(await stored()).toEqual({ statusCheck: true });
+    await load(entry);
+    expect(await stored()).toEqual({});
+  });
+
   it("keeps the file's station order (the first takes food no route names)", async () => {
     await applyHardwareConfig(db, {
       locationId,
@@ -292,6 +406,56 @@ describe.skipIf(!base)('applying the printer file', () => {
     expect(order).toEqual([
       { name: 'Salads', sort: 1 },
       { name: 'Pizza line', sort: 2 },
+    ]);
+  });
+
+  it('Q-78 upgrade: loading the new example file switches off the old salads and sides routes', async () => {
+    const shop = (
+      await ensureLocation(db, {
+        slug: 'hw_upgrade',
+        name: 'Upgraded shop',
+        timeZone: 'America/Los_Angeles',
+        cutoff: '04:00',
+        ids: systemIdGen,
+      })
+    ).id;
+    const example = JSON.parse(
+      readFileSync(new URL('../seed/shop-hardware.example.json', import.meta.url), 'utf8'),
+    ) as { stations: { name: string; routes: { type: string; id?: string }[] }[] };
+    // The file as it was before Q-78: salads and sides went to the Appetizers printer.
+    const old = structuredClone(example);
+    const appetizers = old.stations.find((s) => s.name === 'Appetizers');
+    if (appetizers === undefined) throw new Error('no Appetizers station in the example');
+    appetizers.routes.push({ type: 'CATEGORY', id: 'salads' }, { type: 'CATEGORY', id: 'sides' });
+    const load = (file: unknown) =>
+      applyHardwareConfig(db, {
+        locationId: shop,
+        config: parseHardwareConfig(file),
+        ids: systemIdGen,
+        now,
+      });
+    const routes = () =>
+      db
+        .selectFrom('routing_rules as r')
+        .innerJoin('kitchen_stations as s', 's.id', 'r.station_id')
+        .select(['r.target_id', 'r.enabled'])
+        .where('s.location_id', '=', shop)
+        .where('s.name', '=', 'Appetizers')
+        .orderBy('r.target_id')
+        .execute();
+    await load(old);
+    expect((await routes()).filter((r) => r.enabled).map((r) => r.target_id)).toEqual([
+      'appetizers',
+      'salads',
+      'sandwiches',
+      'sides',
+    ]);
+    await load(example);
+    expect(await routes()).toEqual([
+      { target_id: 'appetizers', enabled: true },
+      { target_id: 'salads', enabled: false },
+      { target_id: 'sandwiches', enabled: true },
+      { target_id: 'sides', enabled: false },
     ]);
   });
 

@@ -26,6 +26,7 @@ import {
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { loginWithPin, seedStaff, staffHeaders, type StaffFixture } from './helpers/staff';
+import { readyDriver } from './helpers/ready-driver';
 
 /**
  * Backlog 19 (quality review 2026-11-15): cancelling a planned delivery, changing it to
@@ -109,9 +110,15 @@ describe.skipIf(!base)('order commands change the delivery plan at once (backlog
         { type: 'OPEN', shiftId, employeeId, bankCents: 0 },
         { actor, key: systemIdGen.next(), canManage: true },
       );
+      // Q-82: only a driver clocked in and given a bank stands in line.
+      await readyDriver(db, { locationId: location, shiftId, employeeId, clock });
       return { employeeId, shiftId, headers };
     };
-    const order = async (n: number, position: { latitude: number; longitude: number }) => {
+    const order = async (
+      n: number,
+      position: { latitude: number; longitude: number },
+      paymentStatus: OrderSnapshot['paymentStatus'] = 'UNPAID',
+    ) => {
       const at = clock.now().toISOString();
       const snapshot: OrderSnapshot = {
         id: systemIdGen.next(),
@@ -120,7 +127,7 @@ describe.skipIf(!base)('order commands change the delivery plan at once (backlog
         channel: 'PHONE',
         fulfillment: { type: 'DELIVERY', note: ADDRESS },
         fulfillmentStatus: 'READY',
-        paymentStatus: 'UNPAID',
+        paymentStatus,
         displayNumber: n,
         businessDate: '2026-11-14',
         cart: { lines: [], couponCodes: [], declinedComplimentary: [] },
@@ -314,7 +321,9 @@ describe.skipIf(!base)('order commands change the delivery plan at once (backlog
   it('"Out for delivery" by hand on a planned order takes it off the plan and the driver`s phone', async () => {
     const w = await world();
     const own = await w.driver();
-    const a = await w.order(1, grid(1, 0));
+    // Owner, 2026-11-22 (Q-83): only an order that owes nothing goes out by hand (this one is
+    // $0, settled as comped), and only by someone with the dispatch right (the owner here).
+    const a = await w.order(1, grid(1, 0), 'COMPED');
     await w.replan();
     expect(await stopsOf(w, own.headers)).toEqual([a.id]);
     const version = await w.planVersion(own.shiftId);
@@ -338,7 +347,8 @@ describe.skipIf(!base)('order commands change the delivery plan at once (backlog
 
   it('the manual path stays for a day with no driver shifts', async () => {
     const w = await world();
-    const a = await w.order(1, grid(1, 0));
+    // Q-83: paid (here $0, comped) and moved by the owner, who has the dispatch right.
+    const a = await w.order(1, grid(1, 0), 'COMPED');
     const out = await w.post(`/orders/${a.id}/fulfillment`, {
       expectedRevision: 1,
       action: 'OUT_FOR_DELIVERY',

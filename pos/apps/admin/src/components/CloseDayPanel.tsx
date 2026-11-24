@@ -3,8 +3,9 @@ import type {
   BusinessDayClose,
   BusinessDayReview,
   CloseBusinessDayRequest,
+  HeldMoneyKept,
 } from '@cassidys/contracts';
-import { closeBusinessDay } from '../api/daily-close';
+import { closeBusinessDay, keepHeldMoney } from '../api/daily-close';
 import { ApiError } from '../api/menu-admin';
 import { describeError } from '../state/useMenuEditor';
 import { dollars } from '../model/money';
@@ -36,13 +37,21 @@ export function CloseDayPanel({
     [error, setError] = useState<string>(),
     [refused, setRefused] = useState(false);
   const running = useRef(false);
+  const [keeping, setKeeping] = useState<Keeping>();
   // There is nothing to type here (no counted amounts: Q-40), but a ticked confirmation and,
   // above all, a close whose answer never came (its retry key lives only here) are lost by
   // leaving, so they join the shared question.
   useUnsavedWork(
     reviewed !== undefined && (confirmed || pending !== undefined)
       ? `the daily close for ${formatBusinessDate(reviewed.report.businessDate)}`
-      : undefined,
+      : keeping !== undefined && keeping.reason.trim() !== ''
+        ? `the reason the shop kept ${dollars(keeping.heldCents)}`
+        : undefined,
+  );
+  const keptTotal = (list: readonly { heldCents: number }[]) =>
+    list.reduce((sum, k) => sum + k.heldCents, 0);
+  const reviewedKept = (reviewed?.readiness.cancelledWithPayments ?? []).filter(
+    (h) => h.kept !== undefined && h.dayClosed !== true,
   );
   function reset() {
     setReviewed(undefined);
@@ -102,6 +111,12 @@ export function CloseDayPanel({
           Recorded payments: {dollars(reviewed.report.totals.tenders.shopNetCents)}. Check Cash,
           Credit and Online above.
         </p>
+        {reviewedKept.length > 0 && (
+          <p>
+            Payments include {dollars(keptTotal(reviewedKept))} the shop kept on cancelled orders.
+            The saved close lists them.
+          </p>
+        )}
         <p>
           Closing saves these totals permanently. If this is the current day, new orders, payments
           and No sale are blocked until the next business day. This does not settle the card
@@ -168,8 +183,16 @@ export function CloseDayPanel({
           })}{' '}
           ({view.report.timeZone}). These totals are frozen.
         </p>
+        {(view.close.keptMoney ?? []).length > 0 && (
+          <KeptList
+            kept={view.close.keptMoney ?? []}
+            total={keptTotal(view.close.keptMoney ?? [])}
+          />
+        )}
       </section>
     );
+  const held = view.readiness.cancelledWithPayments ?? [];
+  const blocking = held.filter((h) => h.blocks === true);
   return (
     <section className="reports-section" aria-label="Close readiness">
       <h3>Before closing</h3>
@@ -177,15 +200,24 @@ export function CloseDayPanel({
         <p>No unfinished work blocks this day.</p>
       ) : (
         <ul>
-          {view.readiness.openOrders > 0 && <li>{view.readiness.openOrders} unfinished orders</li>}
+          {view.readiness.openOrders > 0 && (
+            <li>{countOf(view.readiness.openOrders, 'unfinished order')}</li>
+          )}
           {view.readiness.pendingPayments > 0 && (
-            <li>{view.readiness.pendingPayments} pending payments</li>
+            <li>{countOf(view.readiness.pendingPayments, 'pending payment')}</li>
           )}
           {view.readiness.pendingRefunds > 0 && (
-            <li>{view.readiness.pendingRefunds} pending refunds</li>
+            <li>{countOf(view.readiness.pendingRefunds, 'pending refund')}</li>
           )}
           {view.readiness.unsettledDrivers > 0 && (
-            <li>{view.readiness.unsettledDrivers} unsettled drivers</li>
+            <li>{countOf(view.readiness.unsettledDrivers, 'unsettled driver')}</li>
+          )}
+          {blocking.length > 0 && (
+            <li>
+              {blocking.length === 1
+                ? '1 cancelled order still holds money'
+                : `${String(blocking.length)} cancelled orders still hold money`}
+            </li>
           )}
         </ul>
       )}
@@ -193,6 +225,76 @@ export function CloseDayPanel({
         Finish due orders, resolve pending card operations, and settle driver cash before closing.
         Orders scheduled for later days and drafts do not block close.
       </p>
+      {held.length > 0 && (
+        <div
+          className="reports-warning"
+          role={blocking.length > 0 ? 'alert' : undefined}
+          aria-label="Cancelled orders that still hold money"
+        >
+          <p>
+            <strong>Cancelled orders that still hold money.</strong> If the money went back to the
+            customer, record it: Orders, the order, Payments, Undo or Refund. If the shop kept it on
+            purpose (a deposit, a no-show charge), mark it kept. The day cannot close until each one
+            is done.
+          </p>
+          <ul>
+            {held.map((h) => {
+              const name = heldName(h);
+              const open = keeping?.orderId === h.orderId;
+              return (
+                <li key={h.orderId}>
+                  {name}
+                  {h.businessDate !== undefined && h.businessDate !== view.report.businessDate
+                    ? ` (${formatBusinessDate(h.businessDate)})`
+                    : ''}
+                  : {dollars(h.heldCents)}.{' '}
+                  {h.kept ? (
+                    <>
+                      Kept by the shop. Marked by {h.kept.employeeName}: {h.kept.reason}
+                    </>
+                  ) : h.dayClosed === true ? (
+                    'Its day is already closed, so it does not block this one.'
+                  ) : (
+                    <strong>Blocks the close.</strong>
+                  )}
+                  {h.blocks === true && canClose && !open && (
+                    <div>
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={keeping?.busy === true}
+                        onClick={() => {
+                          setKeeping({
+                            orderId: h.orderId,
+                            heldCents: h.heldCents,
+                            name,
+                            reason: '',
+                            key: crypto.randomUUID(),
+                            busy: false,
+                          });
+                        }}
+                      >
+                        The shop kept this money
+                      </button>
+                    </div>
+                  )}
+                  {open && (
+                    <KeepForm
+                      keeping={keeping}
+                      onChange={setKeeping}
+                      onDone={() => {
+                        setKeeping(undefined);
+                        onRefresh();
+                      }}
+                      onDenied={onDenied}
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       {canClose && (
         <button
           type="button"
@@ -207,5 +309,125 @@ export function CloseDayPanel({
         </button>
       )}
     </section>
+  );
+}
+
+interface Keeping {
+  orderId: string;
+  heldCents: number;
+  name: string;
+  reason: string;
+  /** One key per opened question: a retry after no answer cannot mark twice. */
+  key: string;
+  busy: boolean;
+  error?: string | undefined;
+}
+
+/** "1 unsettled driver", "4 unsettled drivers". */
+const countOf = (n: number, one: string) => `${String(n)} ${one}${n === 1 ? '' : 's'}`;
+
+function KeepForm({
+  keeping,
+  onChange,
+  onDone,
+  onDenied,
+}: {
+  keeping: Keeping;
+  onChange: (next: Keeping | undefined) => void;
+  onDone: () => void;
+  onDenied: (message: string) => void;
+}) {
+  const reason = keeping.reason.trim();
+  async function send() {
+    if (keeping.busy || reason === '') return;
+    onChange({ ...keeping, busy: true, error: undefined });
+    try {
+      await keepHeldMoney(keeping.orderId, { heldCents: keeping.heldCents, reason }, keeping.key);
+      onDone();
+    } catch (cause) {
+      if (cause instanceof ApiError && [401, 403].includes(cause.status)) {
+        onDenied(cause.message);
+        return;
+      }
+      onChange({ ...keeping, busy: false, error: `${describeError(cause)}.` });
+    }
+  }
+  return (
+    <div role="group" aria-label={`Mark ${keeping.name} kept`}>
+      <p>
+        Mark {dollars(keeping.heldCents)} on {keeping.name.toLowerCase()} as kept by the shop? Your
+        name and reason are recorded. Only recording the money returned can undo this.
+      </p>
+      <label className="field">
+        <span className="field-label">Why the shop kept it</span>
+        <input
+          className="input"
+          value={keeping.reason}
+          maxLength={200}
+          disabled={keeping.busy}
+          placeholder="e.g. Deposit kept, no-show charged"
+          onChange={(e) => {
+            onChange({ ...keeping, reason: e.target.value });
+          }}
+        />
+      </label>
+      {keeping.error !== undefined && (
+        <p role="alert" className="banner banner-error">
+          {keeping.error}
+        </p>
+      )}
+      <div className="reports-range">
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={keeping.busy || reason === ''}
+          onClick={() => {
+            void send();
+          }}
+        >
+          {keeping.busy ? 'Saving…' : 'Mark kept'}
+        </button>
+        <button
+          type="button"
+          className="btn"
+          disabled={keeping.busy}
+          onClick={() => {
+            onChange(undefined);
+          }}
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * "Order #57"; an order taken ahead and cancelled before its day has no number and no
+ * business day (Q-79): "An order taken ahead".
+ */
+function heldName(h: { displayNumber: number | null; businessDate?: string | undefined }): string {
+  if (h.displayNumber !== null) return `Order #${String(h.displayNumber)}`;
+  return h.businessDate === undefined ? 'An order taken ahead' : 'An order';
+}
+
+/** On the saved close and its printout: why payments exceed sales by these amounts. */
+function KeptList({ kept, total }: { kept: readonly HeldMoneyKept[]; total: number }) {
+  return (
+    <div aria-label="Money the shop kept">
+      <p>
+        <strong>Money the shop kept on cancelled orders: {dollars(total)}.</strong> Included in the
+        payments above, not in sales.
+      </p>
+      <ul>
+        {kept.map((k) => (
+          <li key={k.orderId}>
+            {heldName(k)}
+            {k.businessDate === undefined ? '' : ` (${formatBusinessDate(k.businessDate)})`}:{' '}
+            {dollars(k.heldCents)}. {k.reason}. Marked by {k.employeeName}.
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

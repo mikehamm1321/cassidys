@@ -390,6 +390,18 @@ it('purges a late authorization denial even after its paired request already fai
   expect(screen.queryByText(/Guest 1/)).toBeNull();
   await screen.findByText('Access removed');
 });
+it('a driver with no driver shift says so, and never "not clocked in" (D-4)', async () => {
+  // "Clocked in" is the time clock (Q-82). A driver who punched in but has no driver shift
+  // yet used to read "Not clocked in" here.
+  vi.mocked(getDriverRoster).mockResolvedValue({
+    drivers: [{ employeeId, name: 'Driver One', eligible: true, shift: null }],
+    truncated: false,
+  });
+  mount();
+  await screen.findByRole('button', { name: 'Choose Driver One' });
+  await screen.findByText('No driver shift yet');
+  expect(screen.queryByText('Not clocked in')).toBeNull();
+});
 it('never offers a driver whose active run is outside the displayed board', async () => {
   vi.mocked(getDriverRoster).mockResolvedValue({
     drivers: [

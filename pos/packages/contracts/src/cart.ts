@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { maskCardNumbers } from './card-numbers';
 import {
   ChannelSchema,
   FulfillmentTypeSchema,
@@ -52,7 +53,8 @@ export const CartLineSchema = z.object({
   combo: z
     .object({ comboId: MenuIdSchema, instance: z.string().min(1), slotId: MenuIdSchema })
     .optional(),
-  note: z.string().max(200).optional(),
+  // No card number rests in a note (card-numbers.ts).
+  note: z.string().max(200).transform(maskCardNumbers).optional(),
 });
 export type CartLine = z.infer<typeof CartLineSchema>;
 

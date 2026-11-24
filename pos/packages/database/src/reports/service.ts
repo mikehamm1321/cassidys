@@ -36,6 +36,8 @@ interface StatRow {
  *   timed from then, never from when it was taken. An order never fired is not measured.
  * - ready = the first OrderReady event. The kitchen screen's bump is per station and a
  *   printer-only station has none, so the order's own Ready step is the one every order has.
+ *   (Q-91: the bump that finishes the last station writes that same event; an order recalled
+ *   and bumped again is still timed to its first Ready.)
  * - out / delivered = the delivery run and stop that delivered it (dispatch store).
  * - picked up = the first OrderPickedUp event (pressed when the customer takes it).
  * A step out of order (a device clock behind) is not measured rather than counted negative.

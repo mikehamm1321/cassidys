@@ -13,7 +13,7 @@ import type { Database, KitchenStationsTable, PrintersTable } from '../schema';
 import { TenderStore } from '../accounting/tender';
 import { OutboxQueue } from '../outbox/queue';
 import { PrintJobStore } from './print-jobs';
-import { isDriversStation } from './shop-stations';
+import { counterItems, isDriversStation, loadStationRoutes } from './shop-stations';
 
 /**
  * The driver's receipt (owner 2026-11-14), built on the hub from the order as it is now and
@@ -60,7 +60,12 @@ export async function driverSlip(
           s.locationId,
           s.id,
         );
+  // Q-78: the same counter list the order board shows, from the hub's own routing.
+  const routes = s.quote.ok
+    ? (await loadStationRoutes(trx, s.locationId, [s.menuVersionId])).routes(s.menuVersionId)
+    : undefined;
   return driverReceipt(s, {
+    ...(s.quote.ok && routes ? { counter: counterItems(s.quote, routes) } : {}),
     columns: options.columns,
     timeZone: options.timeZone,
     sentAt: options.now.toISOString(),

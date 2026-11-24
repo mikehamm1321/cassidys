@@ -34,6 +34,7 @@ beforeEach(() => {
       },
     },
     activeRun: false,
+    returnedCents: 0,
     creditCents: 0,
     orders: [
       {
@@ -348,4 +349,124 @@ it('keeps the confirmed change instruction when a following refresh cannot reach
   expect(screen.getByText('Cash recorded. Give $5.00 change. $5.00 remains due.')).toBeTruthy();
   expect(screen.queryByText('Cash to hand in: $20.00')).toBeNull();
   expect(localStorage.length).toBe(0);
+});
+it('says what is wrong with a typed amount in plain words, never the parser`s own', async () => {
+  render(
+    <CashWorkspace
+      scope={scope}
+      adapter={adapter}
+      canManage
+      shiftId={shiftId}
+      driverName="Driver One"
+      storage={() => localStorage}
+    />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Issue starting bank' }));
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Start of shift' } });
+  const bank = screen.getByLabelText('Bank cash handed to driver');
+  const confirm = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm bank issued' }));
+  };
+  // Seen in the walk-through (2026-11-23): "Cannot parse as a decimal amount: no digits".
+  fireEvent.change(bank, { target: { value: '' } });
+  confirm();
+  expect(screen.getByText('Enter an amount in "Bank cash handed to driver".')).toBeTruthy();
+  fireEvent.change(bank, { target: { value: 'twenty' } });
+  confirm();
+  expect(
+    screen.getByText(
+      '"twenty" in "Bank cash handed to driver" is not an amount. Use dollars and cents, like 20.00.',
+    ),
+  ).toBeTruthy();
+  fireEvent.change(bank, { target: { value: '-5' } });
+  confirm();
+  expect(screen.getByText('"Bank cash handed to driver" cannot be less than zero.')).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/Cannot parse|decimal amount|no digits/);
+  expect(adapter.send).not.toHaveBeenCalled();
+  // A real amount still goes through.
+  fireEvent.change(bank, { target: { value: '20.00' } });
+  confirm();
+  await waitFor(() => {
+    expect(adapter.send).toHaveBeenCalledTimes(1);
+  });
+});
+it('issues a $0 bank only after the plain question (Q-82)', async () => {
+  render(
+    <CashWorkspace
+      scope={scope}
+      adapter={adapter}
+      canManage
+      shiftId={shiftId}
+      driverName="Driver One"
+      storage={() => localStorage}
+    />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Issue starting bank' }));
+  fireEvent.change(screen.getByLabelText('Bank cash handed to driver'), {
+    target: { value: '0.00' },
+  });
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'No cash tonight' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm bank issued' }));
+  expect(await screen.findByText('Send Driver One out with no cash bank?')).toBeTruthy();
+  expect(adapter.send).not.toHaveBeenCalled();
+  // Changing the amount drops the question; asked again, Yes sends it.
+  fireEvent.click(screen.getByRole('button', { name: 'Change the amount' }));
+  expect(screen.queryByText('Send Driver One out with no cash bank?')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm bank issued' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Yes, no cash bank' }));
+  await waitFor(() => {
+    expect(adapter.send).toHaveBeenCalledTimes(1);
+  });
+  expect(vi.mocked(adapter.send).mock.calls[0]?.[0].command).toEqual({
+    type: 'ISSUE_BANK',
+    shiftId,
+    expectedVersion: 1,
+    drawerId,
+    amountCents: 0,
+    reason: 'No cash tonight',
+  });
+});
+
+// Q-89 (owner, 2026-11-23): money given back out of the cash the driver still holds.
+it('says how much the driver gave back to customers, so the collections and the hand-in add up', async () => {
+  const first = start(true);
+  await screen.findByText(/Cash to hand in:/);
+  // Nothing given back: nothing said.
+  expect(screen.queryByText(/Given back to customers/)).toBeNull();
+  first.unmount();
+  view = { ...view, returnedCents: 1000 };
+  start(true);
+  expect(
+    await screen.findByText('Given back to customers out of this cash (already taken off): $10.00'),
+  ).toBeTruthy();
+});
+it('a recorded settlement shows what the driver gave back, only when there was any', async () => {
+  const settlement = {
+    id: crypto.randomUUID(),
+    shiftId,
+    driverId: scope.employeeId,
+    approvedBy: crypto.randomUUID(),
+    settledAt: '2026-11-24T05:00:00.000Z',
+    bankIssuedCents: 2000,
+    cashCapturedCents: 3000,
+    cashHandedInCents: 4000,
+    cardTipsEarnedCents: 0,
+    cardTipsPaidCents: 0,
+    declaredCashTipsCents: 0,
+    varianceCents: 0,
+    varianceReason: null,
+    receiptsReceived: true as const,
+    allCashReceived: true as const,
+  };
+  view = { ...view, cash: { ...view.cash, status: 'SETTLED', settlement } };
+  const first = start(true);
+  await screen.findByText('Settlement recorded');
+  expect(screen.queryByText(/Given back to customers by the driver/)).toBeNull();
+  first.unmount();
+  view = {
+    ...view,
+    cash: { ...view.cash, settlement: { ...settlement, cashReturnedCents: 1000 } },
+  };
+  start(true);
+  expect(await screen.findByText('Given back to customers by the driver: $10.00')).toBeTruthy();
 });

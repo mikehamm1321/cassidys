@@ -274,7 +274,7 @@ export function RefundSheet({
     }
   };
 
-  const what = `${money(amount)} on order #${String(displayNumber ?? '—')} (${
+  const what = `${money(amount)} on ${displayNumber === null ? 'this order' : `order #${String(displayNumber)}`} (${
     REASONS.find((r) => r.value === reason)?.label.toLowerCase() ?? ''
   })`;
   if (approval !== null)
@@ -293,7 +293,7 @@ export function RefundSheet({
       />
     );
 
-  const title = `Refund card · order #${String(displayNumber ?? '—')}`;
+  const title = `Refund card${displayNumber === null ? '' : ` · order #${String(displayNumber)}`}`;
   const said = result === null ? null : outcome(result);
   return (
     <Sheet

@@ -1,4 +1,4 @@
-import type { OrderSnapshot, OrderTenders } from '@cassidys/contracts';
+import type { CounterItem, OrderSnapshot, OrderTenders } from '@cassidys/contracts';
 import { appendText, printable, validateColumns, type TicketDocument } from './document';
 import { groupedBySpecial, specialHeading, specialName } from './kitchen';
 
@@ -60,6 +60,8 @@ export interface ReceiptOptions {
   timeZone: string;
   promisedAt?: string;
   reprintReason?: string;
+  /** With `reprintReason` only: the `reprintByText` line printed under the reason. */
+  reprintBy?: string;
   /** Blank handwriting space only; does not collect or calculate a tip. */
   tipLine?: boolean;
   footer?: string;
@@ -134,13 +136,26 @@ function specialRows(
   });
 }
 
+/** "Order for Sat Nov 21, 6:00 PM", in the shop's time zone, plain ASCII spaces. */
+function orderFor(at: string, timeZone: string): string {
+  const when = new Date(at);
+  if (!Number.isFinite(when.getTime())) throw new Error('Invalid receipt time');
+  const part = (format: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-US', { timeZone, ...format }).format(when).replace(/\s/gu, ' ');
+  return `Order for ${part({ weekday: 'short' })} ${part({ month: 'short' })} ${part({ day: 'numeric' })}, ${part({ hour: 'numeric', minute: '2-digit', hour12: true })}`;
+}
+
 export function receiptTicket(order: ReceiptOrder, options: ReceiptOptions): TicketDocument {
   if (!order.quote.ok) throw new RangeError('A priced order is required');
   validateColumns(options.columns);
+  // Q-79: an order taken for a later day is paid before it has a number; it is named by
+  // its day and time instead.
+  const ahead = order.displayNumber === null && order.fulfillment.scheduledAt !== undefined;
   if (
-    !Number.isSafeInteger(order.displayNumber) ||
-    order.displayNumber === null ||
-    order.displayNumber < 1 ||
+    (!ahead &&
+      (order.displayNumber === null ||
+        !Number.isSafeInteger(order.displayNumber) ||
+        order.displayNumber < 1)) ||
     !order.submittedAt
   )
     throw new RangeError('A submitted order is required');
@@ -186,6 +201,7 @@ export function receiptTicket(order: ReceiptOrder, options: ReceiptOptions): Tic
   if (options.reprintReason !== undefined) {
     banner('** REPRINT **');
     add(`REASON: ${options.reprintReason}`);
+    if (options.reprintBy !== undefined) add(options.reprintBy);
   }
   if (order.fulfillmentStatus === 'CANCELLED') banner('*** CANCELLED ***');
   const type = order.fulfillment.type.replaceAll('_', '-');
@@ -193,7 +209,10 @@ export function receiptTicket(order: ReceiptOrder, options: ReceiptOptions): Tic
     order.fulfillment.type === 'DINE_IN' && order.fulfillment.tableNumber
       ? ` T${order.fulfillment.tableNumber}`
       : '';
-  add(`${type}${table} #${order.displayNumber}`, true);
+  if (order.displayNumber === null) {
+    add(`${type}${table}`, true);
+    add(orderFor(order.fulfillment.scheduledAt ?? '', options.timeZone), true);
+  } else add(`${type}${table} #${String(order.displayNumber)}`, true);
   add(`ORDERED ${dateTime(order.submittedAt)}`);
   if (options.promisedAt) add(`PROMISED ${dateTime(options.promisedAt)}`, true);
   add('-'.repeat(doc.columns));
@@ -286,7 +305,16 @@ export interface DriverReceiptOptions {
   /** The hub's payment list for the order (`receiptPayments`); without it nothing to collect is shown. */
   payments?: ReceiptPayments;
   banner?: DriverReceiptBanner;
+  /**
+   * Q-78: what the counter adds to the bag (the hub's `counterItems`: salads, sides, drinks,
+   * every free item). Given: printed under ADD AT COUNTER so the driver checks it is in the
+   * bag, and the free items print there only. Absent: the slip as before.
+   */
+  counter?: readonly CounterItem[];
 }
+
+/** The heading of the driver's grab list (Q-78). */
+export const ADD_AT_COUNTER = 'ADD AT COUNTER';
 
 const DRIVER_BANNERS: Record<DriverReceiptBanner, string> = {
   CHANGED: '*** CHANGED: USE THIS ONE ***',
@@ -392,12 +420,25 @@ export function driverReceipt(
       add(`${portionText(modifier.portion)}: ${modifier.label}`, false, '  ');
     if (line.kitchen.note) add(`NOTE: ${line.kitchen.note}`, false, '  ');
   });
-  for (const free of order.quote.complimentary)
-    if (!free.declined && free.quantity > 0) {
-      if (!Number.isSafeInteger(free.quantity))
-        throw new RangeError('Invalid complimentary quantity');
-      add(`${String(free.quantity)}x ${free.label} (FREE)`);
+  const counter = options.counter;
+  if (counter === undefined) {
+    for (const free of order.quote.complimentary)
+      if (!free.declined && free.quantity > 0) {
+        if (!Number.isSafeInteger(free.quantity))
+          throw new RangeError('Invalid complimentary quantity');
+        add(`${String(free.quantity)}x ${free.label} (FREE)`);
+      }
+  } else if (counter.length > 0) {
+    // Not made in the kitchen: the driver checks these are in the bag before leaving.
+    rule();
+    critical(ADD_AT_COUNTER);
+    for (const item of counter) {
+      if (!Number.isSafeInteger(item.quantity) || item.quantity < 1)
+        throw new RangeError('Invalid counter quantity');
+      add(`${String(item.quantity)}x ${item.name}${item.free === true ? ' (FREE)' : ''}`, true);
+      for (const detail of item.details ?? []) add(detail, false, '  ');
     }
+  }
 
   rule();
   // Every amount is the hub's own (validated by `money`); nothing is worked out here.

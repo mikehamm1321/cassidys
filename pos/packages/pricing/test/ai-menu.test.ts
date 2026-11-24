@@ -36,6 +36,24 @@ function strictMenu(): MenuDocument {
   return m;
 }
 
+/**
+ * The same menu with every option's flags at the schema defaults' loosest (allowsExtra on
+ * crusts, flavours, dressings…): what the AI menu offers must still make sense and pass.
+ */
+function looseMenu(): MenuDocument {
+  const m = menu();
+  for (const mod of m.modifiers) mod.allowsExtra = true;
+  return m;
+}
+
+/** One option of one item's choice in a built schema. */
+function optionOf(schema: ReturnType<typeof buildAiMenu>, itemId: string, optionId: string) {
+  const item = schema.items.find((i) => i.id === itemId);
+  const option = item?.choices.flatMap((c) => c.options).find((o) => o.id === optionId);
+  if (option === undefined) throw new Error(`${itemId}/${optionId} not in the schema`);
+  return option;
+}
+
 /** Validator errors for one line, as comparable strings. */
 function lineErrors(m: ReturnType<typeof indexMenu>, line: unknown): string[] {
   const errors = new ErrorCollector();
@@ -159,11 +177,109 @@ describe('AI phone menu schema (M7-T01)', () => {
     }).filter((e) => !base.includes(e));
     expect(bad.join()).toMatch(/INVALID_ACTION/);
 
-    for (const m of [menu(), strictMenu()]) {
+    for (const m of [menu(), strictMenu(), looseMenu()]) {
       const { checked, refused } = refusals(m);
       expect(checked).toBeGreaterThan(100);
       expect(refused).toEqual([]);
     }
+  });
+
+  it('offers amounts only on toppings, never on a single-pick choice (G1 finding 1)', () => {
+    for (const m of [menu(), looseMenu()]) {
+      const schema = buildAiMenu(m, META);
+      // A crust, a sauce, a flavour, a wing style, a dressing, a sandwich's cheese or side.
+      for (const [itemId, optionId] of [
+        ['pizza_cheese', 'crust_pan'],
+        ['pizza_cheese', 'light_sauce'],
+        ['pizza_cheese', 'no_sauce'],
+        ['pizza_cheese', 'extra_cheese'],
+        ['soda_2l', 'coke'],
+        ['soda_16oz', 'sprite'],
+        ['wings_10', 'wings_no_sauce'],
+        ['salad', 'ranch_dressing'],
+        ['sandwich_ham', 'sw_american'],
+        ['sandwich_ham', 'side_chips'],
+        ['sandwich_ham', 'blue_cheese'],
+        ['pizza_pesto_chicken', 'pc_bacon'],
+      ] as const)
+        expect(optionOf(schema, itemId, optionId).actions, `${itemId}/${optionId}`).toEqual([
+          'ADD',
+        ]);
+      // A default the choice cannot lose offers no REMOVE.
+      expect(optionOf(schema, 'pizza_cheese', 'crust_regular').actions).toEqual(['ADD']);
+      expect(optionOf(schema, 'wings_5', 'wings_regular').actions).toEqual(['ADD']);
+      // A specialty's own sauce may come off, but is still not an amount.
+      expect(optionOf(schema, 'pizza_italian_delight', 'creamy_sauce').actions).toEqual([
+        'ADD',
+        'REMOVE',
+      ]);
+      // Every single-pick choice that is not toppings offers no amount at all.
+      for (const item of schema.items)
+        for (const choice of item.choices.filter((c) => !c.toppings && c.maxSelect === 1))
+          for (const option of choice.options)
+            for (const amount of ['LIGHT', 'ON_SIDE', 'EXTRA', 'DOUBLE'])
+              expect(option.actions, `${item.id}/${option.id}`).not.toContain(amount);
+    }
+    // Toppings keep their amounts, on a pizza and on the Pizza Sandwich (up to three picks).
+    const schema = buildAiMenu(menu(), META);
+    // A default the choice can lose keeps REMOVE (mayo is not marked allowsExtra).
+    expect(optionOf(schema, 'sandwich_ham', 'sw_mayo').actions).toEqual(['ADD', 'REMOVE']);
+    const amounts = ['ADD', 'LIGHT', 'ON_SIDE', 'EXTRA', 'DOUBLE'];
+    expect(optionOf(schema, 'pizza_cheese', 'pepperoni').actions).toEqual(amounts);
+    expect(optionOf(schema, 'sandwich_pizza', 'pepperoni').actions).toEqual(amounts);
+    expect(optionOf(schema, 'pizza_combination', 'pepperoni').actions).toEqual([
+      ...amounts,
+      'REMOVE',
+    ]);
+    // Free sandwich extras are no amount either (the menu does not mark them allowsExtra).
+    expect(optionOf(schema, 'sandwich_ham', 'sw_onion').actions).toEqual(['ADD']);
+  });
+
+  it('lists only WHOLE for an option that cannot go on part of a pizza (G1 findings 2, 8)', () => {
+    const real = menu();
+    const schema = buildAiMenu(real, META);
+    const parts = ['WHOLE', ...real.policies.portionModes.filter((p) => p !== 'WHOLE')];
+    expect(parts).toContain('LEFT');
+    expect(optionOf(schema, 'pizza_cheese', 'pepperoni').portions).toEqual(parts);
+    for (const item of schema.items)
+      for (const choice of item.choices)
+        for (const option of choice.options)
+          if (item.kind !== 'PIZZA' || !choice.toppings)
+            expect(option.portions, `${item.id}/${option.id}`).toEqual(['WHOLE']);
+    expect(optionOf(schema, 'sandwich_pizza', 'pepperoni').portions).toEqual(['WHOLE']);
+
+    // A non-pizza item that borrows the toppings choice still has no halves.
+    const m = menu();
+    const bread = m.items.find((i) => i.id === 'breadsticks');
+    if (bread === undefined) throw new Error('fixture changed');
+    bread.modifierGroupIds = ['toppings'];
+    // A pizza sold only in a size made whole (as a Personal is) offers no half toppings.
+    const strawberry = m.items.find((i) => i.id === 'pizza_strawberry');
+    for (const v of strawberry?.variants ?? []) v.allowsSections = false;
+    const changed = buildAiMenu(m, META);
+    expect(optionOf(changed, 'breadsticks', 'pepperoni').portions).toEqual(['WHOLE']);
+    expect(optionOf(changed, 'pizza_strawberry', 'pepperoni').portions).toEqual(['WHOLE']);
+    expect(optionOf(changed, 'pizza_cheese', 'pepperoni').portions).toEqual(parts);
+    // Per size the contract cannot say it, so a rule does: a Personal is made whole.
+    expect(changed.rules.some((r) => r.includes('splittable false') && r.includes('WHOLE'))).toBe(
+      true,
+    );
+  });
+
+  it('tells the agent to send a topping once per pizza, with EXTRA on a part for more (G1 finding 7)', () => {
+    const schema = buildAiMenu(menu(), META);
+    const rule = schema.rules.find((r) => r.startsWith('Send each topping once per pizza'));
+    expect(rule).toMatch(/EXTRA on LEFT/);
+    // The way the rule says it is accepted, priced as the hub prices it today.
+    const index = indexMenu(menu());
+    const line = (modifiers: CartModifier[]) =>
+      lineErrors(index, { itemId: 'pizza_cheese', variantId: 'large', modifiers });
+    expect(
+      line([
+        { modifierId: 'pepperoni', action: 'EXTRA', portion: 'LEFT', quantity: 1 },
+        { modifierId: 'pepperoni', action: 'ADD', portion: 'RIGHT', quantity: 1 },
+      ]),
+    ).toEqual([]);
   });
 
   it('marks a choice asked only with another option, and the hub holds the agent to it', () => {
@@ -250,5 +366,69 @@ describe('AI phone menu schema (M7-T01)', () => {
     expect(schema.rules.some((r) => r.includes('placeholder'))).toBe(m.status === 'placeholder');
     // Every rule is a full sentence the agent can follow.
     for (const rule of schema.rules) expect(rule).toMatch(/\.$/);
+  });
+
+  // Audit A1-02: the hub refuses a whole-pizza SUBSTITUTE on a split pizza (MAX_SECTION).
+  it('tells the agent a swap on a split pizza goes in the section that has the topping', () => {
+    const schema = buildAiMenu(menu(), META);
+    const swap = schema.rules.find((r) => r.includes('SUBSTITUTE swaps'));
+    expect(swap).toMatch(/split pizza.*section/i);
+    expect(swap).not.toMatch(/on the whole pizza:/);
+  });
+});
+
+describe('sold-out sizes and toppings in the AI menu (Q-80)', () => {
+  it('leaves an out size off every item and an out topping marked unavailable', () => {
+    const m = menu();
+    for (const item of m.items)
+      for (const v of item.variants) if (v.sizeKey === 'large') v.available = false;
+    const mushroom = m.modifiers.find((x) => x.id === 'mushroom');
+    if (mushroom === undefined) throw new Error('mushroom');
+    mushroom.available = false;
+    const schema = AiMenuSchemaSchema.parse(buildAiMenu(m, META));
+    const cheese = schema.items.find((i) => i.id === 'pizza_cheese');
+    expect(cheese?.available).toBe(true);
+    expect(cheese?.sizes.map((s) => s.id)).not.toContain('large');
+    expect(cheese?.sizes.length).toBeGreaterThan(0);
+    // An item that only comes in Large keeps its size and is unavailable instead.
+    for (const item of schema.items.filter((i) => i.available)) {
+      expect(item.sizes.some((s) => s.sizeKey === 'large')).toBe(false);
+      for (const c of item.choices)
+        for (const o of c.options) expect(Object.keys(o.priceCentsBySize)).not.toContain('large');
+    }
+    const option = schema.items
+      .flatMap((i) => i.choices.flatMap((c) => c.options))
+      .find((o) => o.id === 'mushroom');
+    expect(option?.available).toBe(false);
+    expect(schema.rules.some((r) => r.includes('Sizes that are out'))).toBe(true);
+  });
+
+  it('an item whose only size is out is unavailable, with its size still named', () => {
+    const m = menu();
+    const one = m.items.find((i) => i.variants.length === 1);
+    if (one === undefined) throw new Error('no single-size item');
+    for (const v of one.variants) v.available = false;
+    const schema = buildAiMenu(m, META);
+    const item = schema.items.find((i) => i.id === one.id);
+    if (item === undefined) return; // not sold by phone
+    expect(item.available).toBe(false);
+    expect(item.sizes).toHaveLength(1);
+  });
+
+  it('a default that is out is no longer listed as the default', () => {
+    const m = menu();
+    const crust = m.modifiers.find((x) => x.id === 'crust_regular');
+    if (crust === undefined) throw new Error('crust_regular');
+    crust.available = false;
+    const schema = buildAiMenu(m, META);
+    const group = schema.items
+      .find((i) => i.id === 'pizza_cheese')
+      ?.choices.find((c) => c.options.some((o) => o.id === 'crust_regular'));
+    expect(group?.defaultOptionIds).not.toContain('crust_regular');
+    expect(
+      buildAiMenu(menu(), META)
+        .items.find((i) => i.id === 'pizza_cheese')
+        ?.choices.some((c) => c.defaultOptionIds.includes('crust_regular')),
+    ).toBe(true);
   });
 });

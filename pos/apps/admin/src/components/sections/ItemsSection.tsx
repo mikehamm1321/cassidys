@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChannelSchema, type MenuItem, type MenuVariant } from '@cassidys/contracts';
-import { nameOf, sizeKeysOf, slugId } from '../../model/document';
+import { IdHistory, freshId, nameOf, sizeKeysOf } from '../../model/document';
 import {
   enumOptions,
   listOrUndefined,
@@ -10,12 +10,14 @@ import {
   setOpt,
   toOptions,
 } from '../../model/edit';
-import { rowDomId } from '../../model/issues';
+import { IssueIndex, rowDomId } from '../../model/issues';
+import { sizePriceIssues } from '../../model/publish-checks';
 import { enumLabel } from '../../model/labels';
 import { dollars } from '../../model/money';
 import {
   AddButton,
   AliasesField,
+  IdField,
   MoneyField,
   MultiPick,
   NumberField,
@@ -41,18 +43,30 @@ function priceSummary(item: MenuItem): string {
   return lo === hi ? dollars(lo) : `${dollars(lo)} – ${dollars(hi)}`;
 }
 
+const NO_HISTORY = new IdHistory(undefined, undefined);
+
+export const ID_USED_BEFORE =
+  'That id was used before. Pick another: kitchen recipes and the ProfitPlus export are kept by id, so a reused id would give this item another food’s recipe.';
+
 export function ItemsSection({
   doc,
   onChange,
   issues,
   onEditAmounts,
-}: SectionProps & { onEditAmounts?: (itemId: string) => void }) {
+  ids = NO_HISTORY,
+}: SectionProps & {
+  onEditAmounts?: (itemId: string) => void;
+  /** Which ids are on the live menu (fixed) or were used before (never handed out again). */
+  ids?: IdHistory;
+}) {
   const [query, setQuery] = useState('');
   const [justAdded, setJustAdded] = useState<string | undefined>(undefined);
   const categoryOptions = toOptions(doc.categories);
   const taxOptions = toOptions(doc.taxCategories);
   const groupOptions = toOptions(doc.modifierGroups);
   const knownSizeKeys = sizeKeysOf(doc);
+  // Shown under the sizes as soon as a size lacks topping prices; Publish waits for them.
+  const priceIssues = new IssueIndex(sizePriceIssues(doc));
 
   const setItem = (i: number, next: MenuItem) => {
     onChange({ ...doc, items: replaceAt(doc.items, i, next) });
@@ -70,6 +84,7 @@ export function ItemsSection({
         if (!matches(query, item.name, item.id, nameOf(doc.categories, item.categoryId)))
           return null;
         const rowIssues = issues.forRow(`items.${i}`);
+        const missingPrices = priceIssues.forRow(`items.${i}`);
         const groupsOfItem = doc.modifierGroups.filter((g) => item.modifierGroupIds.includes(g.id));
         const recipeOptions = toOptions(
           doc.modifiers.filter((m) => groupsOfItem.some((g) => g.modifierIds.includes(m.id))),
@@ -173,6 +188,7 @@ export function ItemsSection({
                   <th>Size name</th>
                   <th>Size key</th>
                   <th>Price</th>
+                  <th>In stock</th>
                   <th />
                 </tr>
               </thead>
@@ -199,9 +215,18 @@ export function ItemsSection({
                           compact
                           mono
                           value={variant.sizeKey}
+                          readOnly={ids.sizeFixed(item.id, variant.id)}
                           placeholder={knownSizeKeys.join(', ')}
                           onChange={(v) => {
-                            setVariant({ ...variant, sizeKey: v, id: v });
+                            // A new size's id follows its key, unless this item has that id on
+                            // the live menu or in another size (then it keeps the id it has).
+                            const used = ids.sizeIdsLive(item.id);
+                            for (const o of item.variants) if (o !== variant) used.add(o.id);
+                            setVariant({
+                              ...variant,
+                              sizeKey: v,
+                              id: used.has(v) ? variant.id : v,
+                            });
                           }}
                         />
                       </td>
@@ -212,6 +237,20 @@ export function ItemsSection({
                           cents={variant.priceCents}
                           onChange={(c) => {
                             setVariant({ ...variant, priceCents: c ?? 0 });
+                          }}
+                        />
+                      </td>
+                      <td>
+                        {/* Q-80: a size 86'd today; absent means in stock, so "back" drops it. */}
+                        <Toggle
+                          label={`${item.name} ${variant.name} in stock`}
+                          offLabel="Sold out"
+                          checked={variant.available !== false}
+                          onChange={(on) => {
+                            // Set here on purpose: the one-tap mark goes, so "back in
+                            // stock" at the counter leaves this one as it is (R-89).
+                            const { available: _flag, soldOutByTap: _mark, ...rest } = variant;
+                            setVariant(on ? rest : { ...rest, available: false });
                           }}
                         />
                       </td>
@@ -233,13 +272,20 @@ export function ItemsSection({
                 })}
               </tbody>
             </table>
+            {missingPrices.map((p) => (
+              <p key={p.path} className="field-problem">
+                {p.message}
+              </p>
+            ))}
             <AddButton
               label="Add size"
               onClick={() => {
-                const key = slugId(
-                  'size',
-                  item.variants.map((v) => v.id),
-                );
+                const taken = ids.sizeIdsUsed(item.id);
+                for (const v of item.variants) {
+                  taken.add(v.id);
+                  taken.add(v.sizeKey);
+                }
+                const key = freshId('size', taken);
                 setItem(i, {
                   ...item,
                   variants: [
@@ -323,10 +369,17 @@ export function ItemsSection({
                     setItem(i, { ...item, sortOrder: v ?? 0 });
                   }}
                 />
-                <TextField
+                <IdField
                   label="Id"
-                  mono
                   value={item.id}
+                  fixed={ids.itemFixed(item.id)}
+                  refuse={(v) => {
+                    const used = ids.itemIdsLive();
+                    doc.items.forEach((other, n) => {
+                      if (n !== i) used.add(other.id);
+                    });
+                    return used.has(v) ? ID_USED_BEFORE : undefined;
+                  }}
                   onChange={(v) => {
                     setItem(i, { ...item, id: v });
                   }}
@@ -339,10 +392,11 @@ export function ItemsSection({
       <AddButton
         label="Add item"
         onClick={() => {
-          const id = slugId(
-            'new item',
-            doc.items.map((it) => it.id),
-          );
+          // Always with a suffix: every earlier "Add item" made `new_item`, and older menu
+          // versions (not loaded here) may hold it.
+          const id = freshId('new item', [...ids.itemIdsUsed(), ...doc.items.map((it) => it.id)], {
+            plainAllowed: false,
+          });
           setJustAdded(id);
           onChange({
             ...doc,

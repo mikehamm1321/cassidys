@@ -5,11 +5,13 @@ import type {
   QuoteOk,
   RepeatPreview,
 } from '@cassidys/contracts';
+import { orderLabel } from '@cassidys/domain';
 import { Button, Sheet } from '@cassidys/ui';
 import { describeError } from '../api';
 import { getCustomerOrders, getRepeatPreview } from '../api/order-history';
 import { staffToken } from '../api/session';
 import { money } from '../order/menuView';
+import { shopTimeZone } from '../shell/shopTime';
 import type { LocalOrder } from '../outbox/types';
 
 interface Props {
@@ -17,6 +19,22 @@ interface Props {
   onConfirm: (event: OrderEditEvent) => Promise<boolean>;
   onClose: () => void;
 }
+type HistoryOrder = CustomerOrderHistory['orders'][number];
+/** "#57", or before an order taken ahead has its number (Q-79): "Sat 6:00 PM". */
+const historyLabel = (o: HistoryOrder) =>
+  orderLabel(
+    { displayNumber: o.displayNumber, scheduledAt: o.scheduledAt },
+    { timeZone: shopTimeZone() },
+  );
+/** "Order #57 · 2026-11-19", or "Order for Sat Nov 21, 6:00 PM" before it has a number. */
+const historyTitle = (o: HistoryOrder) =>
+  o.displayNumber === null
+    ? orderLabel(
+        { displayNumber: null, scheduledAt: o.scheduledAt },
+        { timeZone: shopTimeZone() },
+        { long: true },
+      )
+    : `Order ${historyLabel(o)}${o.businessDate === null ? '' : ` · ${o.businessDate}`}`;
 const changed = (cents: number) => `${cents > 0 ? '+' : ''}${money(cents)}`;
 function QuoteSummary({ quote, title }: { quote: QuoteOk; title: string }) {
   return (
@@ -336,9 +354,7 @@ export function OrderHistorySheet({ order, onConfirm, onClose }: Props) {
             <ol className="pos-customer-results">
               {history.orders.map((value) => (
                 <li className="pos-customer-card" key={value.id}>
-                  <strong>
-                    Order #{value.displayNumber} · {value.businessDate}
-                  </strong>
+                  <strong>{historyTitle(value)}</strong>
                   <p>
                     {value.fulfillmentType.toLowerCase()} ·{' '}
                     {value.fulfillmentStatus === 'CANCELLED'
@@ -359,7 +375,7 @@ export function OrderHistorySheet({ order, onConfirm, onClose }: Props) {
                         void review(value.id);
                       }}
                     >
-                      Review order {value.displayNumber}
+                      Review order {value.displayNumber ?? historyLabel(value)}
                     </Button>
                   )}
                 </li>

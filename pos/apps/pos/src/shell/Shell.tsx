@@ -35,15 +35,18 @@ import { CallerInbox, type CallerReviewRequest } from '../customers/CallerInbox'
 import { createDrainer, memoryOutbox, openOutbox } from '../outbox';
 import type { LocalOrder, OutboxEntry, OutboxStore } from '../outbox/types';
 import { createOrderClient, deliver, isHubAway, localFromSnapshot } from '../sync';
-import { reconcileOrder } from '../sync/localOrder';
+import { reconcileOrder, withoutCustomerDetails } from '../sync/localOrder';
 import { openMenuFeed, type OrdersFeedOptions } from '../api/realtime';
 import { QueueBanner, type LostOrder } from './QueueBanner';
 import { HubDownStart } from './HubDownStart';
 import { canUpdateNow, updateAction, useNewBuild, type UpdateSituation } from './useNewBuild';
 import { screenTitle, type ReturnScreen, type Screen } from './screens';
 import { useHubStatus } from './useHubStatus';
+import { useTakenPayments } from './useTakenPayments';
+import { TakenPaymentsBanner } from './TakenPaymentsBanner';
 import { useIdleTimeout } from './useIdleTimeout';
 import { usePrinterHealth } from './usePrinterHealth';
+import { PrinterAlert } from './PrinterAlert';
 import { useReaderHealth } from './useReaderHealth';
 import { useDraftOrdersWatch } from './useAiOrdersWaiting';
 import { ArrivalMarkers, ArrivalSoundSwitch } from './arrivals';
@@ -51,6 +54,7 @@ import { OnlineOrderingSwitch } from '../online/OnlineOrderingSwitch';
 import { NoSaleButton } from '../register/NoSaleButton';
 import { useRegisterDrawer } from '../register/useRegisterDrawer';
 import { MyShifts } from '../shifts/MyShifts';
+import { snapshotOrderLabel } from '../board/orderName';
 
 /** Shown in the header until the hub names the location. */
 const DEFAULT_LOCATION_NAME = "Cassidy's Pizza";
@@ -213,11 +217,14 @@ export function Shell({
   const [queue, setQueue] = useState<{
     count: number;
     stuck: OutboxEntry[];
+    /** Entries the hub refused for good, every one of them. */
+    refused: number;
     /** Per order: when its first waiting change was made, and how many wait. */
     orders: Readonly<Record<string, { firstAt: string; changes: number }>>;
   }>({
     count: 0,
     stuck: [],
+    refused: 0,
     orders: {},
   });
   const refreshQueue = useCallback(async () => {
@@ -225,6 +232,7 @@ export function Shell({
     if (current === undefined) return;
     const entries = await current.list();
     const stuck: OutboxEntry[] = [];
+    let refused = 0;
     const seen = new Set<string>();
     const orders: Record<string, { firstAt: string; changes: number }> = {};
     for (const entry of entries) {
@@ -233,16 +241,53 @@ export function Shell({
         firstAt: known?.firstAt ?? entry.createdAt,
         changes: (known?.changes ?? 0) + 1,
       };
+      if (entry.lastError !== undefined) refused += 1;
       if (entry.lastError !== undefined && !seen.has(entry.orderId)) {
         seen.add(entry.orderId);
         stuck.push(entry);
       }
     }
-    setQueue({ count: entries.length, stuck, orders });
+    setQueue({ count: entries.length, stuck, refused, orders });
   }, []);
   useEffect(() => {
     void refreshQueue();
   }, [refreshQueue, store]);
+
+  // R-76: payments taken while the hub was away, kept on this terminal until a person
+  // removes the reminder.
+  const waitingOrderIds = useMemo(() => new Set(Object.keys(queue.orders)), [queue.orders]);
+  const takenStoreFailed = useCallback(
+    (what: 'save' | 'remove') => {
+      toast.show({
+        kind: 'error',
+        title:
+          what === 'save'
+            ? 'The payment reminder could not be saved on this terminal'
+            : 'The payment reminder could not be removed from this terminal',
+        message:
+          what === 'save'
+            ? 'It stays on screen now, but will be gone after a reload. Write the payment down and tell a manager.'
+            : 'It may come back after a reload. Remove it again then.',
+      });
+    },
+    [toast],
+  );
+  const takenPayments = useTakenPayments({
+    store,
+    sessionId: session?.sessionId,
+    hub,
+    probes,
+    waitingOrderIds,
+    onStoreError: takenStoreFailed,
+    remover: session
+      ? { name: session.employee.displayName, employeeId: session.employee.id }
+      : undefined,
+  });
+  const takenSeen = takenPayments.seen;
+  const refusedOrderIds = useMemo(
+    () => new Set([...queue.stuck.map((e) => e.orderId), ...takenPayments.unknownOrderIds]),
+    [queue.stuck, takenPayments.unknownOrderIds],
+  );
 
   // The order on screen is saved on the device, so a reload or a lock loses nothing.
   // Leaving it returns to where it was opened from: the order-type screen, or the board
@@ -257,19 +302,33 @@ export function Shell({
    */
   const typeUnchosen = useRef(new Set<string>());
   const showOrder = useCallback(
-    (order: LocalOrder, from?: ReturnScreen) => {
+    (order: LocalOrder, from?: ReturnScreen, how?: 'pay') => {
       if (from !== undefined) returnRef.current = from;
-      setScreen({ kind: 'order', order });
+      setScreen(how === 'pay' ? { kind: 'order', order, pay: true } : { kind: 'order', order });
       void storeRef.current?.saveOpenOrder(order);
       void refreshQueue(); // a change may have been queued rather than delivered
+      // R-76: a payment recorded on this screen shows on the reminder at once, not a minute on.
+      if (order.snapshot !== undefined) takenSeen(order.snapshot);
     },
-    [refreshQueue],
+    [refreshQueue, takenSeen],
   );
-  const leaveOrder = useCallback(() => {
-    setScreen(returnRef.current);
-    returnRef.current = { kind: 'home' };
-    startCategoryRef.current = undefined;
-    void storeRef.current?.saveOpenOrder(undefined);
+  /**
+   * Leaves one order. An answer can arrive after Sign out or the idle lock (A7-02): then
+   * only the saved copy goes, and the PIN screen stays.
+   */
+  const leaveOrder = useCallback((orderId: string) => {
+    const current = screenRef.current;
+    if (current.kind === 'order' && current.order.id === orderId) {
+      setScreen(returnRef.current);
+      returnRef.current = { kind: 'home' };
+      startCategoryRef.current = undefined;
+      void storeRef.current?.saveOpenOrder(undefined);
+      return;
+    }
+    const saved = storeRef.current;
+    void saved?.loadOpenOrder().then((open) => {
+      if (open?.id === orderId) void saved.saveOpenOrder(undefined);
+    });
   }, []);
   /** After sign-in: back to the order this terminal had open, else a new order. */
   const enter = useCallback(async (signedIn: StaffSession) => {
@@ -280,7 +339,12 @@ export function Shell({
       setScreen({ kind: 'drivers' });
       return;
     }
-    const open = await storeRef.current?.loadOpenOrder();
+    const saved = await storeRef.current?.loadOpenOrder();
+    // Saved under whoever signed in before: the hub's privacy rule applies to this person too.
+    const open =
+      saved === undefined || signedIn.permissions.includes('CUSTOMER_VIEW')
+        ? saved
+        : withoutCustomerDetails(saved);
     setScreen(open === undefined ? { kind: 'home' } : { kind: 'order', order: open });
   }, []);
 
@@ -453,22 +517,27 @@ export function Shell({
     );
   }, []);
 
+  // What the hub confirmed during drains, newest per order. Shared by every run of the effect
+  // below: a re-run joins the running drain, whose hooks are the first run's (A7-03).
+  const confirmedRef = useRef(new Map<string, OrderSnapshot>());
   // Replay the outbox (M3-T13) whenever the hub answers a probe and something waits.
   useEffect(() => {
     if (drain === undefined || store === undefined || sessionId === undefined) return;
     if (hub === 'down' || queue.count === 0) return;
     let cancelled = false;
-    const confirmed = new Map<string, OrderSnapshot>();
+    const confirmed = confirmedRef.current;
     void drain({
       onSent: (entry, body) => {
         if (typeof body === 'object' && body !== null) {
-          confirmed.set(entry.orderId, body as OrderSnapshot);
+          const answer = body as OrderSnapshot;
+          const known = confirmed.get(entry.orderId);
+          if (known === undefined || answer.revision >= known.revision)
+            confirmed.set(entry.orderId, answer);
         }
         if (entry.kind === 'fire') {
-          const number = (body as OrderSnapshot | undefined)?.displayNumber;
           toast.show({
             kind: 'success',
-            title: `Order #${String(number ?? '—')} sent to the kitchen`,
+            title: `Order ${snapshotOrderLabel(body as OrderSnapshot | undefined)} sent to the kitchen`,
           });
         }
       },
@@ -477,6 +546,20 @@ export function Shell({
       },
     }).then(async (report) => {
       if (cancelled) return;
+      // A 401 already signed this person out (and cancelled this run); a 403 keeps them in.
+      if (report.signInNeeded === true) {
+        toast.show({
+          kind: 'info',
+          title: 'Orders on this terminal are waiting',
+          // A change this person may not send (a manager queued it) waits alone; the hub's
+          // own words say why. Other orders have already gone.
+          message:
+            report.waiting?.[0] !== undefined
+              ? `${String(report.waiting.length)} ${report.waiting.length === 1 ? 'order waits' : 'orders wait'} for someone allowed to send ${report.waiting.length === 1 ? 'it' : 'them'}: ${report.waiting[0].message}`
+              : 'They are sent when someone allowed to send them signs in.',
+          id: 'pos-queue-sign-in',
+        });
+      }
       await refreshQueue();
       // The order on screen: take what the hub confirmed and count what still waits.
       const current = screenRef.current;
@@ -488,7 +571,12 @@ export function Shell({
         report.stuck.some((e) => e.orderId === order.id);
       if (!touched) return;
       const remaining = (await store.list()).filter((e) => e.orderId === order.id);
-      const snapshot = confirmed.get(order.id) ?? order.snapshot;
+      const latest = confirmed.get(order.id);
+      confirmed.delete(order.id);
+      const snapshot =
+        latest !== undefined && latest.revision > (order.snapshot?.revision ?? 0)
+          ? latest
+          : order.snapshot;
       const next = reconcileOrder(order, snapshot, remaining);
       if (screenRef.current.kind === 'order' && screenRef.current.order.id === order.id) {
         showOrder(next);
@@ -582,6 +670,12 @@ export function Shell({
   }, [toLogin]);
   useIdleTimeout(session?.idleTimeoutSeconds, lock);
 
+  // Nobody signed in: only the sign-in screens show, whatever a late answer set (A7-02).
+  const signedOut = session === null && !['login', 'pairing', 'checking'].includes(screen.kind);
+  useEffect(() => {
+    if (signedOut) setScreen({ kind: 'login' });
+  }, [signedOut]);
+
   // My shifts opens from the header beside Sign out (the signed-in person's own things) on
   // every screen but an open order, and Back returns to the screen it was opened from.
   const shiftsBackRef = useRef<Screen>({ kind: 'home' });
@@ -664,7 +758,7 @@ export function Shell({
       const fresh = await client.start(order.fulfillment);
       if (stillShown()) showOrder(fresh);
     } catch {
-      if (stillShown()) leaveOrder();
+      if (stillShown()) leaveOrder(orderId);
     }
   };
 
@@ -821,6 +915,19 @@ export function Shell({
       />
     ) : undefined;
 
+  const loginBody = (notice: string | undefined) => (
+    <>
+      {hubDownStart}
+      <LoginScreen
+        notice={notice}
+        onSignedIn={(signedIn) => {
+          setSession(signedIn);
+          void enter(signedIn);
+        }}
+      />
+    </>
+  );
+
   let body;
   switch (screen.kind) {
     case 'checking':
@@ -844,18 +951,7 @@ export function Shell({
       );
       break;
     case 'login':
-      body = (
-        <>
-          {hubDownStart}
-          <LoginScreen
-            notice={screen.notice}
-            onSignedIn={(signedIn) => {
-              setSession(signedIn);
-              void enter(signedIn);
-            }}
-          />
-        </>
-      );
+      body = loginBody(screen.notice);
       break;
     case 'home':
       body =
@@ -971,6 +1067,13 @@ export function Shell({
             employeeId={session.employee.id}
             deviceId={session.deviceId}
             locationId={location.id}
+            cashAccess={
+              session.permissions.includes('CASH_COLLECT')
+                ? session.permissions.includes('CASH_MANAGE')
+                  ? 'MANAGE'
+                  : 'OWN'
+                : 'NONE'
+            }
             onBack={() => {
               setScreen({ kind: 'home' });
             }}
@@ -1047,8 +1150,10 @@ export function Shell({
           onlineOrdering={location?.onlineOrdering === true}
           canPauseOnline={session?.permissions.includes('ORDER_EDIT') === true}
           canSwitchWebDelivery={session?.permissions.includes('DELIVERY_RUN_MANAGE') === true}
-          onOpenOrder={(order, filter) => {
-            showOrder(order, { kind: 'board', filter });
+          permissions={session?.permissions}
+          takenPayments={takenPayments.taken}
+          onOpenOrder={(order, filter, how) => {
+            showOrder(order, { kind: 'board', filter }, how);
           }}
           onBack={() => {
             setScreen({ kind: 'home' });
@@ -1075,10 +1180,12 @@ export function Shell({
           );
         break;
       }
+      const shownId = screen.order.id;
       body = (
         <OrderEntryScreen
           key={screen.order.id}
           order={screen.order}
+          payOnOpen={screen.pay === true}
           menu={menu}
           hubAway={hub === 'down'}
           hubAnswered={hub === 'ok' ? probes : undefined}
@@ -1100,7 +1207,12 @@ export function Shell({
           }
           canRecordPayment={session?.permissions.includes('PAYMENT_RECORD') === true}
           canRefundPayment={session?.permissions.includes('REFUND') === true}
-          canSetSoldOut={session?.permissions.includes('MENU_PUBLISH') === true}
+          // Q-80: managers mark sold out themselves; a cashier's terminal gets the sheet too,
+          // and the hub asks for a manager's PIN there.
+          canSetSoldOut={
+            session?.permissions.includes('MENU_PUBLISH') === true ||
+            session?.permissions.includes('ORDER_CREATE') === true
+          }
           onMenuChanged={refreshMenu}
           cardsOffline={cardsOffline}
           onCallerReviewed={() => {
@@ -1117,12 +1229,21 @@ export function Shell({
           }
           onOrderChanged={showOrder}
           onSent={() => {
-            leaveOrder();
+            leaveOrder(shownId);
             void refreshQueue();
           }}
-          onDone={leaveOrder}
+          onPaymentTaken={(taken) => {
+            takenPayments.note({
+              ...taken,
+              takenAt: new Date().toISOString(),
+              takenBy: session?.employee.displayName ?? '',
+            });
+          }}
+          onDone={() => {
+            leaveOrder(shownId);
+          }}
           onDiscarded={() => {
-            leaveOrder();
+            leaveOrder(shownId);
             void refreshQueue();
           }}
           askOrderType={typeUnchosen.current.has(screen.order.id)}
@@ -1134,6 +1255,8 @@ export function Shell({
       break;
     }
   }
+  // Nothing signed-in renders without a session, whatever the screen state says (A7-02).
+  if (signedOut) body = loginBody(undefined);
 
   return (
     <div className="pos-app ui-app">
@@ -1141,7 +1264,7 @@ export function Shell({
         logo={<img className="pos-logo" src={logoUrl} alt="Cassidy's Pizza" />}
         locationName={location?.name ?? DEFAULT_LOCATION_NAME}
         employeeName={session?.employee.displayName ?? null}
-        title={screenTitle(screen)}
+        title={screenTitle(signedOut ? { kind: 'login' } : screen)}
         lights={lights}
       >
         {session !== null && !['login', 'checking', 'pairing'].includes(screen.kind) && (
@@ -1195,9 +1318,16 @@ export function Shell({
         </div>
       )}
       {session && ['down', 'degraded'].includes(printerHealth.state) && (
-        <div className="pos-printer-alert" role="alert">
-          {printerHealth.message}
-        </div>
+        <PrinterAlert
+          message={printerHealth.message}
+          onOpenPrinting={
+            session.permissions.includes('PRINT_MANAGE')
+              ? () => {
+                  setScreen({ kind: 'printing' });
+                }
+              : undefined
+          }
+        />
       )}
       {memoryOnly && (
         <p className="pos-banner pos-banner-warning pos-memory-only" role="status">
@@ -1226,10 +1356,34 @@ export function Shell({
           hub={hub}
           count={queue.count}
           stuck={queue.stuck}
+          refusedCount={queue.refused}
           describeOrder={lostOrder}
           onRemoveOrder={(orderId) => {
             void removeQueuedOrder(orderId);
           }}
+        />
+      )}
+      {session !== null && (
+        <TakenPaymentsBanner
+          taken={takenPayments.taken}
+          waitingOrderIds={waitingOrderIds}
+          refusedOrderIds={refusedOrderIds}
+          hubViews={takenPayments.hubViews}
+          onOpen={(orderId) => {
+            getOrder(orderId).then(
+              (snapshot) => {
+                showOrder(localFromSnapshot(snapshot), { kind: 'home' });
+              },
+              (error: unknown) => {
+                toast.show({
+                  kind: 'error',
+                  title: 'Could not open the order',
+                  message: describeError(error),
+                });
+              },
+            );
+          }}
+          onRemove={takenPayments.remove}
         />
       )}
       {session?.permissions.includes('CUSTOMER_VIEW') && location && (

@@ -297,3 +297,78 @@ it('refreshes newly configured stations from the empty state without calling the
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
   await screen.findByRole('button', { name: 'Bump #42' });
 });
+
+// A3-01: an order changed while in the kitchen keeps its place and its real age.
+it('orders cards by first send and ages a changed ticket from its first send', async () => {
+  const now = Date.parse(queue.serverTime);
+  const edited = firstTicket();
+  edited.firedAt = new Date(now - 60000).toISOString();
+  edited.firstFiredAt = new Date(now - 21 * 60000).toISOString();
+  const newer = structuredClone(edited);
+  newer.id = '00000000-0000-7000-8000-000000000003';
+  newer.order.displayNumber = 43;
+  newer.kind = 'ORIGINAL';
+  newer.firedAt = new Date(now - 5 * 60000).toISOString();
+  newer.firstFiredAt = newer.firedAt;
+  // Even if the hub listed the newer order first, the older one is made first.
+  queue.tickets = [newer, edited];
+  await open();
+  const cards = screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'));
+  expect(cards).toEqual(['Order #42', 'Order #43']);
+  const card = screen.getByRole('article', { name: 'Order #42' });
+  expect(card.textContent).toContain('⚠ Late · 21 min');
+  expect(card.textContent).toMatch(/Changed at \d/);
+});
+
+// A3-07: a cancelled card stays in place, says STOP, and "Got it" moves it to Finished.
+function cancelled() {
+  firstTicket().status = 'CANCELLED';
+  firstTicket().kind = 'CANCELLED';
+  firstTicket().acknowledgedAt = null;
+}
+it('shows a cancelled ticket as STOP with one action, Got it', async () => {
+  cancelled();
+  render(<KitchenBoard session={session} />);
+  const gotIt = await screen.findByRole('button', { name: 'Got it #42' });
+  expect(screen.getByText('STOP — CANCELLED')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Bump #42' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Start #42' })).toBeNull();
+  fireEvent.click(gotIt);
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith(
+      'POST',
+      '/v1/kitchen/events',
+      { ticketId: ticket, expectedVersion: 1, action: 'START' },
+      expect.any(String),
+    );
+  });
+});
+it('makes the bump bar acknowledge a cancelled ticket', async () => {
+  cancelled();
+  render(<KitchenBoard session={session} />);
+  await screen.findByRole('button', { name: 'Got it #42' });
+  await act(() => Promise.resolve());
+  fireEvent.keyDown(window, { key: 'Enter' });
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith(
+      'POST',
+      '/v1/kitchen/events',
+      expect.objectContaining({ action: 'START' }),
+      expect.any(String),
+    );
+  });
+});
+it('moves an acknowledged cancelled ticket to Finished, with no action there', async () => {
+  cancelled();
+  firstTicket().acknowledgedAt = new Date().toISOString();
+  render(<KitchenBoard session={session} />);
+  await screen.findByText('No active tickets.');
+  fireEvent.click(screen.getByRole('button', { name: /Finished/ }));
+  await screen.findByRole('heading', { name: 'Order #42' });
+  expect(screen.getByText('Cancelled')).toBeTruthy();
+  expect(screen.queryByText('STOP — CANCELLED')).toBeNull();
+  expect(screen.queryByRole('button', { name: /Recall #42|Got it #42/ })).toBeNull();
+  await act(() => Promise.resolve());
+  fireEvent.keyDown(window, { key: 'r' });
+  expect(request.mock.calls.filter(([method]) => method === 'POST')).toHaveLength(0);
+});

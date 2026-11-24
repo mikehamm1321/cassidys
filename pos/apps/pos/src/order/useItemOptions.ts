@@ -168,7 +168,11 @@ export function useItemOptions(view: MenuView, item: MenuItem, opened?: CartLine
     [item],
   );
   const [variant, setVariant] = useState<MenuVariant>(() => {
-    const first = variants.find((v) => v.id === initial?.variantId) ?? variants[0];
+    // Q-80: a new line starts on a size that is in stock when there is one.
+    const first =
+      variants.find((v) => v.id === initial?.variantId) ??
+      variants.find((v) => v.available !== false) ??
+      variants[0];
     if (first === undefined) throw new Error(`${item.name} has no sizes`);
     return first;
   });

@@ -1,0 +1,44 @@
+{
+  "id": "RF-HOURS-020",
+  "description": "The counter on a day that is closed all day is priced, not refused",
+  "status": "placeholder",
+  "tags": ["hours:counter-never-blocked"],
+  "notes": [
+    "Same menu and moment as RF-HOURS-012 (the website, refused): the day is listed with no ranges, closed all day",
+    "The counter is never blocked by the hours (Q-27, owner 2026-11-23)",
+    "Large cheese 1599 → total 1599"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "hours": {
+        "MON": [],
+        "TUE": [
+          {
+            "open": "11:00",
+            "close": "22:00"
+          }
+        ]
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-09T12:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "totalCents": 1599
+  }
+}

@@ -21,14 +21,18 @@ import {
   groupHint,
   includedOf,
   initialSelection,
+  itemInStock,
   lastOrderSentence,
   lineTitle,
   missing,
+  openAt,
   optionsFor,
   sections,
   setPortion,
   shopLocal,
+  sizeInStock,
   slotLabel,
+  soldOutNotes,
   timeSlots,
   toCartLine,
   toE164,
@@ -388,6 +392,7 @@ export function App() {
           // fresh, never with the size and choices of the item before.
           key={choosing.id}
           menu={menu}
+          timeZone={timeZone}
           item={choosing}
           open={open}
           onClose={closeSheet}
@@ -427,14 +432,14 @@ function MenuView({
                 <button
                   type="button"
                   className="shop-item"
-                  disabled={!item.available}
+                  disabled={!itemInStock(item)}
                   onClick={(event) => {
                     onPick(item, event.currentTarget);
                   }}
                 >
                   <span className="shop-item-name">{item.name}</span>
                   <span className="shop-item-price">
-                    {item.available
+                    {itemInStock(item)
                       ? `${item.variants.length > 1 ? 'from ' : ''}${formatCents(cents(fromCents(item)))}`
                       : 'Sold out today'}
                   </span>
@@ -458,9 +463,13 @@ function useQuote(
   again = 0,
   /** Delivery to this area; absent: pickup. */
   zoneId?: string,
+  /** The time chosen for an order for later (ISO); absent: as soon as possible. */
+  scheduledAt?: string,
 ): { quote: QuoteResult | null; error: string | null } {
   const empty = cart === null || cart.lines.length === 0;
-  const key = empty ? '' : `${String(again)}:${zoneId ?? ''}:${JSON.stringify(cart)}`;
+  const key = empty
+    ? ''
+    : `${String(again)}:${zoneId ?? ''}:${scheduledAt ?? ''}:${JSON.stringify(cart)}`;
   const [answer, setAnswer] = useState<{
     key: string;
     quote: QuoteResult | null;
@@ -470,7 +479,7 @@ function useQuote(
     if (cart === null || key === '') return;
     let stale = false;
     const timer = setTimeout(() => {
-      getQuote(cart, zoneId).then(
+      getQuote(cart, zoneId, scheduledAt).then(
         (quote) => {
           if (!stale) setAnswer({ key, quote, error: null });
         },
@@ -495,12 +504,14 @@ function useQuote(
 
 function ItemSheet({
   menu,
+  timeZone,
   item,
   open,
   onClose,
   onAdd,
 }: {
   menu: Menu;
+  timeZone: string | null;
   item: MenuItem;
   open: boolean;
   onClose: () => void;
@@ -514,14 +525,27 @@ function ItemSheet({
     [menu, item, selection, lineId],
   );
   const open_ = missing(menu, item, selection);
+  // While the shop is closed it is priced for the first time it is open again, so tonight's
+  // customer can still build tomorrow's order (the time is chosen at checkout).
+  const [laterAt] = useState(() => {
+    if (timeZone === null) return undefined;
+    const now = Date.now();
+    if (openAt(menu.hours, shopLocal(now, timeZone))) return undefined;
+    return timeSlots(now, menu.hours, timeZone)[0]?.iso;
+  });
   // Priced by the shop as it is built, once every required choice is made.
   const { quote, error } = useQuote(
     open && open_.length === 0
       ? { lines: [line], couponCodes: [], declinedComplimentary: [] }
       : null,
+    0,
+    undefined,
+    laterAt,
   );
   const priced = quote?.ok === true ? quote.lines[0] : undefined;
   const refusal = quote?.ok === false ? (quote.errors[0]?.message ?? null) : error;
+  // Q-80: what the shop leaves off because it is sold out today, said before it is added.
+  const leftOff = quote?.ok === true ? soldOutNotes(quote.warnings) : [];
   const included = includedOf(menu, item);
   const closeRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -591,13 +615,19 @@ function ItemSheet({
                       <input
                         type="radio"
                         name="size"
-                        checked={v.id === variant.id}
+                        // D-9: none is chosen until the customer taps one.
+                        checked={selection.sizeChosen && v.id === variant.id}
+                        // Q-80: a size sold out today cannot be chosen.
+                        disabled={!sizeInStock(v)}
                         onChange={() => {
                           setSelection((s) => withVariant(menu, item, s, v.id));
                         }}
                       />
                       <span>
-                        {v.name} <small>{formatCents(cents(v.priceCents))}</small>
+                        {v.name}{' '}
+                        <small>
+                          {sizeInStock(v) ? formatCents(cents(v.priceCents)) : 'sold out today'}
+                        </small>
                       </span>
                     </label>
                   ))}
@@ -613,7 +643,9 @@ function ItemSheet({
                   <label key={m.id} className="shop-chip">
                     <input
                       type="checkbox"
-                      checked={!selection.removed.includes(m.id)}
+                      // Q-80: sold out today, so it is left off (the order says so).
+                      disabled={!m.available}
+                      checked={m.available && !selection.removed.includes(m.id)}
                       onChange={() => {
                         setSelection((s) => ({
                           ...s,
@@ -623,7 +655,10 @@ function ItemSheet({
                         }));
                       }}
                     />
-                    <span>{m.name}</span>
+                    <span>
+                      {m.name}
+                      {!m.available && <small> · out today, left off</small>}
+                    </span>
                   </label>
                 ))}
               </div>
@@ -701,6 +736,11 @@ function ItemSheet({
               }}
             />
           </label>
+          {leftOff.map((note) => (
+            <p key={note} className="shop-notice" role="status">
+              {note}
+            </p>
+          ))}
         </div>
         <footer className="shop-sheet-foot">
           <div className="shop-qty" role="group" aria-label="How many">
@@ -853,8 +893,21 @@ function CartView({
       : slots.some((slot) => slot.iso === whenPick)
         ? whenPick
         : undefined;
-  // No price until the area is known: a delivery is never shown at the pickup price.
-  const { quote, error } = useQuote(deliver && zoneId === undefined ? null : shown, again, zoneId);
+  // Past the shop's hours "as soon as possible" cannot be ordered: say so, and ask for a time.
+  const closedNow =
+    pending === null &&
+    scheduledAt === undefined &&
+    menu !== null &&
+    timeZone !== null &&
+    !openAt(menu.hours, shopLocal(minute, timeZone));
+  // No price until the area is known: a delivery is never shown at the pickup price. Priced
+  // for the chosen time, if any: the shop judges its hours at that time.
+  const { quote, error } = useQuote(
+    deliver && zoneId === undefined ? null : shown,
+    again,
+    zoneId,
+    scheduledAt,
+  );
   const [name, setName] = useState(pending?.checkout.name ?? '');
   const [phoneText, setPhoneText] = useState(pending?.checkout.phone ?? '');
   const [note, setNote] = useState(pending?.checkout.note ?? '');
@@ -865,7 +918,11 @@ function CartView({
   const [problem, setProblem] = useState<string | null>(pending !== null ? UNSURE_WORDS : null);
   const e164 = toE164(phoneText);
   const ok = quote?.ok === true ? quote : null;
-  const cartErrors = quote?.ok === false ? quote.errors : [];
+  // While closed the banner below says it in plain words; the shop's own wording is not repeated.
+  const cartErrors =
+    quote?.ok === false
+      ? quote.errors.filter((e) => !(closedNow && e.code === 'STORE_CLOSED'))
+      : [];
   const set = (lines: CartLine[], couponCodes = shown.couponCodes) => {
     if (pending === null) onChange({ lines, couponCodes });
   };
@@ -988,6 +1045,12 @@ function CartView({
         })}
       </ul>
 
+      {ok !== null &&
+        soldOutNotes(ok.warnings).map((note) => (
+          <p key={note} className="shop-notice" role="status">
+            {note}
+          </p>
+        ))}
       {ok !== null && (
         <dl className="shop-totals">
           {ok.complimentary
@@ -1071,7 +1134,14 @@ function CartView({
           void submit();
         }}
       >
-        {tooLate !== undefined && scheduledAt === undefined && (
+        {closedNow && (
+          <p className="shop-banner shop-banner-warn" role="status">
+            {slots.length > 0
+              ? 'We are closed now. Choose a time to order for later.'
+              : `We are closed now. Please call ${phone ?? 'the shop'}.`}
+          </p>
+        )}
+        {!closedNow && tooLate !== undefined && scheduledAt === undefined && (
           <p className="shop-banner shop-banner-warn" role="status">
             {tooLate}. You can choose a time tomorrow, or call the shop.
           </p>

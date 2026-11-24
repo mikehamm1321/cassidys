@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { maskCardNumbers } from './card-numbers';
 import { CartModifierSchema, type Cart } from './cart';
 import { MenuIdSchema, PortionSchema, SectionStyleSchema } from './menu';
 
@@ -47,7 +48,7 @@ const StorefrontLineSchema = z
       .object({ comboId: MenuIdSchema, instance: z.string().min(1).max(64), slotId: MenuIdSchema })
       .strict()
       .optional(),
-    note: z.string().max(200).optional(),
+    note: z.string().max(200).transform(maskCardNumbers).optional(),
   })
   .strict();
 export const StorefrontCartSchema = z
@@ -67,7 +68,7 @@ export const OnlinePaymentChoiceSchema = z.enum(['AT_PICKUP', 'TO_DRIVER']);
 /** The least the shop needs to make and hand over one order. */
 export const OnlineCustomerSchema = z
   .object({
-    name: text(80),
+    name: text(80).transform(maskCardNumbers),
     /** E.164, e.g. +15035550100: the shop calls this number if something is wrong. */
     phone: z.string().regex(/^\+[1-9]\d{7,14}$/),
     email: z.email().max(200).optional(),
@@ -81,7 +82,7 @@ export const OnlineAddressSchema = z
     city: text(100),
     region: text(100),
     postalCode: text(20),
-    instructions: z.string().trim().max(500).default(''),
+    instructions: z.string().trim().max(500).default('').transform(maskCardNumbers),
   })
   .strict();
 
@@ -99,7 +100,7 @@ export const OnlineOrderRequestSchema = z
          */
         scheduledAt: z.iso.datetime().optional(),
         deliveryZoneId: MenuIdSchema.optional(),
-        note: z.string().trim().max(500).optional(),
+        note: z.string().trim().max(500).transform(maskCardNumbers).optional(),
       })
       .strict(),
     customer: OnlineCustomerSchema,

@@ -18,6 +18,13 @@ export async function prepareDeliveryPreview(input: {
   timeZone: string;
   /** When the order was started: a combo's window is judged then (wave 21); absent, now. */
   comboWindowAt?: string;
+  /**
+   * The moment the order is priced at when it is not now: an order already sent keeps the
+   * time of its sale, a web or phone-agent order the time it was placed (see OrderService).
+   */
+  pricedAt?: string;
+  /** The hub's answer to "first order here" (OrderService.firstOrder); absent, no. */
+  isFirstOrder?: boolean;
   locate: (address: GeocodingAddress) => Promise<AddressLocation>;
 }): Promise<DeliveryPreview> {
   const { order, menu, clock, timeZone } = input;
@@ -76,14 +83,14 @@ export async function prepareDeliveryPreview(input: {
   if (!zone) return blocked('ZONE_CONFIGURATION');
   const context = PricingContextSchema.parse({
     locationId: order.locationId,
-    at: clock.now().toISOString(),
+    at: input.pricedAt ?? clock.now().toISOString(),
     ...(input.comboWindowAt === undefined ? {} : { comboWindowAt: input.comboWindowAt }),
     timeZone,
     channel: order.channel,
     fulfillmentType: 'DELIVERY',
     deliveryZoneId: zone.id,
     customerId: customer.customerId,
-    isFirstOrder: false,
+    isFirstOrder: input.isFirstOrder ?? false,
   });
   const quote = price(order.cart, menu.document, context);
   return result(

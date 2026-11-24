@@ -67,6 +67,8 @@ interface TextFieldProps {
   multiline?: boolean;
   compact?: boolean;
   mono?: boolean;
+  /** Shown but not editable (an id on the live menu). */
+  readOnly?: boolean;
 }
 
 export function TextField(props: TextFieldProps) {
@@ -89,6 +91,7 @@ export function TextField(props: TextFieldProps) {
           className={className}
           type="text"
           value={value}
+          readOnly={props.readOnly === true}
           {...(placeholder === undefined ? {} : { placeholder })}
           onChange={(e) => {
             onChange(e.target.value);
@@ -218,36 +221,76 @@ export function AliasesField(props: {
 }
 
 /**
- * Which money fields in a form hold text that is not a valid amount. Each MoneyField reports
+ * Which money fields in a form hold text that is not a valid amount. Each MoneyField (and
+ * PercentField, IdField) reports
  * to the nearest group (context); a form asks `check()` before it saves, so a cleared price
  * or "1,2O4.50" can never save the last value that happened to parse.
  */
 export class MoneyFieldGroup {
   private readonly fields = new Map<string, MoneyFieldEntry>();
   private readonly listeners = new Set<() => void>();
+  /**
+   * Fields that closed (their row collapsed, their tab was left) while holding text that was
+   * not valid: the model kept the value before it, and nothing on screen says so any more
+   * (R-79). Kept until the next `check()` has told the person once.
+   */
+  private readonly closed = new Map<string, ClosedField>();
+  private closedNotice: string | undefined;
+  private readonly remembersClosed: boolean;
+
+  /**
+   * `remembersClosed`: for a form whose fields can close while the form stays open (the menu
+   * editor). A form whose fields only go away with their row (a removed batch) leaves it off.
+   */
+  constructor(options: { remembersClosed?: boolean } = {}) {
+    this.remembersClosed = options.remembersClosed ?? false;
+  }
 
   /** @internal MoneyField registers itself while mounted. */
   set(id: string, entry: MoneyFieldEntry): void {
     this.fields.set(id, entry);
+    // The same field back at once (a development double mount) never closed.
+    this.closed.delete(id);
   }
   /** @internal */
   delete(id: string): void {
+    const field = this.fields.get(id);
     this.fields.delete(id);
+    if (!this.remembersClosed || !field?.invalid()) return;
+    this.closed.set(id, { label: field.label(), text: field.text() });
   }
 
-  /** True while some field holds text that is not a valid amount. */
+  /** A fresh document was loaded: what closed fields held belongs to the old one. */
+  forgetClosed(): void {
+    this.closed.clear();
+    this.closedNotice = undefined;
+    this.validityChanged();
+  }
+
+  /** True while some field holds text that is not a valid amount, or closed holding it. */
   get hasInvalid(): boolean {
     for (const f of this.fields.values()) if (f.invalid()) return true;
-    return false;
+    return this.closed.size > 0;
   }
 
   /**
    * Before saving: true when every amount is valid. Otherwise every invalid field shows its
    * message, the first one on the page gets the focus, and the save must not go ahead.
+   *
+   * With every field on screen valid, a field that closed while it was not valid holds the
+   * save once: `firstNotice()` names it and what was typed. The next save goes ahead, because
+   * the person now knows the value before it was kept.
    */
   check(): boolean {
     const bad = [...this.fields.values()].filter((f) => f.invalid());
-    if (bad.length === 0) return true;
+    if (bad.length === 0) {
+      this.closedNotice = this.closed.size === 0 ? undefined : closedNotice(this.closed.values());
+      if (this.closedNotice === undefined) return true;
+      this.closed.clear();
+      for (const l of this.listeners) l();
+      this.validityChanged();
+      return false;
+    }
     for (const f of bad) f.reveal();
     const inputs = bad.map((f) => f.input()).filter((i): i is HTMLInputElement => i !== null);
     inputs.sort((a, b) =>
@@ -268,6 +311,22 @@ export class MoneyFieldGroup {
       return x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
     });
     return bad[0]?.reason();
+  }
+
+  /**
+   * The banner text of the first invalid field on the page that has its own, if any; or,
+   * when the last `check()` was held only by fields that had closed, the text naming them.
+   */
+  firstNotice(): string | undefined {
+    const bad = [...this.fields.values()].filter((f) => f.invalid());
+    if (bad.length === 0) return this.closedNotice;
+    bad.sort((a, b) => {
+      const x = a.input();
+      const y = b.input();
+      if (x === null || y === null) return 0;
+      return x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+    });
+    return bad[0]?.notice;
   }
 
   /** Called after a blocked `check()` (a form can say why nothing was saved). */
@@ -310,11 +369,35 @@ export function useInvalidAmounts(group: MoneyFieldGroup): boolean {
   return invalid;
 }
 
+interface ClosedField {
+  label: string;
+  text: string;
+}
+
+/** What to say after a save was held for fields that closed while they were not valid. */
+function closedNotice(fields: Iterable<ClosedField>): string {
+  const list = [...fields].map((f) =>
+    f.text.trim() === '' ? `${f.label} (left empty)` : `"${f.text}" in ${f.label}`,
+  );
+  const one = list.length === 1;
+  return (
+    `${list.join('; ')} ${one ? 'was' : 'were'} not saved. ${one ? 'It was' : 'They were'} ` +
+    `not valid when the field closed, so the ${one ? 'value' : 'values'} from before ` +
+    `${one ? 'is' : 'are'} kept. Open the field to fix ${one ? 'it' : 'them'}, or save again ` +
+    `to go on without ${one ? 'it' : 'them'}.`
+  );
+}
+
 interface MoneyFieldEntry {
   invalid: () => boolean;
   reason: () => string | undefined;
   reveal: () => void;
   input: () => HTMLInputElement | null;
+  /** The field's name and what it holds now, for a field that closes while not valid. */
+  label: () => string;
+  text: () => string;
+  /** The banner after a blocked save, when not the amount one (an id field). */
+  notice?: string;
 }
 
 const EMPTY_SLOT = {
@@ -329,7 +412,7 @@ const EMPTY_SLOT = {
  * The group a MoneyField reports to when no form put it in one: the menu editor, whose
  * fields sit deep in sections and whose Save lives in the app header (useMenuEditor checks it).
  */
-export const menuEditorMoneyFields = new MoneyFieldGroup();
+export const menuEditorMoneyFields = new MoneyFieldGroup({ remembersClosed: true });
 const MoneyFieldGroupContext = createContext<MoneyFieldGroup>(menuEditorMoneyFields);
 
 /** Puts every MoneyField inside into `group` (a form of its own, like the settlement entry). */
@@ -346,8 +429,8 @@ export function MoneyFieldScope({
 }
 
 /** A group for one form, kept for the form's lifetime. */
-export function useMoneyFieldGroup(): MoneyFieldGroup {
-  const [group] = useState(() => new MoneyFieldGroup());
+export function useMoneyFieldGroup(options?: { remembersClosed?: boolean }): MoneyFieldGroup {
+  const [group] = useState(() => new MoneyFieldGroup(options));
   return group;
 }
 
@@ -386,6 +469,8 @@ export function MoneyField(props: MoneyFieldProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const errorRef = useRef(error);
   errorRef.current = error;
+  const shownRef = useRef({ label, text });
+  shownRef.current = { label, text };
   const group = useContext(MoneyFieldGroupContext);
   useEffect(() => {
     group.set(id, {
@@ -395,6 +480,8 @@ export function MoneyField(props: MoneyFieldProps) {
         setTouched(true);
       },
       input: () => inputRef.current,
+      label: () => shownRef.current.label,
+      text: () => shownRef.current.text,
     });
     return () => {
       group.delete(id);
@@ -440,6 +527,10 @@ export function MoneyField(props: MoneyFieldProps) {
             setText(next);
             onTextChange?.(next);
             const result = parseMoney(next, rules);
+            // Before the model hears: a change that replaces this field (a row keyed by what
+            // was typed) must find it as it now is, not as it last rendered.
+            errorRef.current = result.ok ? undefined : result.reason;
+            shownRef.current = { label, text: next };
             if (result.ok) onChange(result.cents);
           }}
         />
@@ -470,37 +561,199 @@ interface PercentFieldProps {
   compact?: boolean;
 }
 
-/** Percent typed as text ("8.25"), stored as basis points (825). */
+/**
+ * Percent typed as text ("8.25"), stored as basis points (825). Like MoneyField it reports to
+ * the nearest group: a tax rate typed "9.725" or emptied keeps its last good value in the
+ * model, so Save must be held up until the field is fixed.
+ */
 export function PercentField({ label, bps, onChange, hint, compact = false }: PercentFieldProps) {
   const [text, setText] = useState(bpsToPercent(bps).replace('%', ''));
-  const [error, setError] = useState<string | undefined>(undefined);
+  // Shown as soon as something is typed (as before), or after a blocked save.
+  const [touched, setTouched] = useState(false);
+  const parsed = percentToBps(text);
+  const error = parsed.ok ? undefined : parsed.reason;
+  const shown = touched ? error : undefined;
+  const id = useId();
+  const errorId = `${id}-problem`;
+  const hintId = `${id}-hint`;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const errorRef = useRef(error);
+  errorRef.current = error;
+  const shownRef = useRef({ label, text });
+  shownRef.current = { label, text };
+  const group = useContext(MoneyFieldGroupContext);
   useEffect(() => {
-    const parsed = percentToBps(text);
-    if (!parsed.ok || parsed.bps !== bps) setText(bpsToPercent(bps).replace('%', ''));
+    group.set(id, {
+      invalid: () => errorRef.current !== undefined,
+      reason: () => errorRef.current,
+      reveal: () => {
+        setTouched(true);
+      },
+      input: () => inputRef.current,
+      label: () => shownRef.current.label,
+      text: () => shownRef.current.text,
+    });
+    return () => {
+      group.delete(id);
+      group.validityChanged();
+    };
+  }, [group, id]);
+  useEffect(() => {
+    group.validityChanged();
+  }, [group, error]);
+  useEffect(() => {
+    // A change from outside (undo, reload) replaces the text.
+    const now = percentToBps(text);
+    if (!now.ok || now.bps !== bps) setText(bpsToPercent(bps).replace('%', ''));
   }, [bps]);
+  const describedBy = [hint === undefined ? '' : hintId, shown === undefined ? '' : errorId]
+    .filter(Boolean)
+    .join(' ');
   return (
-    <Field label={label} {...(hint === undefined ? {} : { hint })} error={error} compact={compact}>
+    <label
+      className={`field${compact ? ' field-compact' : ''}${shown === undefined ? '' : ' field-error'}`}
+    >
+      <span className="field-label">{label}</span>
       <span className="money-input">
         <input
+          ref={inputRef}
           className="input input-money"
           type="text"
           inputMode="decimal"
           value={text}
           aria-label={label}
+          aria-invalid={shown === undefined ? undefined : true}
+          {...(describedBy === '' ? {} : { 'aria-describedby': describedBy })}
           onChange={(e) => {
-            setText(e.target.value);
-            const parsed = percentToBps(e.target.value);
-            if (parsed.ok) {
-              setError(undefined);
-              onChange(parsed.bps);
-            } else setError(parsed.reason);
+            const next = e.target.value;
+            setText(next);
+            setTouched(true);
+            const result = percentToBps(next);
+            errorRef.current = result.ok ? undefined : result.reason;
+            shownRef.current = { label, text: next };
+            if (result.ok) onChange(result.bps);
           }}
         />
         <span className="money-symbol" aria-hidden="true">
           %
         </span>
       </span>
-    </Field>
+      {hint !== undefined && (
+        <span className="field-hint" id={hintId}>
+          {hint}
+        </span>
+      )}
+      <span
+        id={errorId}
+        className={shown === undefined ? 'field-problem-slot' : 'field-problem'}
+        aria-live="polite"
+        {...(shown === undefined ? { style: EMPTY_SLOT } : {})}
+      >
+        {shown ?? ''}
+      </span>
+    </label>
+  );
+}
+
+export const ID_FIELD_BLOCKED = 'An id cannot be used. Fix the highlighted field, then save.';
+
+/** Says why an id may not be used, or undefined when it may. */
+export type IdCheck = (id: string) => string | undefined;
+
+/**
+ * A menu id. Fixed (read only) once it is on the live menu; a new row's id is editable but an
+ * id used before is refused: the model keeps its last accepted id, and the field reports to
+ * the editor's group so Save is held up until it is fixed (audit A9-02).
+ */
+export function IdField(props: {
+  label: string;
+  value: string;
+  onChange: (id: string) => void;
+  fixed: boolean;
+  refuse: IdCheck;
+  compact?: boolean;
+  placeholder?: string;
+}) {
+  const { label, value, onChange, fixed, refuse, compact = false, placeholder } = props;
+  const [text, setText] = useState(value);
+  const error = fixed || text === value ? undefined : refuse(text);
+  const id = useId();
+  const errorId = `${id}-problem`;
+  const hintId = `${id}-hint`;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const errorRef = useRef(error);
+  errorRef.current = error;
+  const shownRef = useRef({ label, text });
+  shownRef.current = { label, text };
+  const group = useContext(MoneyFieldGroupContext);
+  useEffect(() => {
+    group.set(id, {
+      invalid: () => errorRef.current !== undefined,
+      reason: () => errorRef.current,
+      reveal: () => undefined,
+      input: () => inputRef.current,
+      label: () => shownRef.current.label,
+      text: () => shownRef.current.text,
+      notice: ID_FIELD_BLOCKED,
+    });
+    return () => {
+      group.delete(id);
+      group.validityChanged();
+    };
+  }, [group, id]);
+  useEffect(() => {
+    group.validityChanged();
+  }, [group, error]);
+  useEffect(() => {
+    // A change from outside (undo, reload) replaces the text.
+    if (text !== value) setText(value);
+  }, [value]);
+  const hint = fixed
+    ? 'On the live menu, so it cannot change: recipes and exports use it.'
+    : undefined;
+  const describedBy = [hint === undefined ? '' : hintId, error === undefined ? '' : errorId]
+    .filter(Boolean)
+    .join(' ');
+  return (
+    <label
+      className={`field${compact ? ' field-compact' : ''}${error === undefined ? '' : ' field-error'}`}
+    >
+      <span className="field-label">{label}</span>
+      <input
+        ref={inputRef}
+        className="input mono"
+        type="text"
+        value={fixed ? value : text}
+        readOnly={fixed}
+        aria-label={label}
+        aria-invalid={error === undefined ? undefined : true}
+        {...(describedBy === '' ? {} : { 'aria-describedby': describedBy })}
+        {...(placeholder === undefined ? {} : { placeholder })}
+        onChange={(e) => {
+          const next = e.target.value;
+          setText(next);
+          const problem = next === value ? undefined : refuse(next);
+          // An accepted id re-keys its row, which replaces this field in the same step: it
+          // must be found as it now is, not as it last rendered.
+          errorRef.current = problem;
+          shownRef.current = { label, text: next };
+          if (problem === undefined) onChange(next);
+        }}
+      />
+      {hint !== undefined && (
+        <span className="field-hint" id={hintId}>
+          {hint}
+        </span>
+      )}
+      <span
+        id={errorId}
+        className={error === undefined ? 'field-problem-slot' : 'field-problem'}
+        aria-live="polite"
+        {...(error === undefined ? { style: EMPTY_SLOT } : {})}
+      >
+        {error ?? ''}
+      </span>
+    </label>
   );
 }
 
@@ -510,15 +763,18 @@ interface ToggleProps {
   onChange: (checked: boolean) => void;
   /** Shown when off, e.g. "Out of stock (86)". */
   offLabel?: string;
+  /** Shown as it is, not changeable (someone who may only look). */
+  disabled?: boolean;
 }
 
-export function Toggle({ label, checked, onChange, offLabel }: ToggleProps) {
+export function Toggle({ label, checked, onChange, offLabel, disabled = false }: ToggleProps) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       aria-label={label}
+      disabled={disabled}
       className={`toggle${checked ? ' toggle-on' : ''}`}
       onClick={() => {
         onChange(!checked);

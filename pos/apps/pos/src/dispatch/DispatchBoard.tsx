@@ -16,8 +16,12 @@ import {
 } from './pending';
 import { RouteSuggestions } from './RouteSuggestions';
 import { Assignments } from './Assignments';
+import { CashPanel } from '../drivers/CashPanel';
+import { CLOCK_IN_HINT, needsText, readinessRefusal, rosterNeeds } from './needs';
+import type { DriverNeed } from '@cassidys/contracts';
 import { useMapConfig, usePublishedDeliveryArea } from '../api/maps';
 import { MapPanel } from '../maps/MapPanel';
+import { dispatchOrderLabel, dispatchOrderWithCustomer } from './orderLabel';
 import type { DeliveryZone, MapLoader, MapPin, NoDeliveryArea } from '../maps/types';
 
 type Roster = Awaited<ReturnType<typeof getDriverRoster>>;
@@ -32,8 +36,7 @@ interface Driver {
   name: string;
 }
 const denied = (error: unknown) => error instanceof ApiError && [401, 403].includes(error.status);
-const label = (order: DispatchOrder) =>
-  order.displayNumber === null ? `Order ${order.id.slice(-6)}` : `#${order.displayNumber}`;
+const label = (order: DispatchOrder) => dispatchOrderLabel(order);
 const STATE_WORDS: Partial<Record<DispatchOrder['fulfillmentStatus'], string>> = {
   READY: 'Ready',
   OUT_FOR_DELIVERY: 'On the road',
@@ -60,11 +63,17 @@ export function DispatchBoard({
   zones,
   noDeliveryAreas,
   mapLoader,
+  cashAccess = 'NONE',
 }: {
   employeeId: string;
   deviceId: string;
   locationId: string;
   onBack: () => void;
+  /**
+   * Q-82: with MANAGE, a driver who needs a cash bank gets an Issue bank button here that opens
+   * the drivers' cash screen for them (the same one as Drivers, name, Issue bank).
+   */
+  cashAccess?: 'NONE' | 'OWN' | 'MANAGE' | undefined;
   /** Wave 12: the published menu's delivery zones, to draw; asked of the hub when not given. */
   zones?: readonly DeliveryZone[] | undefined;
   /** ADR-0017: the published menu's no-delivery shapes, to draw; the hub's when not given. */
@@ -100,6 +109,9 @@ export function DispatchBoard({
     [connected, setConnected] = useState(false);
   const [error, setError] = useState(''),
     [readError, setReadError] = useState('');
+  // Q-82: the hub refused a departure for a missing clock-in or bank: show the fix with it.
+  const [refusal, setRefusal] = useState<{ need: DriverNeed; shiftId: string; name: string }>();
+  const [bankFor, setBankFor] = useState<{ shiftId: string; name: string }>();
   const alive = useRef(true),
     lock = useRef(false),
     readVersion = useRef(0),
@@ -182,6 +194,8 @@ export function DispatchBoard({
       !!candidate?.eligible &&
       candidate.shift?.availability === 'AVAILABLE' &&
       !candidate.shift.activeRunId &&
+      // Q-82: not before they are clocked in and have their bank.
+      rosterNeeds(candidate).length === 0 &&
       !board?.runs.some((r) => r.run.employeeId === employee)
     );
   };
@@ -229,6 +243,7 @@ export function DispatchBoard({
     lock.current = true;
     setBusy(true);
     setError('');
+    setRefusal(undefined);
     let acknowledged = false;
     try {
       await sendDispatchCommand(saved);
@@ -271,6 +286,18 @@ export function DispatchBoard({
         setReadError(describeError(cause));
       }
       setError(describeError(cause));
+      const need = readinessRefusal(cause);
+      if (need && saved.command.type === 'DEPART') {
+        const shiftId = saved.command.shiftId;
+        setRefusal({
+          need,
+          shiftId,
+          name:
+            roster?.drivers.find((d) => d.shift?.id === shiftId)?.name ??
+            driver?.name ??
+            'the driver',
+        });
+      }
     } finally {
       lock.current = false;
       if (active()) setBusy(false);
@@ -295,6 +322,15 @@ export function DispatchBoard({
     setPending(saved);
     setConfirm(undefined);
     void deliver(saved);
+  };
+  const closeBank = () => {
+    setBankFor(undefined);
+    // The bank may now be issued: the refusal's words would be stale. Read again.
+    if (refusal) {
+      setRefusal(undefined);
+      setError('');
+    }
+    void load();
   };
   const move = (index: number, direction: number) => {
     setSelected((old) => {
@@ -410,6 +446,23 @@ export function DispatchBoard({
       {loading && <p role="status">Loading dispatch…</p>}
       {readError && <p role="alert">{readError}</p>}
       {error && <p role="alert">{error}</p>}
+      {refusal && (
+        <div className="pos-dispatch-actions" role="group" aria-label="Fix and try again">
+          {refusal.need === 'CLOCK_IN' ? (
+            <p>{CLOCK_IN_HINT}</p>
+          ) : cashAccess === 'MANAGE' ? (
+            <Button
+              onClick={() => {
+                setBankFor({ shiftId: refusal.shiftId, name: refusal.name });
+              }}
+            >
+              {`Issue bank for ${refusal.name}`}
+            </Button>
+          ) : (
+            <p>Ask a manager to issue the cash bank, then try again.</p>
+          )}
+        </div>
+      )}
       {recovery.failed && (
         <p role="alert">
           Saved dispatch data could not be read. Keep this terminal’s storage intact and ask a
@@ -452,6 +505,13 @@ export function DispatchBoard({
         onChanged={() => {
           void load();
         }}
+        onIssueBank={
+          cashAccess === 'MANAGE'
+            ? (who) => {
+                setBankFor(who);
+              }
+            : undefined
+        }
       />
       <RouteSuggestions board={board} disabled={blocked} onUse={setSelected} />
       <section aria-labelledby="dispatch-map">
@@ -592,37 +652,56 @@ export function DispatchBoard({
             })}
           </ol>
           <h3>Choose a driver</h3>
-          {roster?.drivers.map((d) => (
-            <div className="pos-dispatch-driver" key={d.employeeId}>
-              <Button
-                variant={driver?.employeeId === d.employeeId ? 'primary' : 'secondary'}
-                disabled={blocked || !isAvailable(d.employeeId)}
-                onClick={() => {
-                  if (d.shift)
-                    setDriver({
-                      shiftId: d.shift.id,
-                      version: d.shift.version,
-                      employeeId: d.employeeId,
-                      name: d.name,
-                    });
-                }}
-              >
-                Choose {d.name}
-              </Button>
-              <span>
-                {d.shift?.activeRunId != null ||
-                board?.runs.some((r) => r.run.employeeId === d.employeeId)
-                  ? 'On a delivery run'
-                  : !d.shift
-                    ? 'Not clocked in'
-                    : !isAvailable(d.employeeId)
-                      ? 'Unavailable'
-                      : driver?.employeeId === d.employeeId
-                        ? 'Selected'
-                        : 'Available'}
-              </span>
-            </div>
-          ))}
+          {roster?.drivers.map((d) => {
+            const needs = d.shift ? rosterNeeds(d) : [];
+            const onRun =
+              d.shift?.activeRunId != null ||
+              !!board?.runs.some((r) => r.run.employeeId === d.employeeId);
+            const shiftId = d.shift?.id;
+            return (
+              <div className="pos-dispatch-driver" key={d.employeeId}>
+                <Button
+                  variant={driver?.employeeId === d.employeeId ? 'primary' : 'secondary'}
+                  disabled={blocked || !isAvailable(d.employeeId)}
+                  onClick={() => {
+                    if (d.shift)
+                      setDriver({
+                        shiftId: d.shift.id,
+                        version: d.shift.version,
+                        employeeId: d.employeeId,
+                        name: d.name,
+                      });
+                  }}
+                >
+                  Choose {d.name}
+                </Button>
+                <span>
+                  {onRun
+                    ? 'On a delivery run'
+                    : !d.shift
+                      ? 'No driver shift yet'
+                      : needs.length
+                        ? needsText(needs)
+                        : !isAvailable(d.employeeId)
+                          ? 'Unavailable'
+                          : driver?.employeeId === d.employeeId
+                            ? 'Selected'
+                            : 'Available'}
+                </span>
+                {!onRun && shiftId && needs.includes('CASH_BANK') && cashAccess === 'MANAGE' && (
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      setBankFor({ shiftId, name: d.name });
+                    }}
+                  >
+                    {`Issue bank for ${d.name}`}
+                  </Button>
+                )}
+              </div>
+            );
+          })}
           {selectionChanged && (
             <p role="alert">
               Your selection changed on the hub. Remove and reselect the changed orders or driver
@@ -765,6 +844,26 @@ export function DispatchBoard({
           </article>
         ))}
       </section>
+      {bankFor && (
+        <Sheet
+          open
+          title={`Cash bank — ${bankFor.name}`}
+          onClose={closeBank}
+          actions={
+            <Button variant="secondary" onClick={closeBank}>
+              Done
+            </Button>
+          }
+        >
+          {/* The drivers' own cash screen: Issue starting bank is there, nothing new built. */}
+          <CashPanel
+            scope={{ employeeId, deviceId, locationId }}
+            shiftId={bankFor.shiftId}
+            driverName={bankFor.name}
+            canManage
+          />
+        </Sheet>
+      )}
       {confirm && (
         <Sheet
           open
@@ -808,7 +907,7 @@ export function DispatchBoard({
                   return (
                     <li key={s.orderId}>
                       {order
-                        ? `${label(order)} · ${order.customer?.name ?? 'Customer'} · ${order.customer?.address?.line1 ?? 'Address not recorded'}`
+                        ? `${dispatchOrderWithCustomer(order)} · ${order.customer?.address?.line1 ?? 'Address not recorded'}`
                         : 'Order changed'}
                     </li>
                   );
@@ -823,7 +922,7 @@ export function DispatchBoard({
                 {confirm.type !== 'RETURN'
                   ? ` · ${confirmationRun?.orders
                       .filter((o) => o.id === confirm.orderId)
-                      .map((o) => `${label(o)} · ${o.customer?.name ?? 'Customer'}`)
+                      .map((o) => dispatchOrderWithCustomer(o))
                       .join('')}`
                   : ''}
               </p>

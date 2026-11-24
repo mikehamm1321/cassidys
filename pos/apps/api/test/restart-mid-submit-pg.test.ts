@@ -289,7 +289,7 @@ describe.skipIf(!base)('hub restart between saving a change and recording its an
     );
     const both = await health();
     expect(both.message).toMatch(/^1 order was accepted but not sent to the kitchen/);
-    expect(both.message).toContain('Kitchen printer: Out of paper');
+    expect(both.message).toContain('Kitchen printer: Out of paper or cover open');
     await db.deleteFrom('printer_health').where('printer_id', '=', printer).execute();
     await db.deleteFrom('printers').where('id', '=', printer).execute();
     // An order left from long ago is for the end-of-day review, not a standing alarm.

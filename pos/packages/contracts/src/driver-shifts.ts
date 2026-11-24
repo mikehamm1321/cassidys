@@ -49,6 +49,8 @@ export const DriverRosterSchema = z.object({
       employeeId: z.uuid(),
       name: z.string(),
       eligible: z.boolean(),
+      /** Q-82: has an open time-clock entry (a break still counts). */
+      clockedIn: z.boolean().optional(),
       shift: z
         .object({
           id: z.uuid(),
@@ -56,6 +58,8 @@ export const DriverRosterSchema = z.object({
           version: z.number().int().positive(),
           activeRunId: z.uuid().nullable().optional(),
           cashSettled: z.boolean().optional(),
+          /** Q-82: a starting cash bank was issued for this shift. */
+          bankIssued: z.boolean().optional(),
         })
         .nullable(),
     }),

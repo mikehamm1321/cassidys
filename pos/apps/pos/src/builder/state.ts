@@ -160,7 +160,10 @@ export function initialState(view: MenuView, initial: CartLine | undefined): Bui
 
 function defaultSizeKey(view: MenuView, itemId: string): string {
   const item = itemOf(view, itemId);
-  const sorted = [...item.variants].sort((a, b) => a.sortOrder - b.sortOrder);
+  const all = [...item.variants].sort((a, b) => a.sortOrder - b.sortOrder);
+  // Q-80: start on a size that is in stock when there is one.
+  const inStock = all.filter((v) => v.available !== false);
+  const sorted = inStock.length > 0 ? inStock : all;
   const preferred = sorted.find((v) => v.sizeKey === 'large') ?? sorted[0];
   return preferred?.sizeKey ?? view.sizes[0]?.sizeKey ?? '';
 }
@@ -505,7 +508,7 @@ function tapTopping(view: MenuView, state: BuilderState, modifierId: string): Bu
   } else {
     next = null;
   }
-  return writeTopping(state, modifierId, next);
+  return writeTopping(view, state, modifierId, next);
 }
 
 /** Long-press sheet: set an action (and, on the whole pizza, a portion) or clear. */
@@ -516,12 +519,12 @@ function setTopping(
   action: ModifierAction | null,
   portion: Portion | undefined,
 ): BuilderState {
-  if (action === null) return writeTopping(state, modifierId, null);
+  if (action === null) return writeTopping(view, state, modifierId, null);
   const modifier = view.modifiersById.get(modifierId);
   if (modifier === undefined) return state;
   if ((action === 'EXTRA' || action === 'DOUBLE') && !modifier.allowsExtra) return state;
   const included = recipeOf(view, scopeItemId(view, state)).has(modifierId);
-  if (action === 'REMOVE' && !included) return writeTopping(state, modifierId, null);
+  if (action === 'REMOVE' && !included) return writeTopping(view, state, modifierId, null);
   const current = scopeToppings(state).get(modifierId);
   const partialOk =
     state.scope === 'WHOLE' &&
@@ -530,19 +533,47 @@ function setTopping(
     modifier.allowsPortions;
   const wanted = portion ?? current?.portion ?? 'WHOLE';
   const finalPortion = partialOk && action !== 'REMOVE' ? wanted : 'WHOLE';
-  return writeTopping(state, modifierId, { action, portion: finalPortion });
+  return writeTopping(view, state, modifierId, { action, portion: finalPortion });
 }
 
+/**
+ * Set or clear a topping in the active scope. On a split pizza a topping is on the whole
+ * pizza or in sections, never both (the hub refuses that: it would be charged twice), so
+ * choosing it in one place moves it from the other, and a note says so.
+ */
 function writeTopping(
+  view: MenuView,
   state: BuilderState,
   modifierId: string,
   next: ToppingSelection | null,
 ): BuilderState {
+  const name = modifierName(view, modifierId);
   if (state.scope === 'WHOLE') {
     const wholeToppings = new Map(state.wholeToppings);
     if (next === null) wholeToppings.delete(modifierId);
     else wholeToppings.set(modifierId, next);
-    return { ...state, wholeToppings, notices: [] };
+    const from =
+      next === null || state.style === null
+        ? []
+        : SECTION_PORTIONS[state.style].filter(
+            (p) => state.parts.get(p)?.toppings.has(modifierId) === true,
+          );
+    if (from.length === 0) return { ...state, wholeToppings, notices: [] };
+    const parts = new Map(state.parts);
+    for (const portion of from) {
+      const part = parts.get(portion);
+      if (part === undefined) continue;
+      const toppings = new Map(part.toppings);
+      toppings.delete(modifierId);
+      parts.set(portion, { ...part, toppings });
+    }
+    const where = from.map((p) => portionLabel(p).toLowerCase()).join(' and ');
+    return {
+      ...state,
+      wholeToppings,
+      parts,
+      notices: [`${name} was on the ${where}; moved to the whole pizza.`],
+    };
   }
   const part = state.parts.get(state.scope);
   if (part === undefined) return state;
@@ -551,7 +582,21 @@ function writeTopping(
   else toppings.set(modifierId, next.action);
   const parts = new Map(state.parts);
   parts.set(state.scope, { ...part, toppings });
-  return { ...state, parts, notices: [] };
+  if (next === null || !state.wholeToppings.has(modifierId))
+    return { ...state, parts, notices: [] };
+  const wholeToppings = new Map(state.wholeToppings);
+  wholeToppings.delete(modifierId);
+  const here = `the ${portionLabel(state.scope).toLowerCase()}`;
+  return {
+    ...state,
+    parts,
+    wholeToppings,
+    notices: [
+      next.action === 'REMOVE'
+        ? `No ${name} on ${here}; ${name} taken off the whole pizza too.`
+        : `${name} was on the whole pizza; moved to ${here}.`,
+    ],
+  };
 }
 
 /** Crust/sauce/cheese tiles: single-select replaces, multi-select toggles, minSelect holds the last one. */

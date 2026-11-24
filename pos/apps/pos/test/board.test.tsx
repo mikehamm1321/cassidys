@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { PricedOrderSnapshot as OrderSnapshot, OrderSummary } from '@cassidys/contracts';
 import { cassidysMenu } from '@cassidys/testing';
 import { ToastProvider } from '@cassidys/ui';
@@ -328,6 +328,26 @@ describe('open orders board (M3-T14)', () => {
     expect(screen.getByText(/Nov 7, 2026/)).toBeTruthy();
     expect(screen.getByText('Kitchen send retrying')).toBeTruthy();
   });
+  // Q-79: an order taken for a later day has no number until its day.
+  it('names an order taken ahead by its day, time and customer until it has a number', async () => {
+    installList(hub, [
+      summary({
+        id: 'o-ahead',
+        displayNumber: null,
+        businessDate: null,
+        // Saturday 21 November 2026, 6:00 PM in Watsonville.
+        scheduledAt: '2026-11-22T02:00:00.000Z',
+        scheduleTimeZone: 'America/Los_Angeles',
+        customerName: 'Dana',
+      }),
+    ]);
+    hub.install();
+    renderBoard();
+    const row = await screen.findByText('Sat 6:00 PM · Dana');
+    expect(row.className).toContain('pos-board-number');
+    expect(screen.queryByText(/#null|#—/)).toBeNull();
+    expect(screen.getByRole('button', { name: /^Order Sat 6:00 PM · Dana, Pickup/ })).toBeTruthy();
+  });
   it('starts on Open orders, asks the hub for those statuses, and filters by type and time on the terminal', async () => {
     installList(hub);
     hub.install();
@@ -502,6 +522,56 @@ describe('open orders board (M3-T14)', () => {
     );
   });
 
+  describe('Pay on an order that still owes (D-6)', () => {
+    // Taking payment at pickup was Edit order, then Pay: two screens for the most common
+    // thing done from the board (interface review 2026-11; owner 2026-11-23).
+    const open = async (
+      paymentStatus: OrderSummary['paymentStatus'],
+      props: { canSeePayments?: boolean } = { canSeePayments: true },
+      order = COOKING,
+    ) => {
+      installList(hub, [{ ...order, paymentStatus }]);
+      hub
+        .on('GET', `/v1/orders/${order.id}`, {
+          status: 200,
+          body: { ...snapshotFor(order), paymentStatus },
+        })
+        .install();
+      const onOpenOrder = vi.fn();
+      render(
+        <ToastProvider>
+          <OrdersBoard refreshKey={0} onOpenOrder={onOpenOrder} onBack={vi.fn()} {...props} />
+        </ToastProvider>,
+      );
+      fireEvent.click(await screen.findByRole('button', { name: /Order #13/ }));
+      const sheet = within(await screen.findByRole('dialog'));
+      await sheet.findByRole('button', { name: 'Edit order' });
+      return { sheet, onOpenOrder };
+    };
+
+    it('opens the order with its pay sheet, for staff who may record payments', async () => {
+      const { sheet, onOpenOrder } = await open('UNPAID');
+      fireEvent.click(sheet.getByRole('button', { name: 'Pay' }));
+      expect(onOpenOrder).toHaveBeenCalledTimes(1);
+      expect((onOpenOrder.mock.calls[0]?.[0] as LocalOrder).id).toBe(COOKING.id);
+      expect(onOpenOrder.mock.calls[0]?.[2]).toBe('pay');
+      // Edit order still opens it the plain way.
+    });
+
+    it('is offered on a part-paid order too', async () => {
+      const { sheet } = await open('PARTIALLY_PAID');
+      expect(sheet.getByRole('button', { name: 'Pay' })).toBeTruthy();
+    });
+
+    it('is not offered once paid, or to staff who may not record payments', async () => {
+      const paid = await open('PAID');
+      expect(paid.sheet.queryByRole('button', { name: 'Pay' })).toBeNull();
+      cleanup();
+      const cook = await open('UNPAID', {});
+      expect(cook.sheet.queryByRole('button', { name: 'Pay' })).toBeNull();
+    });
+  });
+
   it('refetches when the shell bumps the refresh key, and keeps the list when the hub does not answer', async () => {
     installList(hub);
     hub.install();
@@ -640,5 +710,41 @@ describe('an order sent unpaid (On hold) says Unpaid on the board', () => {
     const row = await mount(status, payment);
     expect(within(row).queryByText(/Unpaid/)).toBeNull();
     expect(row.getAttribute('aria-label')).not.toMatch(/unpaid/);
+  });
+});
+
+// R-76: money taken for an order while the hub was away is said on its row, in words.
+describe('an order whose payment was taken and not recorded says so on its row (R-76)', () => {
+  it('shows "Cash taken, not recorded" on that row only, and in its spoken name', async () => {
+    installList(hub);
+    hub.install();
+    render(
+      <ToastProvider>
+        <OrdersBoard
+          refreshKey={0}
+          onOpenOrder={vi.fn()}
+          onBack={vi.fn()}
+          takenPayments={[
+            {
+              orderId: COOKING.id,
+              method: 'CASH',
+              amountCents: 2000,
+              takenAt: '2026-11-07T23:00:00.000Z',
+              takenBy: 'Dana',
+              items: ['Large Pepperoni'],
+            },
+          ]}
+        />
+      </ToastProvider>,
+    );
+    const row = await screen.findByRole('button', { name: /^Order #13,/ });
+    expect(within(row).getByText(/Cash taken, not recorded/)).toBeTruthy();
+    expect(row.getAttribute('aria-label')).toMatch(/cash taken, not recorded, /);
+    const others = rows().filter((r) => r !== row);
+    expect(others.length).toBeGreaterThan(0);
+    for (const other of others) {
+      expect(within(other).queryByText(/taken, not recorded/)).toBeNull();
+      expect(other.getAttribute('aria-label')).not.toMatch(/taken, not recorded/);
+    }
   });
 });

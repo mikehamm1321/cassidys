@@ -6,3 +6,4 @@ export * from './drawer';
 export * from './windows';
 export * from './status';
 export * from './runtime';
+export * from './printer-state';

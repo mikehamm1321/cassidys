@@ -1,6 +1,7 @@
 # Cassidy's POS continuous integration (BLUEPRINT M1-T12).
-# One job runs the same checks `pnpm check` runs locally, plus `format:check`,
-# each as its own step so a red run points at the failing stage at a glance.
+# One job runs the same checks `pnpm check` runs locally, plus `format:check` and the secret
+# scan, each as its own step so a red run points at the failing stage at a glance. A second
+# job asks whether anything the shop would run has a known vulnerability (R-83).
 name: CI
 
 on:
@@ -41,7 +42,10 @@ jobs:
       TURBO_TELEMETRY_DISABLED: 1
 
     steps:
+      # The whole history: the secret scan reads every line any commit ever added.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # Reads the exact pnpm version from "packageManager" in package.json.
       - uses: pnpm/action-setup@v4
@@ -55,18 +59,44 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # The same scanner as the pre-commit hook (scripts/hooks/README.md), for a commit made
+      # without the hook: every tracked file, then every line in history. Hits are masked.
+      - name: Secret scan
+        run: |
+          node scripts/hooks/pre-commit.mjs --all
+          node scripts/hooks/pre-commit.mjs --history
+
+      # The packages, then the repo's own tools in scripts/ (R-83).
       - name: Lint
         run: pnpm lint
 
       - name: Typecheck
         run: pnpm typecheck
 
+      # The backup and restore test (scripts/backup/restore.e2e.test.mjs) dumps and restores
+      # this PostgreSQL 17 server. The runner's own pg_dump is older and refuses a newer
+      # server, so it is taken off the PATH and the scripts use the tools inside the database
+      # container, as they do on a dev PC (scripts/backup/pg-tools.mjs).
+      - name: Use the database container's pg_dump and pg_restore
+        run: |
+          sudo apt-get remove -y -q 'postgresql-client*' || true
+          container="$(docker ps --filter ancestor=postgres:17 --format '{{.Names}}' | head -n 1)"
+          test -n "$container"
+          echo "PG_CONTAINER=$container" >> "$GITHUB_ENV"
+          for tool in pg_dump pg_restore psql; do
+            if command -v "$tool"; then echo "$tool is still on the PATH"; exit 1; fi
+          done
+
       # With CI set, the PostgreSQL suites use DATABASE_URL (packages/testing test-database.ts),
-      # so the money, order and payment tests do run here.
+      # so the money, order and payment tests do run here. TEST_DATABASE_URL and the suffix
+      # are what the restore test asks for: without them it is skipped, and it broke once
+      # (2026-11-19) with nothing to show it.
       - name: Test
         run: pnpm test
         env:
           DATABASE_URL: postgres://cassidys:cassidys@localhost:5432/cassidys_test
+          TEST_DATABASE_URL: postgres://cassidys:cassidys@localhost:5432/cassidys_test
+          TEST_DATABASE_SUFFIX: ci
 
       - name: Dependency boundaries
         run: pnpm check:boundaries
@@ -76,3 +106,18 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+  # Known vulnerabilities in what the hub and the screens run with (production dependencies,
+  # high and critical). Its own job: an advisory published overnight turns this one red
+  # without hiding whether the code itself still passes.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Dependency audit
+        run: pnpm audit --prod --audit-level high

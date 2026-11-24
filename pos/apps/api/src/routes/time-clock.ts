@@ -121,6 +121,26 @@ export const timeClockRoutes: FastifyPluginCallback = (app, _opts, done) => {
     return state(employee, await store.openShift(app.locationId, employee.id));
   });
 
+  /** Names the recorded shift in shop time, so a manager knows which one to fix. */
+  const overlapMessage = (shift: { clockInAt: Date; clockOutAt: Date }): string => {
+    const zone = app.location.timeZone;
+    const day = (d: Date) =>
+      d.toLocaleDateString('en-US', {
+        timeZone: zone,
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+      });
+    const time = (d: Date) =>
+      d.toLocaleTimeString('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' });
+    const from = `${day(shift.clockInAt)}, ${time(shift.clockInAt)}`;
+    const to =
+      day(shift.clockOutAt) === day(shift.clockInAt)
+        ? time(shift.clockOutAt)
+        : `${day(shift.clockOutAt)}, ${time(shift.clockOutAt)}`;
+    return `You already have a shift from ${from} to ${to}. Ask a manager to fix that shift, then clock in.`;
+  };
+
   // A lost reply must not turn the terminal's retry into "already clocked in": the punch takes
   // an Idempotency-Key. The key is bound to the device and the body without the PIN (a plain
   // hash of a short PIN must never be stored); the device is checked before a replay.
@@ -153,7 +173,12 @@ export const timeClockRoutes: FastifyPluginCallback = (app, _opts, done) => {
         });
         return state(employee, shift, { action: body.action, at: now });
       } catch (error) {
-        if (error instanceof TimePunchError) throw new ApiError(409, error.code, error.message);
+        if (error instanceof TimePunchError)
+          throw new ApiError(
+            409,
+            error.code,
+            error.overlap === undefined ? error.message : overlapMessage(error.overlap),
+          );
         throw error;
       }
     },
@@ -271,7 +296,11 @@ export const timeClockRoutes: FastifyPluginCallback = (app, _opts, done) => {
   const shiftErrors = (error: unknown): never => {
     if (error instanceof TimeShiftError)
       throw new ApiError(
-        error.code === 'TIME_SHIFT_NOT_FOUND' ? 404 : 409,
+        error.code === 'TIME_SHIFT_NOT_FOUND'
+          ? 404
+          : error.code === 'TIME_SHIFT_IN_FUTURE'
+            ? 400
+            : 409,
         error.code,
         error.message,
       );

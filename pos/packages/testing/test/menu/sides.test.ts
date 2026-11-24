@@ -19,7 +19,8 @@ const SIDES = [
 describe('the Sides category', () => {
   it('is five one-size items at the owner’s prices', () => {
     const category = menu.categories.find((c) => c.id === 'sides');
-    expect(category).toMatchObject({ name: 'Sides', kitchenStation: 'cold' });
+    // Q-78 (owner 2026-11-22): sides are added up front, never on a kitchen ticket.
+    expect(category).toMatchObject({ name: 'Sides', kitchenStation: 'none' });
     const items = menu.items.filter((i) => i.categoryId === 'sides');
     expect(items.map((i) => [i.id, i.name, i.variants.map((v) => v.priceCents)])).toEqual(
       SIDES.map(([id, name, cents]) => [id, name, [cents]]),

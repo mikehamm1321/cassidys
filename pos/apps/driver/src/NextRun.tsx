@@ -1,4 +1,4 @@
-import type { DispatchOrder, DriverAssignment, PlannedRun } from '@cassidys/contracts';
+import type { DispatchOrder, DriverAssignment, DriverNeed, PlannedRun } from '@cassidys/contracts';
 import { Button } from '@cassidys/ui';
 import { formatPhoneForDisplay, phoneDialString } from '@cassidys/domain';
 import { amount, destination, navigation, number } from './format';
@@ -8,7 +8,23 @@ export const notReady = (run: PlannedRun | null) => run?.stops.filter((stop) => 
 export const signature = (run: PlannedRun | null) =>
   run ? `${run.shiftId}:${run.stops.map((stop) => stop.order.id).join(',')}` : null;
 const spoken = (order: DispatchOrder) =>
-  order.displayNumber === null ? `Order ${order.id.slice(-6)}` : `Order ${order.displayNumber}`;
+  order.displayNumber === null ? number(order) : `Order ${order.displayNumber}`;
+/** Q-82: what the driver still needs before a run can start, in their words. */
+export const NEED_LINES: Record<DriverNeed, string> = {
+  CLOCK_IN: 'You are not clocked in. Clock in on the Time clock at the shop.',
+  CASH_BANK: 'You have no cash bank yet. Ask a manager for your starting bank.',
+};
+function Needs({ needs }: { needs: readonly DriverNeed[] | undefined }) {
+  if (!needs?.length) return null;
+  return (
+    <div className="driver-needs" role="status">
+      <p>You cannot start a run yet.</p>
+      {needs.map((need) => (
+        <p key={need}>{NEED_LINES[need]}</p>
+      ))}
+    </div>
+  );
+}
 function wait(run: PlannedRun) {
   const late = notReady(run);
   const [only] = late;
@@ -21,12 +37,15 @@ function wait(run: PlannedRun) {
 export function NextRun({
   run,
   line,
+  needs,
   disabled,
   unconfirmed,
   onStart,
 }: {
   run: PlannedRun | null;
   line: DriverAssignment['line'];
+  /** Q-82: why no run is planned for this driver (not clocked in, no cash bank). */
+  needs?: DriverAssignment['needs'];
   disabled: boolean;
   /** A start was sent and not confirmed: the next press resends that same start. */
   unconfirmed: boolean;
@@ -47,7 +66,7 @@ export function NextRun({
     return (
       <section className="driver-line">
         <h2>No run for you yet</h2>
-        <p>No active run assigned.</p>
+        {needs?.length ? <Needs needs={needs} /> : <p>No active run assigned.</p>}
       </section>
     );
   }
@@ -96,6 +115,7 @@ export function NextRun({
       </ol>
       <div className="driver-start-bar">
         {unconfirmed && <p>Your start was not confirmed yet. Press Start run again to check.</p>}
+        <Needs needs={needs} />
         <Button variant="primary" size="lg" block disabled={disabled} onClick={onStart}>
           Start run
         </Button>

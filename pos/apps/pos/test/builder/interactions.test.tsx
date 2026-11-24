@@ -114,6 +114,24 @@ describe('PizzaBuilder interactions', () => {
     expect(line.modifiers).toEqual([mod('pepperoni')]);
   });
 
+  it('a topping on the whole pizza chosen again on a half moves there, with a note (108d14e)', async () => {
+    const ui = renderBuilder('pizza_cheese');
+    ui.split('Halves');
+    ui.section('Whole');
+    ui.tap('Pepperoni');
+    ui.section('Left half');
+    ui.tap('Pepperoni');
+    expect(screen.getByRole('status', { name: 'Notices' }).textContent).toContain(
+      'Pepperoni was on the whole pizza; moved to the left half.',
+    );
+    const line = await ui.finish();
+    expect(line.modifiers).toEqual([]);
+    expect(line.sections?.parts).toEqual([
+      { portion: 'LEFT', itemId: 'pizza_cheese', modifiers: [mod('pepperoni')] },
+      { portion: 'RIGHT', itemId: 'pizza_cheese', modifiers: [] },
+    ]);
+  });
+
   it('a whole specialty with "no olives" emits a REMOVE modifier and keeps the specialty as the item', async () => {
     const ui = renderBuilder('pizza_combination');
     expect(ui.topping('Black Olives').getAttribute('aria-label')).toBe('Black Olives, included');

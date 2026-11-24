@@ -321,4 +321,66 @@ describe("driver's receipt", () => {
     };
     expect(sameDriverReceipt(reprint, first)).toBe(true);
   });
+
+  // Q-78 (owner 2026-11-22): salads, sides, drinks and free items are put in the bag up front.
+  it('lists what to grab at the counter under ADD AT COUNTER, with the discount and total as before', () => {
+    const discounted: DriverReceiptOrder = {
+      ...order,
+      quote: {
+        ...quote,
+        adjustments: [
+          {
+            id: 'manual:1',
+            kind: 'MANUAL',
+            label: 'Manager discount',
+            cents: -300,
+            lineIds: [],
+            requiresManager: true,
+          },
+        ],
+        discountCents: 300,
+        totalCents: 3142,
+        complimentary: [
+          { ruleId: 'ranch', label: 'Ranch', quantity: 1, declined: false, reasons: [] },
+        ],
+      },
+    };
+    const doc = driverReceipt(discounted, {
+      ...options,
+      payments: { payments: [], paidCents: 0, dueCents: 3142 },
+      counter: [
+        { quantity: 1, name: '2L COKE' },
+        { quantity: 2, name: 'SALAD', details: ['Ranch dressing'] },
+        { quantity: 1, name: 'Ranch', free: true },
+      ],
+    });
+    expect(textPreview(doc).split('\n').slice(12)).toEqual([
+      dash,
+      row('1x LG PEPPERONI', '$20.99'),
+      '  LEFT: MUSHROOM',
+      '  NOTE: Well done',
+      row('1x 2L COKE', '$3.99'),
+      dash,
+      'ADD AT COUNTER',
+      '1x 2L COKE',
+      '2x SALAD',
+      '  Ranch dressing',
+      '1x Ranch (FREE)',
+      dash,
+      row('Subtotal', '$24.98'),
+      row('Discounts', '-$3.00'),
+      row('Delivery', '$7.00'),
+      row('Tax', '$2.44'),
+      row('TOTAL', '$31.42'),
+      'PAYMENT: UNPAID',
+      'COLLECT $31.42',
+      'ORDER NOTE: Call on arrival',
+    ]);
+    expect(line(doc, 'ADD AT COUNTER')).toMatchObject({ bold: true, invert: true });
+    expect(line(doc, '1x Ranch (FREE)')).toMatchObject({ bold: true });
+    // Nothing to add: no section, and the slip reads as before.
+    const plain = driverReceipt(order, { ...options, counter: [] });
+    expect(textPreview(plain)).toBe(textPreview(driverReceipt(order, options)));
+    expect(textPreview(plain)).not.toContain('ADD AT COUNTER');
+  });
 });

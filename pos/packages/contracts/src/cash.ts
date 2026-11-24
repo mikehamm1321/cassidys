@@ -58,7 +58,8 @@ export const CashCommandSchema = z.discriminatedUnion('type', [
       openingCents: amount,
     })
     .strict(),
-  z.object({ type: z.literal('ISSUE_BANK'), ...transfer }).strict(),
+  /** Q-82: a bank may be $0 (a driver sent out with no cash); it is still a recorded bank. */
+  z.object({ type: z.literal('ISSUE_BANK'), ...transfer, amountCents: amount }).strict(),
   z.object({ type: z.literal('HAND_IN'), ...transfer }).strict(),
   z.object({ type: z.literal('DECLARE_CASH_TIPS'), ...shift, amountCents: amount }).strict(),
 ]);
@@ -90,7 +91,20 @@ export const CashMovementSchema = z.discriminatedUnion('type', [
       amountCents: positive,
     })
     .strict(),
-  z.object({ type: z.literal('BANK_ISSUED'), drawerId: uuid, amountCents: positive }).strict(),
+  /**
+   * Q-89 (owner, 2026-11-23): money given back to a customer out of the cash the driver still
+   * holds, for one payment that driver collected. Written with the refund that it belongs
+   * to; it lowers what the driver hands in.
+   */
+  z
+    .object({
+      type: z.literal('CASH_RETURNED'),
+      paymentId: uuid,
+      orderId: uuid,
+      amountCents: positive,
+    })
+    .strict(),
+  z.object({ type: z.literal('BANK_ISSUED'), drawerId: uuid, amountCents: amount }).strict(),
   z.object({ type: z.literal('CASH_HANDED_IN'), drawerId: uuid, amountCents: positive }).strict(),
   z.object({ type: z.literal('CASH_TIPS_DECLARED'), amountCents: positive }).strict(),
 ]);
@@ -118,6 +132,11 @@ export const CashSettlementSchema = z
     settledAt: z.iso.datetime({ offset: true }),
     bankIssuedCents: amount,
     cashCapturedCents: amount,
+    /**
+     * Q-89: given back to customers out of the driver's hand. Present only when there was
+     * any (absent means none), so a settlement without one reads as it always did.
+     */
+    cashReturnedCents: positive.optional(),
     cashHandedInCents: amount,
     cardTipsEarnedCents: amount,
     cardTipsPaidCents: amount,
@@ -157,6 +176,11 @@ export const DriverCashViewSchema = z.object({
    * driver does not owe this; it is shown beside the cash so the settlement adds up.
    */
   creditCents: amount.default(0),
+  /**
+   * Q-89: money given back to customers out of this driver's hand on this shift. Already
+   * taken off the cash to hand in; shown so the page adds up. Absent from an older hub.
+   */
+  returnedCents: amount.default(0),
   orders: z.array(
     z.object({
       orderId: uuid,

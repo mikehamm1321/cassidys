@@ -57,7 +57,7 @@ describe.skipIf(!base)('durable printer health and alerts', () => {
     await store.record(loc, printer, 'PAPER_OUT', clock.now());
     expect(await store.summary(loc)).toMatchObject({
       state: 'down',
-      message: 'Kitchen fake: Out of paper',
+      message: 'Kitchen fake: Out of paper or cover open',
     });
     clock.advanceMinutes(1);
     await store.record(loc, printer, 'READY', clock.now());
@@ -96,7 +96,7 @@ describe.skipIf(!base)('durable printer health and alerts', () => {
       state: 'down',
       queued: 1,
       attention: 1,
-      message: '1 print jobs waiting on disabled printers; ask a manager to check routing',
+      message: '1 print job waiting on disabled printers; ask a manager to check routing',
     });
     await db.updateTable('printers').set({ enabled: true }).where('id', '=', printer).execute();
     await db
@@ -119,5 +119,113 @@ describe.skipIf(!base)('durable printer health and alerts', () => {
           .executeTakeFirstOrThrow()
       ).status,
     ).toBe('UNKNOWN');
+  });
+  // A8-03: a hung print service makes every reading stale, and jobs that cannot reach their
+  // printer stay queued. Tickets waiting is the signal, not the grey light.
+  describe('tickets waiting to print', () => {
+    const action =
+      'Check the printer and its paper; if every printer is waiting, restart the printing service.';
+    async function shop(slug: string) {
+      const location = systemIdGen.next(),
+        printerId = systemIdGen.next();
+      await db
+        .insertInto('locations')
+        .values({
+          id: location,
+          slug,
+          name: slug,
+          timezone: 'UTC',
+          business_day_cutoff: '04:00',
+          currency: 'USD',
+          settings: '{}',
+        })
+        .execute();
+      await db
+        .insertInto('printers')
+        .values({
+          id: printerId,
+          location_id: location,
+          name: 'Make line',
+          profile: 'escpos',
+          transport: 'TCP',
+          host: '127.0.0.1',
+          enabled: true,
+        })
+        .execute();
+      const job = () =>
+        new PrintJobStore(db).enqueue({
+          id: systemIdGen.next(),
+          locationId: location,
+          printerId,
+          key: systemIdGen.next(),
+          document: { version: 1, columns: 48, lines: [], feedLines: 4, cut: 'partial' },
+          now: clock.now(),
+        });
+      return { location, printerId, job };
+    }
+
+    it('warns after 30 seconds, is down after 2 minutes, and counts a retry backoff from creation', async () => {
+      const s = await shop('waiting');
+      await store.record(s.location, s.printerId, 'READY', clock.now());
+      const id = await s.job();
+      expect(await store.summary(s.location)).toMatchObject({ state: 'ok', attention: 0 });
+      clock.advanceSeconds(31);
+      await store.record(s.location, s.printerId, 'READY', clock.now());
+      const warn = await store.summary(s.location);
+      expect(warn).toMatchObject({ state: 'degraded', queued: 1, attention: 1 });
+      expect(warn.message).toBe(
+        `1 ticket waiting to print, the oldest for less than 1 minute. ${action}`,
+      );
+      // The printer could not be reached: the job waits for its retry, still unresolved.
+      await db
+        .updateTable('print_jobs')
+        .set({
+          attempts: 1,
+          last_error: 'BEFORE_WRITE',
+          available_at: new Date(clock.now().getTime() + 60_000),
+        })
+        .where('id', '=', id)
+        .execute();
+      await s.job();
+      clock.advanceSeconds(90); // first job 121 s old, second 90 s
+      await store.record(s.location, s.printerId, 'READY', clock.now());
+      const down = await store.summary(s.location);
+      expect(down).toMatchObject({ state: 'down', queued: 2, attention: 2 });
+      expect(down.message).toBe(`2 tickets waiting to print, the oldest for 2 minutes. ${action}`);
+      await db
+        .updateTable('print_jobs')
+        .set({ status: 'SENT', sent_at: clock.now() })
+        .where('location_id', '=', s.location)
+        .execute();
+      expect(await store.summary(s.location)).toMatchObject({ state: 'ok', attention: 0 });
+    });
+
+    it('is down when readings stop while a ticket waits, and stays grey with nothing waiting', async () => {
+      const s = await shop('silent');
+      await store.record(s.location, s.printerId, 'READY', clock.now());
+      clock.advanceSeconds(61);
+      // The print service stopped: stale readings, nothing to print, grey as before.
+      expect((await store.summary(s.location)).state).toBe('unknown');
+      await s.job();
+      clock.advanceSeconds(31);
+      const down = await store.summary(s.location);
+      expect(down.state).toBe('down');
+      expect(down.printers[0]?.health).toBe('STALE');
+      expect(down.message).toBe(
+        `1 ticket waiting to print, the oldest for less than 1 minute, and the printers have stopped reporting. ${action}`,
+      );
+    });
+
+    it('lists a printer fault first and the wait after it', async () => {
+      const s = await shop('fault');
+      await s.job();
+      clock.advanceSeconds(45);
+      await store.record(s.location, s.printerId, 'PAPER_OUT', clock.now());
+      const summary = await store.summary(s.location);
+      expect(summary.state).toBe('down');
+      expect(summary.message).toBe(
+        `Make line: Out of paper or cover open. Also: 1 ticket waiting to print, the oldest for less than 1 minute. ${action}`,
+      );
+    });
   });
 });

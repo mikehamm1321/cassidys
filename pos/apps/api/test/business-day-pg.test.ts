@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import {
   BusinessDayCloseSchema,
   BusinessDayReviewSchema,
+  HeldMoneyKeptSchema,
   type OrderSnapshot,
 } from '@cassidys/contracts';
 import { createDb, MenuStore, resetAndMigrate, type Db } from '@cassidys/database';
@@ -204,6 +205,124 @@ describe.skipIf(!base)('daily close API', () => {
         })
       ).json(),
     ).toMatchObject({ error: { code: 'BUSINESS_DAY_NOT_READY', retryable: false } });
+  });
+  // A4-01: a paid order cancelled without undoing its payment must not close "ready".
+  const paidAndCancelled = async () => {
+    const draft = await order();
+    const submitted = await post(`/v1/orders/${draft.id}/submit`, {
+      expectedRevision: draft.revision,
+    });
+    expect(submitted.statusCode).toBe(200);
+    const accepted = submitted.json<OrderSnapshot>();
+    const total = accepted.quote.ok ? accepted.quote.totalCents : 0;
+    const paid = await post('/v1/tenders', {
+      orderId: accepted.id,
+      expectedRevision: accepted.revision,
+      tender: 'CREDIT',
+      amountCents: total,
+    });
+    expect(paid.statusCode, paid.body).toBe(201);
+    const current = await db
+      .selectFrom('orders')
+      .select(['revision', 'display_number'])
+      .where('id', '=', accepted.id)
+      .executeTakeFirstOrThrow();
+    const cancelled = await post(`/v1/orders/${accepted.id}/cancel`, {
+      expectedRevision: current.revision,
+      reason: 'Customer left',
+    });
+    expect(cancelled.statusCode, cancelled.body).toBe(200);
+    return { id: accepted.id, total, displayNumber: current.display_number };
+  };
+  const dollars = (c: number) =>
+    `$${String(Math.trunc(c / 100))}.${String(c % 100).padStart(2, '0')}`;
+  // Q-84 (owner, 2026-11-22) reverses this test's earlier "listed, does not stop the close":
+  // it used to expect ready: true. Now the close is refused, naming the order and what to do.
+  it('lists a cancelled order still holding money and refuses the close with what to do', async () => {
+    const held = await paidAndCancelled();
+    const review = await view();
+    expect(review.readiness).toMatchObject({
+      ready: false,
+      openOrders: 0,
+      cancelledWithPayments: [
+        {
+          orderId: held.id,
+          displayNumber: held.displayNumber,
+          heldCents: held.total,
+          blocks: true,
+        },
+      ],
+    });
+    const refused = await post('/v1/business-days/close', {
+      businessDate: review.report.businessDate,
+      reviewToken: review.reviewToken,
+    });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json()).toMatchObject({
+      error: {
+        code: 'BUSINESS_DAY_NOT_READY',
+        retryable: false,
+        message: `Cancelled order #${String(held.displayNumber)} still holds ${dollars(held.total)}. If the money went back to the customer, record it: Orders, the order, Payments, Undo or Refund. If the shop kept it, mark it kept below.`,
+      },
+    });
+  });
+  it('a manager marks the money kept with a reason, once per key, and the day then closes', async () => {
+    const held = await paidAndCancelled();
+    const url = `/v1/business-days/held-payments/${held.id}/acknowledge`;
+    const body = { heldCents: held.total, reason: 'Deposit kept' };
+    const before = await view();
+    expect((await post(url, body, undefined, 'cashier')).statusCode).toBe(403);
+    expect(
+      (await app.inject({ method: 'POST', url, headers: staff.manager.headers, payload: body }))
+        .statusCode,
+    ).toBe(400);
+    expect((await post(url, { heldCents: held.total })).statusCode).toBe(400);
+    expect((await post(url, { ...body, extra: 1 })).statusCode).toBe(400);
+    expect(
+      (await post('/v1/business-days/held-payments/not-a-uuid/acknowledge', body)).statusCode,
+    ).toBe(400);
+    expect(
+      (await post(`/v1/business-days/held-payments/${systemIdGen.next()}/acknowledge`, body))
+        .statusCode,
+    ).toBe(404);
+    const stale = await post(url, { ...body, heldCents: held.total + 1 });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json()).toMatchObject({ error: { code: 'BUSINESS_DAY_STALE_REVIEW' } });
+    const key = systemIdGen.next();
+    const first = await post(url, body, key);
+    expect(first.statusCode, first.body).toBe(201);
+    const kept = HeldMoneyKeptSchema.parse(first.json());
+    expect(kept).toMatchObject({
+      orderId: held.id,
+      heldCents: held.total,
+      reason: 'Deposit kept',
+      employeeId: staff.manager.employeeId,
+    });
+    expect((await post(url, body, key)).json()).toEqual(first.json());
+    // A different key for the same order and amount is the same mark, not a second one.
+    expect((await post(url, { ...body, reason: 'Again' })).json()).toEqual(first.json());
+    expect(
+      await db
+        .selectFrom('audit_logs')
+        .select('id')
+        .where('location_id', '=', location)
+        .where('action', '=', 'HELD_MONEY_KEPT')
+        .execute(),
+    ).toHaveLength(1);
+    const after = await view();
+    expect(after.reviewToken).not.toBe(before.reviewToken);
+    expect(after.readiness).toMatchObject({
+      ready: true,
+      cancelledWithPayments: [
+        { orderId: held.id, blocks: false, kept: { reason: 'Deposit kept' } },
+      ],
+    });
+    const closed = await post('/v1/business-days/close', {
+      businessDate: after.report.businessDate,
+      reviewToken: after.reviewToken,
+    });
+    expect(closed.statusCode, closed.body).toBe(201);
+    expect(BusinessDayCloseSchema.parse(closed.json()).keptMoney).toEqual([kept]);
   });
   it('returns a clear 409 for new orders, payments, cash movements and No sale after close; no write survives', async () => {
     const draft = await order('2026-11-13T20:00:00Z');

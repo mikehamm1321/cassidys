@@ -280,6 +280,110 @@ describe('recording money given back on a completed order (M6-T06c2)', () => {
     expect(within(sheet()).getByText(/Refund \$2\.50 on the card terminal first/)).toBeTruthy();
   });
 
+  // Q-89 (owner, 2026-11-23): money back while the driver still holds the cash.
+  it('for cash the driver still holds it says where the money comes from, and that the register stays shut', async () => {
+    hub
+      .on(
+        'GET',
+        LIST,
+        ok({
+          payments: [
+            payment({
+              tender: 'DRIVER_CASH',
+              originalTender: 'DRIVER_CASH',
+              driverNotCashedOut: true,
+              refundFromDriver: true,
+            }),
+          ],
+        }),
+      )
+      .on('POST', REFUND, refunded(250, 1939))
+      .install();
+    renderSheet();
+    await screen.findByRole('button', { name: 'Record a refund' });
+    // No "cash the driver out first": the hub takes the refund now.
+    expect(within(sheet()).queryByText(/Cash this driver out first/)).toBeNull();
+    expect(
+      within(sheet()).getByText(/A refund now comes off what the driver hands in/),
+    ).toBeTruthy();
+    fireEvent.click(button('Record a refund'));
+    // It is cash, said as cash.
+    expect(within(sheet()).getByText(/Money given back on/).textContent).toMatch(/Cash \$21\.89/);
+    type('250');
+    fireEvent.click(button('Quality'));
+    expect(
+      within(sheet()).getByText(
+        /The driver gives \$2\.50 back from the cash they hold: it comes off what the driver hands in, and the register does not open/,
+      ),
+    ).toBeTruthy();
+    expect(within(sheet()).queryByText(/from the register, then record it/)).toBeNull();
+    fireEvent.click(button(/^Record refund/));
+    expect(
+      await within(sheet()).findByText(
+        /Refund recorded: \$2\.50 cash, off what the driver hands in\. \$19\.39 is left on this payment\./,
+      ),
+    ).toBeTruthy();
+  });
+
+  it('once all of it was given back off the driver, the payment no longer says where a refund would come from', async () => {
+    hub
+      .on(
+        'GET',
+        LIST,
+        ok({
+          payments: [
+            payment({
+              tender: 'DRIVER_CASH',
+              originalTender: 'DRIVER_CASH',
+              driverNotCashedOut: true,
+              canRefund: false,
+              refundedCents: 2189,
+              refunds: [
+                {
+                  refundId: '019a4b2c-0000-7000-8000-0000000000e1',
+                  amountCents: 2189,
+                  reason: 'Quality',
+                  refundedAt: '2026-11-11T19:30:00.000Z',
+                  refundedBy: 'Sam',
+                },
+              ],
+            }),
+          ],
+        }),
+      )
+      .install();
+    renderSheet();
+    await within(sheet()).findByText(/Refunded \$21\.89/);
+    expect(within(sheet()).queryByText(/Cash this driver out first/)).toBeNull();
+    expect(within(sheet()).queryByText(/comes off what the driver hands in/)).toBeNull();
+  });
+
+  it('for a cashed-out driver`s cash it is a register refund, worded as cash', async () => {
+    hub
+      .on(
+        'GET',
+        LIST,
+        ok({
+          payments: [
+            payment({
+              tender: 'DRIVER_CASH',
+              originalTender: 'DRIVER_CASH',
+              driverNotCashedOut: false,
+            }),
+          ],
+        }),
+      )
+      .install();
+    renderSheet();
+    fireEvent.click(await screen.findByRole('button', { name: 'Record a refund' }));
+    expect(within(sheet()).getByText(/Money given back on/).textContent).toMatch(/Cash \$21\.89/);
+    type('250');
+    fireEvent.click(button('Quality'));
+    expect(
+      within(sheet()).getByText(/Give \$2\.50 from the register, then record it/),
+    ).toBeTruthy();
+  });
+
   it('staff who are not managers see the refunds but cannot record one', async () => {
     hub.on('GET', LIST, ok({ payments: [payment()] })).install();
     renderSheet(false);

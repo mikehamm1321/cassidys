@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import type { Customer, CustomerErasureReason, CustomerSearch } from '@cassidys/contracts';
+import { orderLabel } from '@cassidys/domain';
 import { eraseCustomer, exportCustomer, getCustomer, searchCustomers } from '../api/customers';
 import { ApiError } from '../api/menu-admin';
 import { describeError } from '../state/useMenuEditor';
+import { getShopTime } from '../model/shop-time';
 
 /**
  * M10-T08 customer privacy (docs/security/PRIVACY.md): the owner or a manager finds a
@@ -276,13 +278,22 @@ function CustomerPrivacy({
   );
 }
 
-/** The hub refuses while orders are open: say which, by number. */
+/**
+ * The hub refuses while orders are open: say which. By number; an order taken for a later day
+ * has none yet and is named by its time, as the terminal names it (R-90; it used to read
+ * "a draft", which it is not).
+ */
 function openOrdersMessage(cause: unknown): string | undefined {
   if (!(cause instanceof ApiError) || cause.code !== 'CUSTOMER_ORDERS_OPEN') return undefined;
-  const open = (cause.details as { openOrders?: { displayNumber: number | null }[] } | undefined)
-    ?.openOrders;
-  const numbers = (open ?? []).map((o) =>
-    o.displayNumber === null ? 'a draft' : `#${String(o.displayNumber)}`,
-  );
+  const open = (
+    cause.details as
+      { openOrders?: { displayNumber: number | null; scheduledAt?: string | null }[] } | undefined
+  )?.openOrders;
+  const shop = { timeZone: getShopTime().timeZone };
+  const numbers = (open ?? []).map((o) => {
+    const label = orderLabel({ displayNumber: o.displayNumber, scheduledAt: o.scheduledAt }, shop);
+    if (o.displayNumber !== null) return label;
+    return label === '—' ? 'an order with no number yet' : `the order for ${label}`;
+  });
   return `Not erased: finish, settle or cancel their open order${numbers.length === 1 ? '' : 's'} first (${numbers.join(', ')}).`;
 }

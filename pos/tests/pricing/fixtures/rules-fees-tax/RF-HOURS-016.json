@@ -6,14 +6,15 @@
   "notes": [
     "2026-11-09T10:00-08:00 is Monday 10:00 PST; Monday opens 11:00 → STORE_CLOSED",
     "Line w: pepperoni is a pizza topping, not in any wings group → MODIFIER_NOT_ALLOWED",
-    "Store check comes first, then line errors in line order"
+    "Store check comes first, then line errors in line order",
+    "Channel WEB since Q-27 (owner, 2026-11-23): opening hours refuse the website and the phone agent only; the counter is never blocked (RF-HOURS-018 to 020)"
   ],
   "menu": {
     "kind": "placeholder"
   },
   "context": {
     "at": "2026-11-09T10:00:00-08:00",
-    "channel": "COUNTER",
+    "channel": "WEB",
     "fulfillmentType": "PICKUP"
   },
   "cart": {

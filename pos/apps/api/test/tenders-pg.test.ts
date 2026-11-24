@@ -11,6 +11,7 @@ import {
 } from '@cassidys/contracts';
 import {
   createDb,
+  DriverShiftStore,
   hashPin,
   MenuStore,
   OrderStore,
@@ -308,12 +309,115 @@ describe.skipIf(!base)('recording how an order was paid (M6-T06)', () => {
     expect(await code({ tender: 'CASH' })).toBe('400 VALIDATION_FAILED');
     expect(await code({ tender: 'CHECK' })).toBe('400 VALIDATION_FAILED');
     expect(await code({ tipCents: 500 })).toBe('400 VALIDATION_FAILED');
+    // Q-83, Q-88: a delivery's cash is the driver's once the driver has left with it; while
+    // it is only planned for a driver, the counter may still take it.
     const delivery = await order(5120, 'DELIVERY');
+    const driver = systemIdGen.next(),
+      shiftId = systemIdGen.next();
+    await new StaffStore(db).createEmployee({
+      id: driver,
+      locationId: location,
+      displayName: 'Synthetic driver',
+      roleId: 'DRIVER',
+      pinHash: await hashPin('7070'),
+      now: clock.now(),
+    });
+    await new DriverShiftStore(db, clock, systemIdGen).execute(
+      location,
+      { type: 'OPEN', shiftId, employeeId: driver, bankCents: 0 },
+      {
+        actor: { employeeId: staff.manager.employeeId, deviceId: staff.deviceId },
+        key: systemIdGen.next(),
+        canManage: true,
+      },
+    );
+    await db
+      .insertInto('delivery_plans')
+      .values({
+        location_id: location,
+        shift_id: shiftId,
+        employee_id: driver,
+        version: 1,
+        updated_at: clock.now(),
+      })
+      .execute();
+    await db
+      .insertInto('delivery_plan_stops')
+      .values({ location_id: location, shift_id: shiftId, order_id: delivery, position: 1 })
+      .execute();
+    // The pay sheet is told the same before it offers Cash.
+    const cashAllowed = async (id: string) =>
+      OrderTendersSchema.parse(
+        (
+          await app.inject({
+            method: 'GET',
+            url: `/v1/orders/${id}/tenders`,
+            headers: staff.cashier.headers,
+          })
+        ).json(),
+      ).counterCashAllowed;
+    expect(await cashAllowed(delivery)).toBe(true);
+    // The driver leaves with it: from then on the counter takes Credit only.
+    const runId = systemIdGen.next();
+    await db.deleteFrom('delivery_plan_stops').where('order_id', '=', delivery).execute();
+    await db
+      .insertInto('delivery_runs')
+      .values({
+        id: runId,
+        location_id: location,
+        shift_id: shiftId,
+        employee_id: driver,
+        version: 1,
+        status: 'DEPARTED',
+        departed_at: clock.now(),
+        returned_at: null,
+      })
+      .execute();
+    await db
+      .insertInto('delivery_run_stops')
+      .values({
+        location_id: location,
+        run_id: runId,
+        order_id: delivery,
+        position: 1,
+        delivered_at: null,
+        active: true,
+      })
+      .execute();
+    expect(await cashAllowed(delivery)).toBe(false);
     expect(
       await code({ orderId: delivery, tender: 'CASH', amountCents: 5120, tenderedCents: 6000 }),
     ).toBe('409 TENDER_DRIVER_COLLECTS');
     expect(await paymentStatus(orderId)).toBe('UNPAID');
     expect(await paymentStatus(delivery)).toBe('UNPAID');
+    // Planned for the same driver, not yet out: the pay sheet offers Cash and it is taken.
+    const planned = await order(4000, 'DELIVERY');
+    await db
+      .insertInto('delivery_plan_stops')
+      .values({ location_id: location, shift_id: shiftId, order_id: planned, position: 1 })
+      .execute();
+    expect(await cashAllowed(planned)).toBe(true);
+    const walkedIn = await post({
+      orderId: planned,
+      expectedRevision: 1,
+      tender: 'CASH',
+      amountCents: 4000,
+      tenderedCents: 4000,
+    });
+    expect(walkedIn.statusCode, walkedIn.body).toBe(201);
+    expect(await paymentStatus(planned)).toBe('PAID');
+    // On no run and no plan, the counter takes it ("take payment first").
+    const offRun = await order(5120, 'DELIVERY');
+    expect(await cashAllowed(offRun)).toBe(true);
+    const taken = await post({
+      orderId: offRun,
+      expectedRevision: 1,
+      tender: 'CASH',
+      amountCents: 5120,
+      tenderedCents: 6000,
+    });
+    expect(taken.statusCode, taken.body).toBe(201);
+    expect(await paymentStatus(offRun)).toBe('PAID');
   });
 
   const undo = (body: object, headers = staff.manager.headers, key: string = systemIdGen.next()) =>

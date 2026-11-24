@@ -10,6 +10,7 @@ import {
   drillCheck,
   drillCheckFromLog,
   hubCheck,
+  RETENTION_STATUS_FILE,
 } from '../src/monitor/checks';
 import { LogNotifier, newNtfyTopicUrl, NtfyNotifier } from '../src/monitor/notify';
 import { runMonitor, sendTestAlert } from '../src/monitor/run';
@@ -266,6 +267,77 @@ describe('hub monitor (M10-T07)', () => {
       dump('cassidys_fresh.dump', 4, true);
       expect(backupCheck(backups, 'cassidys', now).severity).toBe('ok');
       expect(backupCheck(join(backups, 'missing'), 'cassidys', now).severity).toBe('critical');
+    } finally {
+      rmSync(backups, { recursive: true, force: true });
+    }
+  });
+
+  // Follow-up to A8-04: clean-up held because of the clock is only printed by the backup run;
+  // unnoticed, old backups are deleted 48 hours later. The monitor says so while it lasts.
+  it('warns while backup clean-up is on hold because of the clock', () => {
+    const backups = mkdtempSync(join(tmpdir(), 'cassidys-monitor-backups-'));
+    try {
+      const now = new Date();
+      const file = join(backups, 'cassidys_fresh.dump');
+      writeFileSync(file, 'PGDMP');
+      writeFileSync(`${file}.sha256`, 'x');
+      const status = (value: object | string) => {
+        writeFileSync(
+          join(backups, RETENTION_STATUS_FILE),
+          typeof value === 'string' ? value : JSON.stringify(value),
+        );
+      };
+      const why = 'backups jumped 960 hours; old backups are deleted from 2026-12-31T12:00:00.000Z';
+      const held = {
+        held: true,
+        kind: 'clock',
+        why,
+        since: now.toISOString(),
+        checkedAt: now.toISOString(),
+      };
+      status(held);
+      expect(backupCheck(backups, 'cassidys', now)).toEqual({
+        id: 'backups',
+        severity: 'warning',
+        summary: `Backup clean-up is on hold: the clock looks wrong (${why}). Check the PC's date and time.`,
+      });
+      // Not a clock hold, released, left over from long ago, or damaged: nothing to say.
+      status({ ...held, kind: 'stopped' });
+      expect(backupCheck(backups, 'cassidys', now).severity).toBe('ok');
+      status({ held: false, checkedAt: now.toISOString() });
+      expect(backupCheck(backups, 'cassidys', now).severity).toBe('ok');
+      status({ ...held, checkedAt: new Date(now.getTime() - 25 * 3_600_000).toISOString() });
+      expect(backupCheck(backups, 'cassidys', now).severity).toBe('ok');
+      status('{"held":tr');
+      expect(backupCheck(backups, 'cassidys', now).severity).toBe('ok');
+      // Backups stopping is worse than a hold, and is what is said.
+      status(held);
+      const old = new Date(now.getTime() - 30 * 60_000);
+      utimesSync(file, old, old);
+      expect(backupCheck(backups, 'cassidys', now).severity).toBe('critical');
+    } finally {
+      rmSync(backups, { recursive: true, force: true });
+    }
+  });
+
+  // A8-10: the clock was set back, so the newest backup is dated in the future.
+  it('says the clock moved when the newest backup is over 5 minutes in the future', () => {
+    const backups = mkdtempSync(join(tmpdir(), 'cassidys-monitor-backups-'));
+    try {
+      const now = new Date();
+      const file = join(backups, 'cassidys_future.dump');
+      writeFileSync(file, 'PGDMP');
+      writeFileSync(`${file}.sha256`, 'x');
+      const set = (minutesAhead: number) => {
+        const at = new Date(now.getTime() + minutesAhead * 60_000);
+        utimesSync(file, at, at);
+      };
+      set(90);
+      const moved = backupCheck(backups, 'cassidys', now);
+      expect(moved.severity).toBe('warning');
+      expect(moved.summary).toMatch(/90 minutes in the future: the clock moved/);
+      set(4); // within 5 minutes: a clock a little out is not an alarm
+      expect(backupCheck(backups, 'cassidys', now).severity).toBe('ok');
     } finally {
       rmSync(backups, { recursive: true, force: true });
     }

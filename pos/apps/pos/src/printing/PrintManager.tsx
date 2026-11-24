@@ -72,11 +72,15 @@ export function PrintManager({ employeeId, onBack }: { employeeId: string; onBac
     setBusy(true);
     setDrawerError('');
     try {
-      setRegister(await setRegisterDrawer(printerId));
+      const next = await setRegisterDrawer(printerId);
+      setRegister(next);
       setNotice(
         printerId === null
           ? 'This terminal no longer opens a cash drawer.'
-          : `Set: this terminal's cash drawer opens through ${name}. Press No sale on the start screen to try it.`,
+          : next.drawer?.usable === false
+            ? // No sale is hidden while the hub says this printer cannot open a drawer.
+              `Set: this terminal's cash drawer opens through ${name}. That printer cannot open it right now (it is turned off, or it cannot open a drawer), so No sale stays hidden until it can.`
+            : `Set: this terminal's cash drawer opens through ${name}. Press No sale on the start screen to try it.`,
       );
     } catch (cause) {
       setNotice('');

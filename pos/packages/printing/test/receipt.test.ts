@@ -3,6 +3,7 @@ import { OrderTendersSchema, type OrderTenders, type QuoteOk } from '@cassidys/c
 import {
   receiptPayments,
   receiptTicket,
+  reprintByText,
   textPreview,
   encodeTicket,
   type ReceiptOrder,
@@ -75,6 +76,25 @@ const options: ReceiptOptions = {
 };
 
 describe('customer receipt', () => {
+  // Q-79: paid before its day, an order taken ahead has no number yet.
+  it('an order taken for a later day prints its day and time where the number would be', () => {
+    const ahead = {
+      ...order,
+      displayNumber: null,
+      fulfillmentStatus: 'ACCEPTED' as const,
+      // Saturday 21 November 2026, 6:00 PM in Watsonville.
+      fulfillment: { type: 'PICKUP' as const, scheduledAt: '2026-11-22T02:00:00.000Z' },
+    };
+    const doc = receiptTicket(ahead, { ...options, columns: 42 });
+    const out = textPreview(doc);
+    expect(out).toContain('Order for Sat Nov 21, 6:00 PM');
+    expect(out).not.toContain('#');
+    expect(out).not.toContain('null');
+    expect(out).toMatchSnapshot();
+    expect(() => receiptTicket({ ...ahead, fulfillment: { type: 'PICKUP' } }, options)).toThrow(
+      'A submitted order is required',
+    );
+  });
   it('refuses a failed quote even if a caller supplies a display number', () => {
     expect(() =>
       receiptTicket(
@@ -175,6 +195,37 @@ describe('customer receipt', () => {
       ),
     );
     expect(text).toContain('$90071992547409.91');
+  });
+  it('a reprint says who and when under its reason, in the shop`s time, 12-hour, no seconds', () => {
+    // 2026-11-24T05:42:30Z is 9:42 PM on Nov 23 in Los Angeles (PST).
+    const at = new Date('2026-11-24T05:42:30Z');
+    expect(reprintByText('Maria G.', at, 'America/Los_Angeles')).toBe('BY: Maria G. 11/23 9:42 PM');
+    expect(reprintByText('María “Mo” G.', at, 'America/Los_Angeles')).toBe(
+      'BY: Maria "Mo" G. 11/23 9:42 PM',
+    );
+    expect(reprintByText('Sam', new Date('2026-07-04T16:05:00Z'), 'America/New_York')).toBe(
+      'BY: Sam 7/4 12:05 PM',
+    );
+    for (const missing of [null, '', '  ', '\n'])
+      expect(reprintByText(missing, at, 'America/Los_Angeles')).toBe('BY: staff 11/23 9:42 PM');
+    expect(() => reprintByText('Sam', new Date(NaN), 'America/Los_Angeles')).toThrow();
+    const by = 'BY: Maria G. 11/23 9:42 PM';
+    const lines = textPreview(
+      receiptTicket(order, { ...options, reprintReason: 'Customer copy', reprintBy: by }),
+    ).split('\n');
+    expect(lines.slice(1, 4)).toEqual(['** REPRINT **', 'REASON: Customer copy', by]);
+    // Without the banner there is no BY line: a first receipt is not a reprint.
+    expect(textPreview(receiptTicket(order, { ...options, reprintBy: by }))).not.toContain('BY:');
+    const narrow = receiptTicket(order, {
+      ...options,
+      columns: 32,
+      reprintReason: 'Customer copy',
+      reprintBy: reprintByText('Maximiliana Montgomery-Wolfe Jr.', at, 'America/Los_Angeles'),
+    });
+    for (const line of narrow.lines) expect(line.text.length).toBeLessThanOrEqual(32);
+    expect(textPreview(narrow)).toContain(
+      'REASON: Customer copy\nBY: Maximiliana Montgomery-Wolfe\nJr. 11/23 9:42 PM\n',
+    );
   });
   it('rejects drafts, invalid money, dates, widths and empty reprint reasons', () => {
     expect(() => receiptTicket({ ...order, displayNumber: null }, options)).toThrow();
@@ -374,5 +425,48 @@ describe('customer receipt payments block (split tenders)', () => {
     });
     for (const row of doc.lines) expect(row.text.length * row.scale).toBeLessThanOrEqual(16);
     expect(textPreview(doc)).toContain('-$99999999.99');
+  });
+
+  // Q-78: salads, sides, drinks and free items leave the kitchen ticket, never the receipt.
+  it('still lists the counter items, the free ranch and the discounts', () => {
+    const extra = (lineId: string, name: string, cents: number) => ({
+      ...quote.lines[0]!,
+      lineId,
+      itemId: lineId,
+      quantity: 1,
+      unitCents: cents,
+      extendedCents: cents,
+      discountCents: 0,
+      taxableCents: cents,
+      kitchen: { name, modifiers: [] },
+    });
+    const text = textPreview(
+      receiptTicket(
+        {
+          ...order,
+          quote: {
+            ...quote,
+            lines: [
+              ...quote.lines,
+              extra('salad', 'SALAD', 979),
+              extra('side', 'SIDE OF RANCH', 75),
+              extra('soda', '2 LITER SODA', 499),
+            ],
+          },
+        },
+        options,
+      ),
+    ).split('\n');
+    const row = (label: string, amount: string) => label.padEnd(48 - amount.length) + amount;
+    for (const expected of [
+      row('2x LG HALF COMBO / HALF CHEESE', '$41.98'),
+      row('1x SALAD', '$9.79'),
+      row('1x SIDE OF RANCH', '$0.75'),
+      row('1x 2 LITER SODA', '$4.99'),
+      '1x Ranch (FREE)',
+      row('Large pizza coupon', '-$3.00'),
+      row('Discounts', '-$3.00'),
+    ])
+      expect(text).toContain(expected);
   });
 });

@@ -4,3 +4,4 @@ export * from './document';
 export * from './kitchen';
 export * from './receipt';
 export * from './encoders';
+export * from './printer-settings';

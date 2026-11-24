@@ -207,7 +207,7 @@ These outrank feature requests. Violating one is a blocking defect.
 | Failure | Behavior | Owner-visible signal |
 |---|---|---|
 | Internet down | Ordering, printing, KDS and dispatch continue. Standalone terminal use follows confirmed processor policy (Q-09); record Credit only after terminal confirmation. Online ordering auto-pauses. Outbox queues. | Internet-offline banner and outbox backlog; do not infer the standalone terminal's payment result from hub connectivity |
-| Hub down | Terminals keep the open cart and an IndexedDB outbox; new submits queue locally with a "not yet sent to kitchen" warning; recovery procedure in `docs/runbooks/hub-failure.md` | Red banner "Store server unreachable"; queued count |
+| Hub down | Terminals keep the open cart and an IndexedDB outbox; new submits queue locally with a "not yet sent to kitchen" warning; recovery procedure in `docs/runbooks/hub-failure.md` | Red banner "The hub is not answering"; queued count |
 | Hub disk failure | Restore from latest local backup (≤5 min old) or cloud backup onto spare hardware within 15 min (runbook) | Monitoring alert |
 | Printer offline / out of paper | Job stays queued, retried; after 2 failures alert terminal and offer reroute to backup printer | Print Manager shows failed jobs |
 | Hosted provider response lost mid-payment | Resolve the durable attempt using provider status and the original idempotency identity before retrying; never charge again blindly | "Checking payment…" state, then resolved; adapter-specific evidence required |
@@ -343,6 +343,7 @@ DRAFT ──submit──► ACCEPTED ──fire──► IN_PRODUCTION ──bum
 - `ACCEPTED` with `scheduled_at` in the future waits; the worker fires it at `scheduled_at − prep_lead_time`.
 - Q-33 owner decision (2026-11-07): scheduled paper releases once at the first staff sign-in on its shop-local calendar day. KDS waits for prep time, with no second automatic paper copy. Later edits/cancellations issue marked correction tickets. Restarting or signing in again must not duplicate the morning release.
 - Revisions after `IN_PRODUCTION` create a `MODIFIED` production ticket (only the deltas).
+- Q-91 owner decision (2026-11-23): the kitchen screen's bump that leaves every kitchen ticket of an order done is the `IN_PRODUCTION → READY` step, written as the cook's `OrderReady`. A recall of one of its tickets while the order is `READY` takes it back (`READY → IN_PRODUCTION`, `OrderKitchenRecalled`); after the food has left a recall changes only the ticket. Every kitchen ticket of the order must be bumped: one left unbumped (a station that prints and has no screen in front of it) leaves the order for the counter to mark Ready, as before. The order step can never fail the bump.
 - `COMPLETED` requires fulfillment done **and** payment state in {`PAID`, `COMPED`} (or a manager-approved `HOUSE_ACCOUNT`).
 - Q-35 owner decision (2026-11-08, implementation pending M5-T08d): a driver may report a failed stop with a reason. A manager explicitly resolves it with retry (`OUT_FOR_DELIVERY → READY`, after confirming food readiness) or cancellation (`OUT_FOR_DELIVERY → CANCELLED`). Run return requires every stop delivered or manager-resolved. Preserve successful stops and attempt history; never automatically change price, payment or refund status.
 
@@ -794,6 +795,16 @@ the POS records Cash/Credit. Online payments use the approved provider's hosted 
 behind PaymentProvider. Stripe reader code remains switched off. No card data enters our code.
 Q-57 supplies Echelon capabilities/test access; Q-58 gates hosting/spending. Restoring tasks does
 not authorize live payments, the live shop, purchases, destructive imports or pricing policy.
+
+**Support step S0 (2026-11-16, owner's go-ahead, Q-86 item 1).** Outside the milestone
+table: a record of what goes wrong on the shop's screens and on the hub. Every hub screen
+reports crashes, uncaught errors and freezes and checks in every 30 seconds; the hub cleans
+each text and keeps one incident per distinct problem; the monitor gains hub-hang, blocked
+database request and quiet-screen checks and its alerts become incidents; managers and the
+owner see them on a back-office Support tab; `pnpm hub:diagnose` writes a cleaned evidence
+file that stays on the hub. S0 has no AI, sends nothing off the hub and cannot act on the
+shop. Steps S1 to S5 of `docs/specifications/SUPPORT_AGENTS.md` are plan only and each waits
+for the owner (Q-86). Tasks `S0-T01…T09` are in PROGRESS.
 
 | Order | Work block | Prerequisites / completion rule |
 |---|---|---|

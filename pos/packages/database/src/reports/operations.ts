@@ -189,13 +189,17 @@ export class OperationsReportStore {
       channel: Channel;
       employee_id: string | null;
       reason: string | null;
+      after_sale: boolean | null;
       total: string | null;
     }>`
-      SELECT o.channel, last.employee_id, last.reason, o.total_cents AS total
+      SELECT o.channel, last.employee_id, last.reason, last.after_sale, o.total_cents AS total
       FROM orders o
       LEFT JOIN LATERAL (
-        SELECT e.employee_id, e.payload->>'reason' AS reason FROM order_events e
-        WHERE e.order_id = o.id AND e.location_id = ${locationId} AND e.type = 'OrderCancelled'
+        SELECT e.employee_id, e.payload->>'reason' AS reason,
+               e.type = 'OrderCancelledAfterSale' AS after_sale
+        FROM order_events e
+        WHERE e.order_id = o.id AND e.location_id = ${locationId}
+          AND e.type IN ('OrderCancelled', 'OrderCancelledAfterSale')
         ORDER BY e.seq DESC LIMIT 1) last ON true
       WHERE o.location_id = ${locationId}
         AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
@@ -203,7 +207,13 @@ export class OperationsReportStore {
     const cancelReasons = new Reasons();
     for (const c of cancelled.rows) {
       const cents = n(c.total);
-      cancelReasons.add(fixedLabel(c.reason, CANCEL_REASON_LABELS), cents);
+      // Q-81: a manager's cancel after the food left or was finished reads apart from a void.
+      cancelReasons.add(
+        c.after_sale === true
+          ? `${AFTER_SALE_PREFIX}${fixedLabel(c.reason, AFTER_SALE_REASON_LABELS)}`
+          : fixedLabel(c.reason, CANCEL_REASON_LABELS),
+        cents,
+      );
       const r = row(c.employee_id, c.channel);
       r.cancelledCount += 1;
       r.cancelledCents += cents;
@@ -467,6 +477,18 @@ function tenderOf(kind: string, environment: string | null): OperationsTender | 
 function undoReasonOf(reason: string | null): TenderUndoReason {
   return reason === 'NOT_PAID' || reason === 'MONEY_RETURNED' ? reason : 'WRONG_BUTTON';
 }
+
+/**
+ * The "Cancel order (manager)" buttons on the POS Orders board (apps/pos CancelAfterSale).
+ * Kept here until the contracts list them beside CANCEL_REASON_LABELS. Any other text: Other.
+ */
+const AFTER_SALE_REASON_LABELS = [
+  'Customer complaint',
+  'Wrong order',
+  'Never delivered',
+  'Entered by mistake',
+] as const;
+const AFTER_SALE_PREFIX = 'After the sale: ';
 
 /** A fixed button's label as staff saw it; anything typed is "Other" (never shown). */
 function fixedLabel(reason: string | null, labels: readonly string[]): string {

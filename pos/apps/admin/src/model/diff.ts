@@ -69,7 +69,9 @@ function collectNames(doc: MenuDocument | undefined, into: Map<string, string>):
 }
 
 function formatValue(key: string, parentKey: string, value: unknown, ctx: Context): string {
-  if (value === undefined || value === null) return '(none)';
+  // A size without the flag is in stock (Q-80): "yes → no", not "(none) → no".
+  if (value === undefined && key === 'available') return 'yes';
+  if (value === null || value === undefined) return '(none)';
   if (typeof value === 'boolean') return value ? 'yes' : 'no';
   if (typeof value === 'number') {
     if (key.endsWith('Cents') || parentKey === 'pricesBySize') return dollars(value);

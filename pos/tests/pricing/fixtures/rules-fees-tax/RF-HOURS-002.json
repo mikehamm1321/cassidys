@@ -5,14 +5,15 @@
   "tags": ["hours:closed", "hours:boundary-close"],
   "notes": [
     "2026-11-09T22:00-08:00 is Monday 22:00 PST",
-    "Open range is [11:00, 22:00); 22:00 is not inside → STORE_CLOSED"
+    "Open range is [11:00, 22:00); 22:00 is not inside → STORE_CLOSED",
+    "Channel WEB since Q-27 (owner, 2026-11-23): opening hours refuse the website and the phone agent only; the counter is never blocked (RF-HOURS-018 to 020)"
   ],
   "menu": {
     "kind": "placeholder"
   },
   "context": {
     "at": "2026-11-09T22:00:00-08:00",
-    "channel": "COUNTER",
+    "channel": "WEB",
     "fulfillmentType": "PICKUP"
   },
   "cart": {

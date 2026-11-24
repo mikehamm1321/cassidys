@@ -22,6 +22,12 @@ interface TicketResponse {
   path: string;
 }
 
+/** The 95th percentile by nearest rank: the value 95 in 100 samples are at or under. */
+function p95(samples: readonly number[]): number {
+  const sorted = [...samples].sort((x, y) => x - y);
+  return sorted[Math.ceil(sorted.length * 0.95) - 1] ?? Number.NaN;
+}
+
 async function until(check: () => boolean, label: string, timeoutMs = 3000): Promise<void> {
   const start = Date.now();
   while (!check()) {
@@ -229,6 +235,14 @@ describe.skipIf(baseUrl === undefined)('realtime over an authenticated socket (M
     }
   });
 
+  it('the latency statistic is the 95th percentile: one slow sample in twenty passes, two do not', () => {
+    const fast = Array.from({ length: 18 }, () => 20);
+    expect(p95([...fast, 20, 900])).toBe(20);
+    expect(p95([...fast, 900, 900])).toBe(900);
+    expect(p95([900])).toBe(900);
+    expect(p95([])).toBeNaN();
+  });
+
   it('two terminals see an order appear, get its number on submit, and within the latency budget', async () => {
     const mint = async (): Promise<string> => {
       const res = await fetch(`${httpUrl}/v1/auth/ws-ticket`, {
@@ -308,10 +322,37 @@ describe.skipIf(baseUrl === undefined)('realtime over an authenticated socket (M
         displayNumber: 1,
         fulfillmentStatus: 'ACCEPTED',
       });
-      const latencies = sink.at.map((t, i) => t - (sentAt[i] ?? t));
-      // BLUEPRINT §15.3 / M3-T12: p95 < 300 ms on localhost (outbox poll is 20 ms here).
-      for (const ms of latencies) expect(ms).toBeLessThan(300);
     }
+
+    // BLUEPRINT §15.3 / M3-T12: p95 < 300 ms on localhost (outbox poll is 20 ms here), from
+    // the request leaving one terminal to the event reaching another. A 95th percentile needs
+    // samples: 21 events on two terminals are 42, so one event may be slow (the full check
+    // runs every package at once) and two may not. The limit is the blueprint's.
+    const customer = await defaultCustomer(db, locationId, staff);
+    for (let n = 2; n < 21; n += 1) {
+      sentAt.push(Date.now());
+      const more = await post('/v1/orders', {
+        channel: 'COUNTER',
+        customer,
+        fulfillment: { type: 'PICKUP' },
+        cart: {
+          lines: [
+            { lineId: 'a', itemId: 'pizza_cheese', variantId: 'large', quantity: 1, modifiers: [] },
+          ],
+          couponCodes: [],
+        },
+      });
+      expect(more.statusCode).toBe(201);
+      await until(
+        () => a.events.length > n && b.events.length > n,
+        `event ${String(n + 1)} on both`,
+      );
+    }
+    const latencies = [a, b].flatMap((sink) =>
+      sink.at.map((t, i) => t - (sentAt[i] ?? Number.NaN)),
+    );
+    expect(latencies).toHaveLength(42);
+    expect(p95(latencies)).toBeLessThan(300);
     clientA.close();
     clientB.close();
   });

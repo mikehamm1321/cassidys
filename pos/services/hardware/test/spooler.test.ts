@@ -140,6 +140,39 @@ describe.skipIf(!base)('spooler with a fake TCP printer', () => {
         .executeTakeFirstOrThrow(),
     ).toEqual({ status: 'SENT' });
   });
+  it('cuts and feeds as this printer’s own entry in the printers file says', async () => {
+    const ending = async (): Promise<number[]> => {
+      await enqueue();
+      const worker = new PrintSpooler({ store, clock, locationId, workerId: 'w', send: sendTcp });
+      expect(await worker.runOnce()).toBe(true);
+      await expect.poll(() => received.length).toBe(1);
+      const bytes = [...(received[0] ?? Buffer.alloc(0))];
+      await db.deleteFrom('print_jobs').execute();
+      received.length = 0;
+      return bytes;
+    };
+    const asBuilt = await ending();
+    // The feed (ESC d n) and the cut (GS V m 0) are the last seven bytes of an ESC/POS ticket.
+    expect(asBuilt.slice(-4)[0]).toBe(29);
+    await db
+      .updateTable('printers')
+      .set({ settings: JSON.stringify({ cut: 'none', feedLines: 1 }) })
+      .where('id', '=', printerId)
+      .execute();
+    try {
+      const mine = await ending();
+      // No cut command, one line of feed; everything before the feed is the same ticket.
+      expect(mine.slice(-3)).toEqual([27, 100, 1]);
+      expect(mine.slice(0, -3)).toEqual(asBuilt.slice(0, -7));
+    } finally {
+      await db
+        .updateTable('printers')
+        .set({ settings: '{}' })
+        .where('id', '=', printerId)
+        .execute();
+    }
+  });
+
   it('does not replay a possibly written job and raises attention', async () => {
     const id = await enqueue();
     const alerts: string[] = [];

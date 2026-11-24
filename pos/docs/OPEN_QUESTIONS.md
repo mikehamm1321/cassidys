@@ -7,18 +7,18 @@
 
 | ID | Topic | Question | Default until answered | Blocks | Status | Answer (date, source) |
 |---|---|---|---|---|---|---|
-| Q-01 | Location & tax | Store address(es), time zone, and the exact sales-tax rate on prepared food? | America/Los_Angeles; tax 0% in fixtures (placeholder) | M2-T11, M2-T17 | Answered (partly) | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §1: Watsonville, CA; sales tax **9.75%** on food and drink; time zone America/Los_Angeles. Still open: tax-exempt items and rounding (ask the accountant). |
+| Q-01 | Location & tax | Store address(es), time zone, and the exact sales-tax rate on prepared food? | America/Los_Angeles; tax 0% in fixtures (placeholder) | M2-T11, M2-T17 | Answered (partly) | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §1: Watsonville, CA; sales tax **9.75%** on food and drink; time zone America/Los_Angeles. Owner, 2026-11-23: "we don't have untaxed items": everything is taxed at 9.75%, as built. Still open: how the accountant wants tax rounded (default: half-up, once per category per order). |
 | Q-02 | Pricing | Half-pizza topping price: half of the whole-pizza price, or full price? Do you sell thirds/quarters? | Half = 50% of whole, rounded half-up; WHOLE/LEFT/RIGHT only | M2-T04 | Answered | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §3.6: halves, thirds and quarters are all sold (one style per pizza; Personal never split). A topping on any section costs **half** the regular add-on price, whatever the section size. Engine: partialToppingPricing FLAT_HALF, sectionStyles all three (ADR-0011). |
 | Q-03 | Pricing | Half-and-half specialty pizzas: charge the higher-priced half, average both, or sum the halves? | Higher half | M2-T07 | Answered | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §3.6: price each section as a whole pizza (its specialty price or the cheese price) plus its own half-price toppings; **the pizza costs the most expensive section**; whole-pizza toppings add full price. Engine: splitPricing MAX_SECTION (ADR-0011). |
 | Q-04 | Pricing | How do "N-topping" prices count toppings? Does double/extra count as 2? Credit for removing a specialty topping? Substitution rules? | Double = 2 toppings; no removal credit; 1-for-1 swap for equal/lower tier | M2-T05, M2-T06 | Answered (partly) | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §3.5: no N-topping price tiers at Cassidy's (every topping is a flat per-size add-on); leaving a topping off a specialty does not lower the price (no credit); adding a topping to a specialty costs the regular add-on; if the topping is already on it, ask whether they want extra. Still open: whether extra cheese and the alternative sauces (pesto, creamy, BBQ) cost an add-on (doc says "likely"), and substitution rules. |
 | Q-05 | Coupons | Can coupons be combined? With combo deals? List current coupons and specials | One order-level coupon + automatic line deals; no double discount on a line | M2-T09 | Answered (partly) | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §12: discounts in use: $3 off an XL, $2 off a Large, $1 off a Medium, 15% business, 20% employee, 15% school, 10% other, manual %, gift certificate redemption; each needs an owner/manager approval rule. Still open: per-pizza vs per-order for the $ offs, and stacking. |
-| Q-06 | Delivery | Delivery fee(s), zones, minimum order, and is the delivery fee taxed? | Flat $3.00 placeholder, $15 minimum, fee not taxed | M2-T11, M5-T05 | Open (confirmed unknown) | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §2: delivery fee, area and minimum are TO CONFIRM; the phone agent does not take delivery today. |
+| Q-06 | Delivery | Delivery fee(s), zones, minimum order, and is the delivery fee taxed? | Fee $7.00, minimum $25.00, fee taxed (the area: Q-69) | M2-T11, M5-T05 | **Answered** 2026-11-14 (fee) and 2026-11-23 (minimum, tax) | Owner, 2026-11-14: "only for delivery $7 fee". Owner, 2026-11-23: "Minimum delivery is $25. Fee is taxed." Built 2026-11-23: see "Owner's answer, 2026-11-23 (Q-27 and Q-06)". The area is still the 2-mile circle until he draws it (Q-69, Q-70). |
 | Q-07 | Permissions | Discount size that needs a manager PIN? Which actions need a manager? | > 10% or > $5 needs manager; voids after send, refunds, no-sale need manager | M3-T02, M6-T10 | Open | |
 | Q-08 | Hardware | Number of terminals (model/OS), kitchen printers (exact Star model, USB/LAN), cash drawers (how many, and what each is plugged into: a printer's drawer port, or the PC), network setup, KDS screens? | Assume 3 terminals, 2 kitchen + 1 receipt printer | M0-T05, M4 | Open | |
 | Q-09 | Payments | When the internet is down: cash only, or accept the risk of offline card payments? | Cash only | ADR-0009, M6 | Open | |
 | Q-10 | Tips | On-reader tip prompt at the counter? Delivery tips added later? Tip pooling? Pay tips without deducting card fees? | On-reader tips for card; delivery tip on reader at door or added by driver; no fee deduction | M6-T08 | Open | Interim 2026-11-08 (Q-39): counter card payments carry no tip until this is answered; delivery keeps the driver-tip flow. |
 | Q-11 | Migration | Can SelbySoft export customers, addresses, order history, gift card balances? In what format? | Assume CSV export available | M0-T06, M5-T11 | Open | |
-| Q-12 | AI phone agent | Current agent stack and repo location; how orders reach SP1 today (XML folder path/format); do phone lines run through Twilio (for caller ID)? | Claude + LiveKit + Twilio; XML drop folder | M5-T06, M7 | Open | |
+| Q-12 | AI phone agent | Current agent stack and repo location; how orders reach SP1 today (XML folder path/format); do phone lines run through Twilio (for caller ID)? | Claude + LiveKit + Twilio; XML drop folder | M5-T06, M7 | Answered (partly) | 2026-11-16, read from the agent's own repository `mikehamm1321/cassidys-phone-ordering` (its `docs/PROJECT_STATE.md`): Claude with a LiveKit Cloud voice worker, a Twilio test number, backend on Vercel with Neon. Orders do **not** reach SP1 by XML: staff retype them from the agent's dashboard. The shop's own number has not been routed to the agent. Owner, same day: the agent reaches the hub through the hosted ordering service (ADR-0018). Still open for caller ID (M5-T06c): the shop's lines themselves are not on Twilio. |
 | Q-13 | ProfitPlus | What is ProfitPlus technically (spreadsheet, app, database)? How should sales/usage data flow in and out? | CSV export/import | M9-T06 | Partly answered | 2026-11-09 owner chat: "Yes, use ProfitPlus": ProfitPlus stays the inventory and recipe system; the POS does not build its own (M9-T01–T05 deferred). Still open: a sample of the file ProfitPlus imports, so the export columns can be matched (default: specifications/PROFITPLUS_EXPORT.md). |
 | Q-14 | Business day | What time does the business day end (for late-night orders)? | 04:00 local | M3-T04 | Open | |
 | Q-15 | Order numbers | Do order numbers reset daily? Starting number? | Reset daily at business-day start, start at 1 | M3-T04 | Open | |
@@ -33,7 +33,7 @@
 | Q-24 | Gift cards | Do you sell gift cards today? Balances to carry over? | Defer gift cards to after go-live | M6-T14 | Closed: not built. The shop does not use gift cards (owner, scope review 2026-11-10) | |
 | Q-25 | Labor | Number of employees, current time clock/payroll provider, break tracking needs | Basic time clock; payroll export CSV | M9-T08 | Partly answered | 2026-11-09 owner chat, on the California time clock defaults and a manager fixing their own shift (logged under their name): "Yes that is fine." Both stay as built (specifications/TIME_CLOCK.md). Still open for M9-T09: pay rates for labor %. |
 | Q-26 | Menu | Prices for: heart-shaped pizza (Large only), a slice, pan specialty pizzas (likely specialty + pan add-on), fried mushrooms S/L, fries S/L, bottled water, large/to-go soda, coffee, apple juice, milk, sides (ranch, pizza sauce, jalapeños, chips, BBQ sauce, anchovies), extra ranch, salad bar single/all-you-can-eat, merchandise | Item absent from the published menu until priced | M2-T17 | Open | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §14 |
-| Q-27 | Menu | Store hours per day (the menu document has none) | Placeholder hours until answered; never shown as real | M2-T17, M3-T06 | Open | |
+| Q-27 | Menu | Store hours per day (the menu document has none) | 11:00 am to 10:00 pm Sunday to Thursday, 11:00 am to 11:00 pm Friday and Saturday | M2-T17, M3-T06 | **Answered** 2026-11-23 | Owner, 2026-11-23: "Opening hours are 11 am-10 pm Sunday-Thurs, then 11-11 Fri-Sat." Built 2026-11-23: see "Owner's answer, 2026-11-23 (Q-27 and Q-06)" and Q-95 (the counter is never blocked). |
 | Q-28 | Menu | Sandwich upcharges (cheese choices, extras) and the Pizza Sandwich build | Sandwiches at 9.89 with free options. Pizza Sandwich build answered 2026-11-09 (up to three toppings; forced side and cheese on sandwiches); toppings included in the price (owner, 2026-11-09); sauce choice open in Q-51 | M2-T17 | Partly answered | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §7 |
 | Q-29 | Beer & wine | Tap, bottle and house-wine prices; ID check flow at the counter | Not on the published menu until priced; AI agent never sells alcohol | M2-T17, M3-T07 | Open | 2026-11-07, docs/discovery/CASSIDYS_MENU_AND_PRICING.md §9 |
 | Q-32 | Combos & deals | The menu document lists no combos or deals (family deal, pizza + wings + 2-liter, lunch special). Are there any? Items, sizes, price, days and hours, and whether the counter should offer them automatically when a cart qualifies | No combos published; the combo builder (M3-T09) waits for the first real deal | M3-T09 | Open | 2026-11-07 |
@@ -1270,3 +1270,399 @@ job that failed for good (staff deal with those), a job still waiting, or the ti
 order that is not finished yet. Nothing about orders, payments or reports changes.
 
 **Yours:** switch it on at 30 days, another number, or leave it off?
+
+## Q-78 — Where a free item prints in the kitchen (changed on 2026-11-19; say if you want it back)
+
+A free item that comes with an order (the ranch with wings, for example) used to print on
+every kitchen station's ticket. With two stations, two people could each pack it.
+
+**Changed:** a free item now prints only at the station that makes that item, when that
+station has food on the order. If it does not, the free item prints on every ticket, as
+before, so it is never missed.
+
+**Yours:** keep this, or put free items back on every ticket?
+
+## Q-79 — The order number of an order taken ahead
+
+An order for Saturday at 6 PM taken on Thursday gets Thursday's next order number (say #57)
+and counts in Thursday's sales. Numbers start again at 1 each day, so on Saturday the counter
+also hands out #57: two tickets "#57" can be on Saturday's make line and shelf, and the money
+taken on Saturday is reported against a sale dated Thursday.
+
+Nothing was changed. **Yours:** (a) leave it; (b) give an order taken ahead its number and
+its sales day on the day it is made; or (c) keep the number and print it with a mark on the
+ticket and the screens (for example "A57" for "ahead").
+
+## Q-80 — Marking a topping or a size sold out in one tap
+
+An item can be marked sold out in one tap, and that reaches the terminals, the website and
+the phone agent. A topping cannot: it needs the menu editor and a publish, and a publish also
+sends out every other change waiting in the draft. A size ("no more Large dough") cannot be
+marked at all.
+
+Not built. **Yours:** build one-tap sold out for toppings, for sizes, or both?
+
+## Q-81 — Giving money back on a delivery the driver was paid for in cash
+
+Cash a driver collected is recorded on the driver's shift. Once it is, the POS will not undo
+it or refund it: not when the delivery is cancelled after the money was taken, and not for a
+partial refund after a complaint. Staff hand the money back and the books do not show it, so
+the drawer is short by that amount on the daily close.
+
+This is refund logic, which is not changed without your say (the payments gate). **Yours:**
+may refunds and undo be allowed on driver cash once the driver's shift is settled, taken from
+the register drawer like any other cash refund?
+
+## Q-82 — Rules for a driver leaving on a run
+
+Three things the POS does not check today when a driver leaves:
+1. That the driver was given a cash bank (they can leave without one being recorded).
+2. That the driver is clocked in (a manager can send out someone who never punched in).
+3. Before leaving, the driver's phone shows each planned stop with the customer's phone,
+   address and delivery notes (gate codes). The plan changes every 15 seconds, so a driver
+   can see details for a stop that is then given to someone else.
+
+Changed on 2026-11-19: a driver who is out on a run can no longer clock out until the run is
+back. **Yours:** should leaving be refused without a bank, and without being clocked in? And
+should a planned stop show only the street and the number of items until the driver leaves?
+
+## Q-83 — A delivery marked "Out for delivery" by hand, and who may finish an order
+
+**Found on 2026-11-19, not changed.** A delivery can be marked "Out for delivery" and then
+"Delivered" by hand from the Orders board, by anyone signed in, without a driver's run. That
+is kept on purpose for a day with no driver shifts. But if the order is **not paid**, there
+is then no way to record its cash: the driver's phone has no stop for it, the counter refuses
+cash on a delivery ("the driver collects"), and it can no longer be cancelled. The order
+never reaches "Completed", it stays on the list of unfinished orders at the day close, and
+the cash is in nobody's count. The only way out today is to record it as Credit, which is
+wrong.
+
+**Yours, pick one:**
+1. An unpaid delivery cannot be marked out by hand: it goes on a driver's run, or it is paid
+   first. (Safest for the books; a day with no driver shifts then needs payment at the
+   counter or a driver shift.)
+2. The counter may take cash for a delivery that is not on any run.
+3. Leave it, and staff are told not to do it.
+
+Also: "Picked up", "Served" and "Completed" need only a sign-in, so a cook or a driver can
+finish a paid order from the board. **Yours:** should those steps need the right to edit
+orders?
+
+## Q-84 — Cancelled orders that still hold money, at the day close
+
+**Changed on 2026-11-19.** Cancelling an order does not undo a payment recorded on it. The
+terminal now opens the payment record after cancelling a paid order so the money returned is
+recorded, but staff can close it. The day-close review now lists "Cancelled orders that still
+hold money" with each amount, for the day and the week before.
+
+It does **not** stop the close, for two reasons: cash a driver collected cannot be undone in
+the POS yet (Q-81), and a shop may keep a payment on purpose (a deposit).
+
+**Yours:** should the day be impossible to close until each one is either undone or marked
+"the shop kept this money" by a manager? (That needs a small new step at the close.)
+
+## Q-85 — Two timing rules this audit settled the plain way; say if you want another
+
+1. **An order the shop has taken is one sale, priced at one time.** A side added to a sent
+   order an hour later gets the prices and the coupon dates of the moment the order was sent
+   (a lunch price stays a lunch price on that order). Before, every change priced the whole
+   order again at that minute, so the lunch price ended on food already sold. **Yours:** fine,
+   or should food added later be priced at the time it is added?
+2. **An order for later, taken by staff while the shop is closed** (prep time before
+   opening) is accepted if the shop is open at the chosen time. A staff order for a time
+   when the shop is closed keeps the old rule: it is accepted only while the shop is open now.
+   Web and phone-agent orders are refused for a time when the shop is closed. Store hours
+   themselves are still Q-27.
+
+## Owner's answers, 2026-11-22 (Q-78 to Q-85)
+
+- **Q-83:** "do what is best." Decided: an unpaid delivery cannot be marked out by hand (it goes
+  on a driver's run or is paid first, and the counter may take cash for a delivery that is on
+  no run); marking a delivery out or delivered by hand needs the dispatch right; "Picked up",
+  "Served" and "Completed" need the right to edit orders.
+- **Q-84:** the day cannot be closed while a cancelled order still holds money, unless a
+  manager marks it "the shop kept this money" with a reason.
+- **Q-81:** "tickets NEED to be able to be re-opened and cancelled with a manager password."
+  Decided: an order that has left or is completed can be cancelled by a manager with a reason;
+  cash a driver collected can be undone or refunded with a manager's approval (from the
+  drawer once the driver's shift is settled, else off what the driver owes).
+- **Q-79:** an order counts on the day it is made, and takes its number from that day in the
+  order its ticket first goes out ("if it is the first ticket printed out, it should read
+  ticket #1 for Thursday, and count towards Thursday's sales"). An order for a later day has
+  no number until that day.
+- **Q-78:** the kitchen prints only what the kitchen makes (pizza, wings, appetizers and the
+  like). Salads, sides, free items and anything about discounts are on the delivery slip, the
+  receipt and the front terminal's waiting orders, never on kitchen tickets.
+- **Q-80:** build both (toppings and sizes), manager only.
+- **Q-82:** not answered (the question was not clear); nothing changed. Asked again in plain
+  words.
+- **Q-85:** both fine as they are.
+- **Q-82 (answered later the same day):** 1. Yes: a driver cannot leave on a run until their
+  cash bank is recorded. 2. Yes: a driver cannot leave until they are clocked in. 3. The
+  driver's phone keeps showing everything for each delivery, like a normal delivery ticket;
+  nothing is hidden before the run starts.
+## Q-86 — Support agents: a watch agent at the shop and a support line (open; step S0 built 2026-11-16, the rest is plan only)
+
+Added 2026-11-16 at your request. The plan is `docs/specifications/SUPPORT_AGENTS.md`. Nothing
+is built and nothing changes at the shop until you answer. What only you can decide:
+
+1. **Go ahead with the first step?** Today a crash or a freeze on a screen leaves no trace.
+   Step S0 makes every screen report errors and freezes to the hub, keeps a list of problems
+   and shows it in the back office. No AI, no cost. **Recommendation: yes.**
+   **Answered 2026-11-16: "go ahead with S0".** Built the same day; what it does and how to
+   try it is in the plan under "S0 as built", and the steps for a manager are in
+   `docs/runbooks/support-tab.md`. Nothing leaves the shop and nothing in it can act on the shop.
+2. **May a cleaned summary of a problem be sent to an AI model outside the shop to explain
+   it?** It holds no customer names, phones, addresses, notes, card data, PINs or keys, and a
+   test proves that. Without it you get today's alerts, unexplained.
+   **Recommendation: yes, with a monthly spending cap you set.**
+3. **Who is told, and when?** Default: you, on the phone that gets alerts today, at any hour
+   for critical problems and in one morning summary for the rest. Say if a manager should get
+   them too, or if nights should wait until morning.
+4. **A support phone line for staff and for you?** It needs a second phone number and uses
+   the phone-ordering agent's service. **Recommendation: yes, after steps S0 to S3.**
+5. **How a caller proves who they are.** Recommendation: a 4-digit call code shown on the
+   POS to whoever is signed in (for staff at the shop), and for you away from the shop your
+   mobile number plus a spoken passcode that is not your POS PIN. Without proof a caller gets
+   how-to help only.
+6. **May the agents ask for a few small actions**, each confirmed by a tap on a shop screen:
+   a test page, a backup check, restarting the printing service? And one automatic rule: if
+   the hub hangs without stopping, restart it. **Recommendation: yes to both, last, after the
+   first steps have shown how often they would have been used.**
+7. **May a problem report be opened as an issue in the project's GitHub repository**, so the
+   next development session starts from the evidence? It holds the same cleaned summary.
+   **Recommendation: yes.**
+8. **Support calls:** no audio is kept; a short written summary is kept with the problem.
+   Say if you want fuller transcripts, or none.
+9. **Screens switched off at closing (new with S0).** A screen that stops without its page
+   being closed looks the same as a frozen one, so switching a kitchen screen off at the wall
+   at night sends your phone a warning a few minutes later; it clears by itself the next day.
+   **Default now:** staff close the page (or sign out) before switching a screen off; it is on
+   the manager's card. **Recommendation:** once the real opening hours are in (Q-27), the
+   check should only run while the shop is open. Say if the warning should wait until then.
+10. **A name in an error message (new with S0).** The cleaning removes phone numbers, emails,
+    addresses, card numbers and keys from every stored text, but it cannot tell a person's
+    name from an ordinary word when nothing marks it as a name. The review judged it unlikely
+    here and it stays on the hub. It must be settled before step S1 sends anything outside.
+
+## Q-87 — Three things the AI phone work turned up about the menu (open; defaults in effect)
+
+Added 2026-11-16 while fixing what the phone agent is offered and asked. None blocks anything.
+
+1. **The same topping on the whole pizza and again on one half.** The hub accepts "pepperoni
+   on the whole pizza, and pepperoni on the left half" and charges the topping plus a half
+   topping (on a Large: $3.10 + $1.55), which in effect is extra pepperoni on that half.
+   **Default now:** accepted and priced that way at the counter; the phone agent is told to
+   send it as "extra on the left half" instead, which costs the same. Is that the price you
+   want for extra on one half, and should the counter allow the first way at all?
+2. **A topping on half of a Personal pizza.** A Personal cannot be split into two kinds of
+   pizza, but the hub accepts a topping on half of one (a Personal with pepperoni on the left
+   half is $7.67). **Default now:** accepted at the counter; the phone agent no longer offers
+   it. **Recommendation:** refuse it everywhere, the same as splitting a Personal.
+3. **Spanish words for the menu.** The menu has no other names filled in at all, so a caller
+   saying "champiñones" or "piña" is not understood by the hub; the agent has to translate.
+   You can type other names for every item and topping in the menu editor (under an item's
+   description, and the "Other names" column of the toppings table). Sizes (Personal, Small,
+   Medium, Large, Extra Large) have no such field yet, so "grande" cannot be added today:
+   say if you want it and it will be built.
+
+## Q-88 — Cash at the counter for a delivery that is already planned (answered 2026-11-23: yes, until the driver has left; built; risk R-88)
+
+Added 2026-11-23. With automatic delivery assignment on, the planner puts every ready delivery
+on a driver's plan within seconds. A customer who walks in to pay for that delivery in cash is
+then refused at the counter ("the order is on a plan"), because the driver's sheet already
+counts on collecting it.
+
+**Default now:** refused; the driver collects, or a manager takes the order off the plan first.
+**Recommendation: yes, allow it until the driver has left.** Paying at the counter would take
+the cash, mark the delivery paid and tell the driver's phone "paid, collect nothing". Once the
+driver has left with it, it stays refused. If you say no, nothing changes.
+This touches how a payment is recorded, so it waits for your yes (the payments gate).
+
+## Q-89 — Giving money back while the driver still holds the cash (answered 2026-11-23: yes; built for refunds; rest of risk R-73)
+
+Added 2026-11-23. Q-81 allowed refunds and undo on driver cash once the driver is cashed out.
+Before that the POS answers "cash the driver out first": a complaint at the door, or an order
+cancelled while the driver is still out, cannot be put right in the books until the driver is
+back and settled.
+
+**Default now:** refused until the driver is cashed out.
+**Recommendation: yes, build "off what the driver owes".** A manager (PIN and a reason) takes
+the amount off what the driver must hand in, the customer keeps or is handed the money, and
+the driver's settlement, the day's close and the bookkeeper's journal all show it. It is refund
+logic, so it would be built test-first and read by a second reviewer before you see it. If you
+say no, the rule stays "cash the driver out first".
+
+## Q-90 — One small fault in the card-retry code, found by a test (open; risk R-91)
+
+Added 2026-11-23. Card payments through the POS are off (Q-56: the shop's Echelon terminals
+take the cards), so nothing in the shop runs this code today. The code is still in the
+project and one of its tests fails on GitHub's slower machine: when one press of **Retry**
+after a declined card reaches the hub twice at the same moment, the card is presented once
+(right), but one of the two answers can say "not retried".
+
+**Default now:** left as it is, and that one test keeps GitHub's check red.
+**Recommendation: yes, let it be fixed.** The change only makes the second answer look up
+whether its twin saved the request; no money moves and nothing a customer pays changes. It is
+payment code, so it waits for your yes and gets a second reviewer. If you say no, the test
+stays red until card payments are taken out or taken up again.
+
+## Q-91 — Should bumping an order on the kitchen screen mark it Ready? (answered 2026-11-23: yes; built)
+
+Added 2026-11-23, from the browser walk-through. A cook's **Bump** clears the ticket from the
+kitchen screen, but the order stays "being made" on the Orders board and for the delivery
+planner until someone at the counter marks it Ready. (You have no kitchen screens for now,
+Q-08; this matters the day one is switched on.)
+
+**Default now:** bumping does not mark the order Ready.
+**Recommendation: yes, when the last station bumps it.** An order on two stations would turn
+Ready when both have bumped; a recall would turn it back. Drivers' phones and the board would
+then follow the kitchen without a second tap. If you say no, the counter keeps marking Ready.
+
+## Q-92 — Eleven changes to wording, layout and one shortcut (open; nothing is built)
+
+Added 2026-11-23, from the interface review. Each changes your wording, a layout from the
+order-screen rounds, or a shortcut, so none is built until you answer. The page with a picture
+of today's screen, a mock-up and a recommendation for each is
+`docs/audits/UI_REVIEW_2026-11.md`, "Decisions for the owner" (D-1 to D-11). The two that
+matter most on a busy night: the printer warning as one line with a Details button (D-1), and
+"driver shift" in place of "clocked in" on the dispatch board, where it means something else
+than the time clock (D-4).
+
+**Default now:** every screen stays as it is.
+
+## Q-93 — Removing a "payment taken, not recorded" reminder (answered 2026-11-23: keep, and record it; built; risk R-76)
+
+Added 2026-11-23. When Cash or Credit is taken while the hub is away, the terminal now keeps a
+reminder on every screen until the payment is recorded. Anyone signed in at that terminal can
+remove the reminder after a "Remove this payment reminder?" question; the removal is not sent
+to the hub, so the activity log does not show who removed it.
+
+**Default now:** anyone at the terminal may remove it, after the question.
+**Recommendation: keep it, and record the removal on the hub** (who, when, which order), so a
+removed reminder can be traced. Stricter: ask for a manager's PIN to remove one. Say which.
+
+## Q-94 — Finishing a new order while the hub is away (answered 2026-11-23: yes; built; risk R-98)
+
+Added 2026-11-23, from walking the hub-failure runbook in a browser. When the hub PC is down,
+a terminal keeps what is rung in and sends it when the hub is back. But every pickup, delivery
+and dine-in order needs a customer (your rule of 2026-11-12, Q-67), and a customer can be
+neither looked up nor saved without the hub. So only an order whose customer was already on it
+can be finished; for anyone else the cashier is stuck at the customer sheet.
+
+**Default now:** such an order waits on the terminal; the runbook says to write it on paper too.
+**Recommendation: yes, let the cashier type a name and a phone number and carry on.** The
+terminal would send the customer file through its queue ahead of the order, and match it to an
+existing customer by phone when the hub is back. If you say no, a hub outage means paper for
+every customer who is not already on an order.
+
+## Owner's answer, 2026-11-23 (Q-88 to Q-94)
+
+Asked with a recommendation on each, the owner answered: **"For all the questions, do what
+is best."** Read as: the recommended answer on each of Q-88 to Q-94, which for Q-88, Q-89 and
+Q-90 is also the yes the payments gate asks for. Each is built test-first; the three that
+touch payment code get an independent reviewer before they are committed.
+
+- **Q-88:** yes, until the driver has left. Built 2026-11-23: the counter takes Cash for a
+  delivery that is planned for a driver; once the run is out it is refused as before. The
+  rule is the same in the payment code and in the database's own check (a new migration),
+  and the planned order stays on its plan with the driver's phone saying "Paid".
+- **Q-89:** yes, off what the driver owes, with a manager's PIN and a reason. Built
+  2026-11-23 for a **refund** (part or all of what the driver collected, on a finished
+  order): it comes off what the driver hands in, the register does not open, and the
+  driver's cash page, the settlement, the daily close and the bookkeeper's journal each show
+  it. **Not changed:** cancelling an order after the sale, and undoing the payment, still
+  wait for the driver's cash-out; until then a refund of the whole amount does the same for
+  the customer and the books. One thing to know before a rollback: `hub-install.md`.
+- **Q-90:** yes. Built 2026-11-23 (risk R-91).
+- **Q-91:** yes, when the last station bumps; a recall turns it back. Built 2026-11-23. One
+  rule made explicit while building it: **every** kitchen ticket of the order must be bumped.
+  A ticket left unbumped (a station that prints and has no screen in front of it) leaves the
+  order for the counter to mark Ready, as before: a wrong "Ready" is worse than a missing
+  one. Seen working on the practice kitchen screen (bump, bump, Ready; recall, back).
+- **Q-92:** each of the eleven as recommended in `docs/audits/UI_REVIEW_2026-11.md`. Built
+  2026-11-23; what came out differently is in that document's "Built from the owner's answer".
+- **Q-93:** keep "anyone at the terminal, after the question", and record the removal on the
+  hub. Built 2026-11-23: the activity log (back office) shows "Reminder of a payment taken,
+  not recorded: removed at a terminal" with who, which terminal, which order, how it was
+  paid and how much. Removed while the hub is away, it is kept on the terminal and written
+  when the hub is back; if someone else is signed in by then, the entry says so and still
+  names who removed it.
+- **Q-94:** yes: a typed name and phone. Built 2026-11-23, a little differently from the
+  words of the recommendation: the name and phone travel **with the order** (one of its own
+  queued changes), not as a separate customer file sent ahead of it, so the two can never
+  arrive out of step or one without the other. When the hub has the order it uses the file
+  already there if that file has the phone and the typed name fits its name (the rule already
+  used for phone callers, so a shared phone never puts an order under another person's
+  name); otherwise it makes a new file. Said twice, it finds the file it made. Pickup and
+  dine-in only: a delivery still needs the hub to check the address. The terminal makes up
+  nothing about a customer: no file, no address, no history is shown until the hub answers.
+
+Not covered by that answer, because only the owner has the facts or it costs money: opening
+hours (Q-27), the delivery minimum and whether the fee is taxed (Q-06), tax-exempt items
+(Q-01), prices still missing (Q-26, Q-29), the real delivery area (Q-69), hosting and its
+monthly cost (Q-19, Q-58), and the rest of `docs/OWNER_TODO.md`. Their defaults stay.
+
+## Owner's answer, 2026-11-23 (Q-27 and Q-06)
+
+The owner wrote: **"Opening hours are 11 am-10 pm Sunday-Thurs, then 11-11 Fri-Sat. Minimum
+delivery is $25. Fee is taxed."** Each is built test-first on the pull request.
+
+- **Q-27, the hours.** In the shop's menu (`cassidysMenu`): 11:00 to 22:00 Sunday to
+  Thursday, 11:00 to 23:00 Friday and Saturday. The website offers times inside them, the
+  phone agent says when the shop opens, and both are refused outside them. The last-order
+  times of 2026-11-14 stay as they are (ten minutes before each night's closing), and his
+  hours settle the first half of Q-74 (5): the late nights are Friday and Saturday. The
+  business day still ends at 4:00 am (the default; the second half of Q-74 (5) is open).
+- **Q-06, the minimum.** $25.00 of food after discounts, before the fee and the tax. It sits
+  on each delivery shape: a first shape in the back office starts at $7.00 and $25.00, and
+  the menu update turns a minimum nobody chose into $25.00 (the old $15.00 placeholder, and
+  the $0.00 a first shape started with until today); any other amount was typed in the back
+  office, is kept, and is named for whoever runs the update.
+- **Q-06, the tax.** The delivery fee is taxed at the food's rate. A Medium Pesto Chicken
+  delivered was $26.79 + $7.00 + $2.61 tax = $36.40; it is $26.79 + $7.00 + $3.29 = $37.08.
+  The same on every channel. The menu update switches it on for a running hub and says so
+  (an overwrite: a switch has no third value to tell the owner's own "off" by).
+- **A running hub** gets all three from the menu update (wave 23); a dry run prints what
+  would change. The hours are set only while the hub has none of its own. Run on the
+  development hub on 2026-11-23: it set the hours, the tax and the practice area's minimum,
+  and a second run had nothing left to do.
+
+## Q-95 — Outside opening hours the counter is not refused; the screen warns (answered 2026-11-23: yes, never refused; built)
+
+**What I found.** As the code stood, opening hours on the menu refused every order outside
+them, the counter included: at 10:00 pm sharp a cashier could not ring up the customer at
+the counter, and an order for right now could not be keyed in before 11:00 am. (An order
+for a later time inside the hours was always taken; that is unchanged.)
+
+**What is built (2026-11-23).** By your own rule of 2026-11-14 for last-order times ("the
+counter is never blocked"): outside the hours the website and the phone agent are refused;
+the counter and a staff-keyed phone order are not. The order screen shows "Outside opening
+hours: Monday 11:00 am to 10:00 pm" so the cashier knows (seen in a browser at 5:30 am shop
+time: `docs/audits/ui-review-2026-11/after-q27-outside-hours.png`). An order already sent
+could always be changed after closing (audit of 2026-11-19); that is unchanged.
+
+**Owner, 2026-11-23: "No counter closing after hours."** So it stays as built: the counter
+is never refused outside the hours, and the order screen warns.
+
+## Owner's answers, 2026-11-23 (third message): no untaxed items, the 2-mile circle
+
+Asked for the A11's manuals, the bench test, untaxed items, the delivery area, the unpriced
+items and the SelbySoft file, the owner wrote: **"1 download it yourself 2 I will do that when
+I get home 3 we don't have untaxed items, for now use a 2 mile radius we will adjust later,
+and we may be able to do so."**
+
+- **The manuals** could not be downloaded: POSBANK's downloads need a member login and the
+  manual site that has the command manual blocks automated reading. They wait for his driver
+  CD. POSBANK's public product page did give the line width (42 characters).
+- **Q-01, untaxed items:** none. Everything is taxed at 9.75%, as built. The rounding rule is
+  still the default.
+- **Q-69, the delivery area:** the 2-mile circle, to be adjusted later. It is in the shop's
+  menu now (`cassidysMenu`, and the file a new hub loads): 2 miles around 1400 Freedom Blvd,
+  straight-line distance, $7.00 fee, $25.00 minimum, fee taxed. A hub with no delivery area
+  gets it from the menu update (wave 24); a hub with any area of its own is left alone. He
+  changes or redraws it in the back office (Editor, Delivery).
+- **Q-11, SelbySoft's customer file:** "we may be able to do so". Read as: possibly; nothing
+  to build until a file exists. Still open.
+- **The unpriced items (Q-26, Q-29):** not answered; still off the menu.
+

@@ -6,12 +6,16 @@ import {
   CloseBusinessDayRequestSchema,
   DailyCloseQuerySchema,
   DailyCloseReadinessSchema,
+  HeldMoneyKeptSchema,
+  KeepHeldMoneyRequestSchema,
   type BusinessDayClose,
   type BusinessDayReview,
+  type DailyCloseOtherDays,
   type DailyClosePreview,
   type DailyCloseReadiness,
+  type HeldMoneyKept,
 } from '@cassidys/contracts';
-import { businessDate, type Clock, type IdGen } from '@cassidys/domain';
+import { businessDate, cents, formatCents, type Clock, type IdGen } from '@cassidys/domain';
 import type { Db } from '../db';
 import type { Database } from '../schema';
 import { OutboxQueue } from '../outbox/queue';
@@ -28,20 +32,31 @@ export class BusinessDayError extends Error {
       | 'STALE_REVIEW'
       | 'NOT_READY'
       | 'ALREADY_CLOSED'
-      | 'BUSY',
+      | 'BUSY'
+      | 'NOTHING_HELD',
+    /** A specific reason, when the generic one would not tell the manager what to do. */
+    detail?: string,
   ) {
     super(
-      {
-        FORBIDDEN: 'A manager must close the business day',
-        NOT_FOUND: 'Location or staff not found',
-        KEY_REUSED: 'This request was already used for another close',
-        STALE_REVIEW: 'The totals or exceptions changed; review the day again',
-        NOT_READY: 'Resolve the unfinished work before closing this day',
-        ALREADY_CLOSED: 'This business day is already closed',
-        BUSY: 'The hub is finishing another change; retry this close',
-      }[kind],
+      detail ??
+        {
+          FORBIDDEN: 'A manager must close the business day',
+          NOT_FOUND: 'Location or staff not found',
+          KEY_REUSED: 'This request was already used for another close',
+          STALE_REVIEW: 'The totals or exceptions changed; review the day again',
+          NOT_READY: 'Resolve the unfinished work before closing this day',
+          ALREADY_CLOSED: 'This business day is already closed',
+          BUSY: 'The hub is finishing another change; retry this close',
+          NOTHING_HELD: 'This order is not cancelled or holds no money now; review the day again',
+        }[kind],
     );
   }
+}
+/** The audit action that IS the Q-84 mark; read back only by this exact code, target and amount. */
+const KEPT = 'HELD_MONEY_KEPT';
+export interface KeepContext {
+  actor: { employeeId: string; deviceId: string };
+  canKeep: boolean;
 }
 export interface CloseContext {
   actor: { employeeId: string; deviceId: string };
@@ -49,8 +64,13 @@ export interface CloseContext {
   canClose: boolean;
 }
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-function token(report: DailyClosePreview, readiness: DailyCloseReadiness): string {
+function token(
+  report: DailyClosePreview,
+  readiness: DailyCloseReadiness,
+  otherDays?: DailyCloseOtherDays,
+): string {
   return digest({
+    ...(otherDays === undefined ? {} : { otherDays }),
     businessDate: report.businessDate,
     timeZone: report.timeZone,
     cutoff: report.cutoff,
@@ -61,7 +81,7 @@ function token(report: DailyClosePreview, readiness: DailyCloseReadiness): strin
     readiness,
   });
 }
-function saved(row: Closed): BusinessDayClose {
+function saved(row: Closed, kept: HeldMoneyKept[]): BusinessDayClose {
   return BusinessDayCloseSchema.parse({
     id: row.id,
     locationId: row.location_id,
@@ -69,9 +89,37 @@ function saved(row: Closed): BusinessDayClose {
     closedAt: row.closed_at.toISOString(),
     employeeId: row.actor_id,
     employeeName: row.employee_name,
+    ...(kept.length > 0 ? { keptMoney: kept } : {}),
     report: row.report,
   });
 }
+/**
+ * The kept money a close settled lives in its own BUSINESS_DAY_CLOSED audit row (written in
+ * the same transaction, append-only, required by the close trigger): the saved report's
+ * shape is fixed by that trigger, so it cannot carry it.
+ */
+async function savedKept(trx: Trx, row: Closed): Promise<HeldMoneyKept[]> {
+  const audit = await trx
+    .selectFrom('audit_logs')
+    .select('details')
+    .where('location_id', '=', row.location_id)
+    .where('action', '=', 'BUSINESS_DAY_CLOSED')
+    .where('target_type', '=', 'business_day')
+    .where('target_id', '=', row.id)
+    .executeTakeFirst();
+  const kept: unknown = audit?.details['kept'];
+  return kept === undefined ? [] : HeldMoneyKeptSchema.array().parse(kept);
+}
+function holdsMessage(displayNumber: number | null, heldCents: number): string {
+  const which =
+    displayNumber === null ? 'A cancelled order' : `Cancelled order #${String(displayNumber)}`;
+  return `${which} still holds ${formatCents(cents(heldCents))}. If the money went back to the customer, record it: Orders, the order, Payments, Undo or Refund. If the shop kept it, mark it kept below.`;
+}
+/** Recorded money minus what was given back, per order: the same sum as the review's list. */
+const heldSql = (order: string) =>
+  sql.raw(`(COALESCE((SELECT sum(p.amount_cents) FROM payments p WHERE p.order_id=${order}),0)
+    - COALESCE((SELECT sum(r.amount_cents) FROM tender_refunds r WHERE r.order_id=${order}),0)
+    - COALESCE((SELECT sum(c.amount_cents) FROM card_refunds c WHERE c.order_id=${order} AND c.state='SUCCEEDED'),0))`);
 const ready = () =>
   DailyCloseReadinessSchema.parse({
     ready: true,
@@ -80,10 +128,16 @@ const ready = () =>
     pendingRefunds: 0,
     unsettledDrivers: 0,
   });
-function closedView(row: Closed): BusinessDayReview {
-  const { report, ...close } = saved(row),
+async function closedView(
+  trx: Trx,
+  row: Closed,
+  kept: HeldMoneyKept[],
+): Promise<BusinessDayReview> {
+  const { report, ...close } = saved(row, kept),
     readiness = ready();
-  return { report, close, readiness, reviewToken: token(report, readiness) };
+  // Not in the saved report; worked out again from data that no longer changes (Q-79).
+  const otherDays = await new DailyCloseStore(trx).otherDays(trx, row.location_id, report);
+  return { report, close, readiness, otherDays, reviewToken: token(report, readiness, otherDays) };
 }
 
 export class BusinessDayStore {
@@ -113,7 +167,7 @@ export class BusinessDayStore {
           .where('location_id', '=', locationId)
           .where('business_date', '=', date)
           .executeTakeFirst();
-        if (row) return closedView(row);
+        if (row) return closedView(trx, row, await savedKept(trx, row));
         return this.openView(trx, locationId, date, now);
       });
   }
@@ -131,10 +185,12 @@ export class BusinessDayStore {
       now,
     );
     const readiness = await this.readiness(trx, locationId, report);
+    const otherDays = await new DailyCloseStore(this.db).otherDays(trx, locationId, report);
     return BusinessDayReviewSchema.parse({
       report,
       readiness,
-      reviewToken: token(report, readiness),
+      otherDays,
+      reviewToken: token(report, readiness, otherDays),
       close: null,
     });
   }
@@ -151,8 +207,11 @@ export class BusinessDayStore {
       pendingRefunds: string;
       unsettledDrivers: string;
     }>`SELECT
-      (SELECT count(*)::text FROM orders WHERE location_id=${locationId} AND business_date<=${report.businessDate}::date
-        AND fulfillment_status NOT IN ('DRAFT','CANCELLED','COMPLETED') AND (scheduled_at IS NULL OR scheduled_at<${end})) AS "openOrders",
+      (SELECT count(*)::text FROM orders WHERE location_id=${locationId}
+        AND fulfillment_status NOT IN ('DRAFT','CANCELLED','COMPLETED')
+        AND ((business_date<=${report.businessDate}::date AND (scheduled_at IS NULL OR scheduled_at<${end}))
+          -- Sent ahead, its time has come, but it was never numbered (its release failed).
+          OR (business_date IS NULL AND scheduled_at<${end}))) AS "openOrders",
       (SELECT count(*)::text FROM payment_attempts WHERE location_id=${locationId} AND state='RESERVED' AND created_at<${end}) AS "pendingPayments",
       (SELECT count(*)::text FROM card_refunds WHERE location_id=${locationId} AND state IN ('REQUESTED','PENDING') AND created_at<${end}) AS "pendingRefunds",
       (SELECT count(*)::text FROM driver_shifts s WHERE location_id=${locationId} AND status='OPEN' AND opened_at<${end}
@@ -169,10 +228,180 @@ export class BusinessDayStore {
       pendingRefunds: Number(row.pendingRefunds),
       unsettledDrivers: Number(row.unsettledDrivers),
     };
+    // A4-01: cancelling does not undo recorded money. A cancelled order still holding it
+    // means the drawer is short against the report unless the shop really kept it. Listed for
+    // the day being closed and the week before it. Q-84: one BLOCKS the close unless
+    //  - a manager marked this exact amount kept (HELD_MONEY_KEPT; a changed amount needs a
+    //    new mark), or
+    //  - its day is already closed and it was cancelled before that close (that close covered
+    //    it, under the old rule or kept). Cancelled after that close: blocks.
+    // Its day is its business day; an order taken ahead and cancelled before its day has none
+    // (Q-79), so its day is the business day it was cancelled on. Every kind of cancel counts.
+    const held = await sql<{
+      orderId: string;
+      displayNumber: number | null;
+      businessDate: string | null;
+      held: string;
+      dayClosed: boolean;
+      keptBy: string | null;
+      keptName: string | null;
+      keptAt: Date | null;
+      keptReason: string | null;
+    }>`
+      SELECT x.*, k.actor_employee_id AS "keptBy", k.display_name AS "keptName",
+        k.occurred_at AS "keptAt", k.reason AS "keptReason"
+      FROM (SELECT o.id AS "orderId", o.display_number AS "displayNumber",
+        o.business_date::text AS "businessDate", ${heldSql('o.id')}::text AS held, o.created_at,
+        EXISTS(SELECT 1 FROM business_days b WHERE b.location_id=o.location_id AND b.business_date=d.day
+          AND b.closed_at>=c.at) AS "dayClosed"
+      FROM orders o JOIN locations l ON l.id=o.location_id
+      CROSS JOIN LATERAL (SELECT max(e.recorded_at) AS at FROM order_events e WHERE e.order_id=o.id
+        AND e.type IN ('OrderCancelled','OrderCancelledAfterSale','OrderDeliveryCancelled')) c
+      CROSS JOIN LATERAL (SELECT COALESCE(o.business_date,
+        ((c.at AT TIME ZONE l.timezone) - l.business_day_cutoff::text::interval)::date) AS day) d
+      WHERE o.location_id=${locationId} AND o.fulfillment_status='CANCELLED'
+        AND d.day<=${report.businessDate}::date
+        AND d.day>${report.businessDate}::date - 7
+        AND EXISTS(SELECT 1 FROM payments p WHERE p.order_id=o.id)) x
+      LEFT JOIN LATERAL (SELECT l.actor_employee_id, e.display_name, l.occurred_at, l.reason
+        FROM audit_logs l JOIN employees e ON e.id=l.actor_employee_id AND e.location_id=l.location_id
+        WHERE l.location_id=${locationId} AND l.action=${KEPT} AND l.target_type='order'
+          AND l.target_id=x."orderId"::text AND l.details->>'heldCents'=x.held AND l.reason IS NOT NULL
+        ORDER BY l.occurred_at, l.id LIMIT 1) k ON true
+      WHERE x.held<>'0' ORDER BY x.created_at, x."orderId"`.execute(trx);
+    const cancelledWithPayments = held.rows.map((r) => {
+      const kept =
+        r.keptBy !== null && r.keptName !== null && r.keptAt !== null && r.keptReason !== null
+          ? {
+              employeeId: r.keptBy,
+              employeeName: r.keptName,
+              keptAt: r.keptAt.toISOString(),
+              reason: r.keptReason,
+            }
+          : undefined;
+      return {
+        orderId: r.orderId,
+        displayNumber: r.displayNumber,
+        heldCents: Number(r.held),
+        ...(r.businessDate === null ? {} : { businessDate: r.businessDate }),
+        blocks: !r.dayClosed && kept === undefined,
+        dayClosed: r.dayClosed,
+        ...(kept ? { kept } : {}),
+      };
+    });
     return DailyCloseReadinessSchema.parse({
       ...values,
-      ready: Object.values(values).every((n) => n === 0),
+      // Only when there are some: a client built before this field still reads the rest.
+      ...(cancelledWithPayments.length > 0 ? { cancelledWithPayments } : {}),
+      ready:
+        Object.values(values).every((n) => n === 0) && !cancelledWithPayments.some((h) => h.blocks),
     });
+  }
+
+  /**
+   * Q-84: a manager marks a cancelled order's money as kept by the shop (a deposit, a
+   * no-show charge). Bound to the exact amount the manager saw; repeating it returns the first
+   * mark. There is no way to take it back except recording the money returned.
+   */
+  async keepHeldMoney(
+    locationId: string,
+    orderId: string,
+    raw: unknown,
+    context: KeepContext,
+  ): Promise<HeldMoneyKept> {
+    if (!context.canKeep) throw new BusinessDayError('FORBIDDEN');
+    const request = KeepHeldMoneyRequestSchema.parse(raw);
+    return this.db
+      .transaction()
+      .setIsolationLevel('read committed')
+      .execute(async (trx) => {
+        const actor = await trx
+          .selectFrom('employees as e')
+          .innerJoin('devices as d', (j) =>
+            j.on('d.location_id', '=', locationId).on('d.id', '=', context.actor.deviceId),
+          )
+          .select('e.display_name as name')
+          .where('e.id', '=', context.actor.employeeId)
+          .where('e.location_id', '=', locationId)
+          .where('e.active', '=', true)
+          .where('d.revoked_at', 'is', null)
+          .executeTakeFirst();
+        if (!actor) throw new BusinessDayError('NOT_FOUND');
+        // The order row lock orders this against a concurrent mark and against money writes.
+        const order = await sql<{
+          status: string;
+          displayNumber: number | null;
+          businessDate: string | null;
+          held: string;
+        }>`SELECT fulfillment_status AS status, display_number AS "displayNumber",
+            business_date::text AS "businessDate", ${heldSql('o.id')}::text AS held
+          FROM orders o WHERE o.id=${orderId}::uuid AND o.location_id=${locationId}::uuid FOR UPDATE`.execute(
+          trx,
+        );
+        const found = order.rows[0];
+        if (!found) throw new BusinessDayError('NOT_FOUND');
+        const heldCents = Number(found.held);
+        // No business date: taken ahead and cancelled before its day (Q-79); still keepable.
+        if (found.status !== 'CANCELLED' || heldCents <= 0)
+          throw new BusinessDayError('NOTHING_HELD');
+        if (heldCents !== request.heldCents)
+          throw new BusinessDayError(
+            'STALE_REVIEW',
+            `This order now holds ${formatCents(cents(heldCents))}; review the day again`,
+          );
+        const view = (at: Date, reason: string, employeeId: string, employeeName: string) =>
+          HeldMoneyKeptSchema.parse({
+            orderId,
+            displayNumber: found.displayNumber,
+            ...(found.businessDate === null ? {} : { businessDate: found.businessDate }),
+            heldCents,
+            reason,
+            employeeId,
+            employeeName,
+            keptAt: at.toISOString(),
+          });
+        const prior = await trx
+          .selectFrom('audit_logs as l')
+          .innerJoin('employees as e', (j) =>
+            j
+              .onRef('e.id', '=', 'l.actor_employee_id')
+              .onRef('e.location_id', '=', 'l.location_id'),
+          )
+          .select(['l.occurred_at', 'l.reason', 'e.id', 'e.display_name'])
+          .where('l.location_id', '=', locationId)
+          .where('l.action', '=', KEPT)
+          .where('l.target_type', '=', 'order')
+          .where('l.target_id', '=', orderId)
+          .where(sql<boolean>`l.details->>'heldCents' = ${String(heldCents)}`)
+          .where('l.reason', 'is not', null)
+          .orderBy('l.occurred_at')
+          .orderBy('l.id')
+          .executeTakeFirst();
+        if (prior?.reason)
+          return view(prior.occurred_at, prior.reason, prior.id, prior.display_name);
+        const now = this.clock.now();
+        await trx
+          .insertInto('audit_logs')
+          .values({
+            id: this.ids.next(),
+            location_id: locationId,
+            occurred_at: now,
+            actor_employee_id: context.actor.employeeId,
+            device_id: context.actor.deviceId,
+            action: 'HELD_MONEY_KEPT',
+            target_type: 'order',
+            target_id: orderId,
+            reason: request.reason,
+            details: JSON.stringify({
+              heldCents,
+              displayNumber: found.displayNumber,
+              businessDate: found.businessDate,
+            }),
+            request_id: null,
+          })
+          .execute();
+        return view(now, request.reason, context.actor.employeeId, actor.name);
+      });
   }
 
   async close(locationId: string, raw: unknown, context: CloseContext): Promise<BusinessDayClose> {
@@ -208,7 +437,7 @@ export class BusinessDayStore {
               .executeTakeFirst();
             if (prior) {
               if (prior.command_hash !== hash) throw new BusinessDayError('KEY_REUSED');
-              return saved(prior);
+              return saved(prior, await savedKept(trx, prior));
             }
             const closed = await trx
               .selectFrom('business_days')
@@ -221,7 +450,36 @@ export class BusinessDayStore {
             const view = await this.openView(trx, locationId, request.businessDate, now);
             if (view.reviewToken !== request.reviewToken)
               throw new BusinessDayError('STALE_REVIEW');
-            if (!view.readiness.ready) throw new BusinessDayError('NOT_READY');
+            const listed = view.readiness.cancelledWithPayments ?? [];
+            if (!view.readiness.ready) {
+              const first = listed.find((h) => h.blocks === true);
+              const counts = [
+                view.readiness.openOrders,
+                view.readiness.pendingPayments,
+                view.readiness.pendingRefunds,
+                view.readiness.unsettledDrivers,
+              ].some((n) => n > 0);
+              throw new BusinessDayError(
+                'NOT_READY',
+                first
+                  ? `${counts ? `${new BusinessDayError('NOT_READY').message}. ` : ''}${holdsMessage(first.displayNumber, first.heldCents)}`
+                  : undefined,
+              );
+            }
+            // What this close settled by "kept": not orders an earlier close already covered.
+            const kept = listed.flatMap((h) =>
+              h.kept && h.dayClosed !== true
+                ? [
+                    HeldMoneyKeptSchema.parse({
+                      orderId: h.orderId,
+                      displayNumber: h.displayNumber,
+                      ...(h.businessDate === undefined ? {} : { businessDate: h.businessDate }),
+                      heldCents: h.heldCents,
+                      ...h.kept,
+                    }),
+                  ]
+                : [],
+            );
             const result = BusinessDayCloseSchema.parse({
               id: this.ids.next(),
               locationId,
@@ -229,6 +487,7 @@ export class BusinessDayStore {
               closedAt: now.toISOString(),
               employeeId: context.actor.employeeId,
               employeeName: actor.name,
+              ...(kept.length > 0 ? { keptMoney: kept } : {}),
               report: view.report,
             });
             await trx
@@ -261,6 +520,7 @@ export class BusinessDayStore {
                 details: JSON.stringify({
                   businessDate: request.businessDate,
                   reviewToken: request.reviewToken,
+                  ...(kept.length > 0 ? { kept } : {}),
                 }),
                 request_id: null,
               })

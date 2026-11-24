@@ -97,4 +97,24 @@ describe('advance order ticket (for the wall)', () => {
     const doc = kitchenTicket(order, { ...options, columns: 32 });
     expect(doc.lines.every((l) => l.text.length * l.scale <= 32)).toBe(true);
   });
+
+  // Q-79: an order taken for a later day has no number until its day.
+  it('without a number yet: the day and time name it, the number comes on the day, no name', () => {
+    const ahead: KitchenOrder = { ...order, displayNumber: null };
+    const out = text(ahead);
+    expect(out).toContain('FRI NOV 13');
+    expect(out).toContain('5:30 PM');
+    expect(out).toContain('PICKUP - NUMBER GIVEN ON THE DAY');
+    expect(out).not.toContain('#');
+    expect(out).not.toContain('null');
+    expect(out).toMatchSnapshot();
+    const narrow = kitchenTicket(ahead, { ...options, columns: 32 });
+    expect(narrow.lines.every((l) => l.text.length * l.scale <= 32)).toBe(true);
+  });
+
+  it('only the wall copy may go out without a number', () => {
+    expect(() =>
+      kitchenTicket({ ...order, displayNumber: null }, { ...options, advance: false }),
+    ).toThrow('A submitted order number is required');
+  });
 });

@@ -47,6 +47,25 @@ const REASONS: readonly { reason: TenderUndoReason; label: string; help: string 
   },
 ];
 
+/**
+ * The reasons the hub accepts for undoing this payment: its own list. A hub that does not
+ * send one accepts every reason for a counter payment, and for cash a driver collected only
+ * money given back (Q-81; it refuses the others with TENDER_DRIVER_CASH_RETURN_ONLY).
+ */
+function reasonsFor(p: Payment): typeof REASONS {
+  const sent = p as Partial<Payment>;
+  if (sent.undoReasons !== undefined)
+    return REASONS.filter((r) => sent.undoReasons?.includes(r.reason));
+  const driverCash = (sent.originalTender ?? p.tender) === 'DRIVER_CASH';
+  return driverCash ? REASONS.filter((r) => r.reason === 'MONEY_RETURNED') : REASONS;
+}
+
+const NOT_CASHED_OUT =
+  'Cash this driver out first; then the money can be given back from the drawer.';
+/** Q-89: the hub takes a refund now, off what the driver hands in; an undo still waits. */
+const HELD_BY_DRIVER =
+  'The driver still holds this cash. A refund now comes off what the driver hands in; the register does not open.';
+
 const time = (iso: string) => formatShopTime(iso);
 
 const HUB_AWAY =
@@ -173,7 +192,7 @@ export function PaymentRecordSheet({
     return (
       <OverrideSheet
         permission="REFUND"
-        what={`undo ${money(choosing.amountCents)} ${KIND[choosing.tender].toLowerCase()} on order #${String(displayNumber ?? '—')}`}
+        what={`undo ${money(choosing.amountCents)} ${KIND[choosing.tender].toLowerCase()} on ${displayNumber === null ? 'this order' : `order #${String(displayNumber)}`}`}
         challenge={approval.challenge}
         onApproved={(overrideId) => {
           setApproval(null);
@@ -267,6 +286,8 @@ export function PaymentRecordSheet({
             setRefundedNote(
               `Refund recorded: ${money(result.amountCents)} ${
                 result.tender === 'CASH' ? 'cash' : 'credit card'
+              }${
+                refunding.refundFromDriver === true ? ', off what the driver hands in' : ''
               }. ${money(result.remainingCents)} is left on this payment.`,
             );
             setRefunding(null);
@@ -288,7 +309,15 @@ export function PaymentRecordSheet({
                 {time(p.recordedAt)}
                 {p.recordedBy === null ? '' : ` · ${p.recordedBy}`}
               </p>
-              {p.canUndo && (
+              {p.driverNotCashedOut === true &&
+                !p.undone &&
+                // All of it given back already: there is nothing left to say where from.
+                p.refundedCents < p.amountCents && (
+                  <p className="pos-pay-hint">
+                    {p.refundFromDriver === true ? HELD_BY_DRIVER : NOT_CASHED_OUT}
+                  </p>
+                )}
+              {p.canUndo && reasonsFor(p).length > 0 && (
                 <Button
                   variant="danger"
                   disabled={busy}
@@ -342,7 +371,7 @@ export function PaymentRecordSheet({
             : what happened?
           </p>
           <div className="pos-payrec-reasons">
-            {REASONS.map((r) => (
+            {reasonsFor(choosing).map((r) => (
               <Button
                 key={r.reason}
                 size="lg"

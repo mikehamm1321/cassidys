@@ -78,6 +78,7 @@ function day(): { h: HubFacts; r: RunnerFacts } {
       },
     ],
     firedOrderIds: ['A'],
+    kitchenOrderIds: ['A'],
     stationsPerFire: 1,
     duplicateNumbers: 0,
     shifts: [
@@ -226,6 +227,56 @@ describe('the Friday-rush books (books.ts)', () => {
     );
   });
 
+  // Q-79: an order for tomorrow paid today is tomorrow's sale; its money is "taken ahead".
+  const takenAhead = () => {
+    const { h, r } = day();
+    h.orders.push({
+      ...order('D', 'ACCEPTED', 'PAID', 1000, 90, 0),
+      businessDate: null,
+      displayNumber: null,
+      scheduledAt: '2026-11-21T19:00:00.000Z',
+    });
+    h.payments.push(pay('p5', 'D', 'CARD_EXTERNAL', 1090, null, null));
+    h.close.tenders.credit = {
+      receivedCents: 2180,
+      refundedCents: 1090,
+      netCents: 1090,
+      tipCents: 0,
+    };
+    h.close.tenders.shopNetCents += 1090;
+    r.orders.push({ id: 'D', expect: 'ACCEPTED', done: true, source: 'STAFF' });
+    r.tenders.push({
+      orderId: 'D',
+      paymentId: 'p5',
+      tender: 'CREDIT',
+      amountCents: 1090,
+      tenderedCents: 1090,
+      changeCents: 0,
+    });
+    return { h, r };
+  };
+
+  it('balances a day with money taken ahead for an order made tomorrow', () => {
+    const { h, r } = takenAhead();
+    expect(failing(h, r)).toEqual([]);
+    h.otherDays = {
+      takenAhead: { orders: 1, cents: 1090, cashCents: 0 },
+      paidEarlier: { orders: 0, cents: 0, cashCents: 0 },
+    };
+    expect(failing(h, r)).toEqual([]);
+    h.otherDays.takenAhead.cents = 1089;
+    expect(failing(h, r)).toEqual([
+      'Daily close: taken ahead for later days = payments on orders not sold today',
+    ]);
+  });
+
+  it("fails when an order taken ahead is counted as today's sale without being in the close", () => {
+    const { h, r } = takenAhead();
+    const d = h.orders.find((o) => o.id === 'D');
+    if (d) d.businessDate = '2026-11-20';
+    expect(failing(h, r)).toContain('Daily close: orders sold');
+  });
+
   it('fails when sales do not equal tenders + refunds + open balances', () => {
     const { h, r } = day();
     h.close.sales.totalCents += 100;
@@ -264,6 +315,21 @@ describe('the Friday-rush books (books.ts)', () => {
     expect(failing(unknown.h, unknown.r)).toHaveLength(1);
     unknown.h.tickets[0]!.jobs[0]!.checkedOutcome = 'PRINTED';
     expect(failing(unknown.h, unknown.r)).toEqual([]);
+  });
+
+  it('an order sent with nothing for the kitchen needs no ticket; one with food and no ticket fails (Q-78)', () => {
+    // C was sent with drinks only: no ticket, and that is right.
+    const drinks = day();
+    drinks.h.firedOrderIds = ['A', 'C'];
+    expect(failing(drinks.h, drinks.r)).toEqual([]);
+    // The same order with kitchen food (garlic bread added after it was sent) and still no
+    // ticket: the kitchen never heard of it.
+    const food = day();
+    food.h.firedOrderIds = ['A', 'C'];
+    food.h.kitchenOrderIds = ['A', 'C'];
+    expect(failing(food.h, food.r)).toEqual([
+      'Every order sent with something for the kitchen to make has a ticket at every station',
+    ]);
   });
 
   it('fails a hub crash that no terminal command lived through (nothing was replayed)', () => {

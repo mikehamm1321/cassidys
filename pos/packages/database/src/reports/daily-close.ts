@@ -4,6 +4,7 @@ import {
   DailyCloseQuerySchema,
   OrderSnapshotSchema,
   type DailyClosePreview,
+  type DailyCloseOtherDays,
 } from '@cassidys/contracts';
 import {
   addDays,
@@ -180,7 +181,8 @@ export class DailyCloseStore {
     const recordedRefunds = await trx
       .selectFrom('tender_refunds as r')
       .innerJoin('journal_transactions as j', 'j.id', 'r.journal_id')
-      .select(['r.tender', 'r.amount_cents'])
+      .innerJoin('money_commands as c', 'c.id', 'r.command_id')
+      .select(['r.tender', 'r.amount_cents', 'c.shift_id'])
       .where('r.location_id', '=', locationId)
       .where('j.business_date', '=', date)
       .where('j.recorded_at', '<=', asOf)
@@ -192,7 +194,9 @@ export class DailyCloseStore {
         amountCents: -r.amount_cents,
         returnedCents: r.amount_cents,
         tipCents: 0,
-        driver: false,
+        // Q-89: given back out of a driver's hand (the refund's command carries the shift):
+        // it comes off the driver's cash, never the counter's.
+        driver: r.shift_id !== null,
       });
     const refunds = await trx
       .selectFrom('card_refunds as r')
@@ -246,5 +250,67 @@ export class DailyCloseStore {
       totals: dailyCloseTotals(sales, receipts, movements, earlierOrders),
       noSaleCount: Number(noSale.count),
     });
+  }
+
+  /**
+   * Q-79: an order for a later business day is that day's sale, so money can come in on one
+   * day for a sale on another. "Taken ahead": order money recorded today (payments, undos,
+   * refunds; no tips, no test cards) on orders that are not today's or an earlier day's sale
+   * (business date later, or none yet). "Paid earlier": the same money recorded on earlier
+   * days for orders whose business date is today. Each order counts once, by its net.
+   * Outside the saved report (its shape is fixed by the close's database check); stable once
+   * the day is closed, so a closed day's review works it out again the same way.
+   */
+  async otherDays(
+    trx: Transaction<Database>,
+    locationId: string,
+    report: Pick<DailyClosePreview, 'businessDate' | 'periodEnd' | 'asOf'>,
+  ): Promise<DailyCloseOtherDays> {
+    const date = report.businessDate,
+      end = new Date(report.periodEnd),
+      asOf = new Date(report.asOf);
+    const rows = await sql<{ side: 'AHEAD' | 'EARLIER'; cents: string; cash: string }>`
+      WITH money AS (
+        SELECT p.order_id, p.journal_id, p.amount_cents AS cents,
+               CASE WHEN p.tender_type = 'CASH' THEN p.amount_cents ELSE 0 END AS cash
+          FROM payments p
+          WHERE p.location_id = ${locationId} AND p.provider_environment IS DISTINCT FROM 'TEST'
+        UNION ALL
+        SELECT r.order_id, r.journal_id, -r.amount_cents,
+               CASE WHEN r.tender = 'CASH' THEN -r.amount_cents ELSE 0 END
+          FROM tender_refunds r WHERE r.location_id = ${locationId}
+        UNION ALL
+        SELECT r.order_id, r.journal_id, -r.amount_cents, 0
+          FROM card_refunds r JOIN payments p ON p.id = r.payment_id
+          WHERE r.location_id = ${locationId} AND r.state = 'SUCCEEDED' AND r.journal_id IS NOT NULL
+            AND p.provider_environment IS DISTINCT FROM 'TEST'
+        UNION ALL
+        SELECT c.order_id, c.journal_id, 0,
+               (CASE WHEN c.to_tender = 'CASH' THEN c.amount_cents ELSE 0 END)
+                 - (CASE WHEN c.from_tender = 'CASH' THEN c.amount_cents ELSE 0 END)
+          FROM tender_corrections c WHERE c.location_id = ${locationId}
+      )
+      SELECT side, sum(cents)::text AS cents, sum(cash)::text AS cash FROM (
+        SELECT CASE WHEN j.business_date = ${date}::date THEN 'AHEAD' ELSE 'EARLIER' END AS side,
+               m.order_id, m.cents, m.cash
+          FROM money m
+          JOIN journal_transactions j ON j.id = m.journal_id
+          JOIN orders o ON o.id = m.order_id AND o.location_id = ${locationId}
+          WHERE (j.business_date = ${date}::date AND j.recorded_at <= ${asOf} AND j.recorded_at < ${end}
+                  AND (o.business_date IS NULL OR o.business_date > ${date}::date))
+             OR (j.business_date < ${date}::date AND o.business_date = ${date}::date)
+      ) x
+      GROUP BY side, order_id`.execute(trx);
+    const side = (which: 'AHEAD' | 'EARLIER') => {
+      const orders = rows.rows.filter(
+        (r) => r.side === which && (Number(r.cents) !== 0 || Number(r.cash) !== 0),
+      );
+      return {
+        orders: orders.length,
+        cents: orders.reduce((n, r) => n + Number(r.cents), 0),
+        cashCents: orders.reduce((n, r) => n + Number(r.cash), 0),
+      };
+    };
+    return { takenAhead: side('AHEAD'), paidEarlier: side('EARLIER') };
   }
 }

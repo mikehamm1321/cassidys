@@ -18,6 +18,7 @@ import { TenderStore } from '../src/accounting/tender';
 import { CashStore } from '../src/accounting/cash';
 import { DriverShiftStore } from '../src/delivery/driver-shifts';
 import { DispatchStore } from '../src/delivery/dispatch';
+import { readyDriver, settleDriverBank } from './helpers/ready-driver';
 
 /**
  * M6-T06b: a payment recorded at the counter can be taken back in full: the wrong button,
@@ -470,6 +471,13 @@ describe.skipIf(!base)('undoing a recorded payment (M6-T06b)', () => {
       { type: 'OPEN', shiftId, employeeId: driver, bankCents: 2000 },
       manage(),
     );
+    // Q-82: a driver leaves only clocked in and with a bank.
+    const { drawerId } = await readyDriver(db, {
+      locationId: location,
+      shiftId,
+      employeeId: driver,
+      clock,
+    });
     const runId = systemIdGen.next();
     const dispatch = new DispatchStore(db, clock, systemIdGen);
     await dispatch.execute(
@@ -483,7 +491,7 @@ describe.skipIf(!base)('undoing a recorded payment (M6-T06b)', () => {
       },
       manage(),
     );
-    return { driver, shiftId, runId, dispatch, manage };
+    return { driver, shiftId, runId, dispatch, manage, drawerId };
   }
 
   it('a delivery marked credit by mistake is undone, and the driver then collects its cash', async () => {
@@ -516,7 +524,7 @@ describe.skipIf(!base)('undoing a recorded payment (M6-T06b)', () => {
     );
     expect(collected).toBeTruthy();
     expect(await status(f.orderId)).toBe('PAID');
-    // Driver cash is the driver's settlement: it is never undone at the counter.
+    // Driver cash is the driver's until the driver is cashed out (Q-81): not undone here.
     const list = await tenders.forOrder(location, f.orderId);
     const driverCash = list?.payments.find((p) => p.tender === 'DRIVER_CASH');
     expect(driverCash).toMatchObject({ amountCents: 3000, canUndo: false });
@@ -532,8 +540,8 @@ describe.skipIf(!base)('undoing a recorded payment (M6-T06b)', () => {
         },
         asManager(),
       ),
-    ).rejects.toMatchObject({ kind: 'NOT_UNDOABLE' });
-    // Nor by hand: the database refuses a reversal of driver cash.
+    ).rejects.toMatchObject({ kind: 'DRIVER_NOT_SETTLED' });
+    // Nor by hand: the database refuses a reversal of driver cash not yet handed in.
     await expect(
       forge({ orderId: f.orderId, paymentId: driverCash?.paymentId ?? '' }),
     ).rejects.toThrow(/one whole recorded payment/);
@@ -560,18 +568,13 @@ describe.skipIf(!base)('undoing a recorded payment (M6-T06b)', () => {
       { type: 'RETURN', runId: road.runId, expectedVersion: 2 },
       road.manage(),
     );
-    await new CashStore(db, clock, systemIdGen).execute(
-      location,
-      {
-        type: 'SETTLE',
-        shiftId: road.shiftId,
-        expectedVersion: 0,
-        expectedBalanceCents: 0,
-        receiptsReceived: true,
-        allCashReceived: true,
-      },
-      road.manage(),
-    );
+    // Q-82: the bank goes back into its drawer, then the settlement with nothing owed.
+    await settleDriverBank(db, {
+      locationId: location,
+      shiftId: road.shiftId,
+      clock,
+      drawerId: road.drawerId,
+    });
     const current = await orders.get(f.orderId);
     await expect(
       tenders.undo(
@@ -719,6 +722,83 @@ describe.skipIf(!base)('undoing a recorded payment (M6-T06b)', () => {
           .execute();
     });
   }
+
+  it('the database takes back a cashed-out driver`s cash only as money given back on a cancelled order (Q-81)', async () => {
+    // The cash versions below are one higher than the money moves: the $0 bank comes first (Q-82).
+    const orderId = await order(3000, 'DELIVERY');
+    const road = await onTheRoad(orderId, 1);
+    const cash = new CashStore(db, clock, systemIdGen);
+    await road.dispatch.execute(
+      location,
+      { type: 'DELIVER', runId: road.runId, expectedVersion: 1, orderId, expectedRevision: 2 },
+      road.manage(),
+    );
+    const { paymentId = '' } = await cash.execute(
+      location,
+      {
+        type: 'CAPTURE_CASH',
+        shiftId: road.shiftId,
+        expectedVersion: 1,
+        orderId,
+        expectedRevision: 3,
+        amountCents: 3000,
+        tenderedCents: 3000,
+      },
+      { actor: { employeeId: road.driver, deviceId }, key: systemIdGen.next(), canManage: false },
+    );
+    await road.dispatch.execute(
+      location,
+      { type: 'RETURN', runId: road.runId, expectedVersion: 2 },
+      road.manage(),
+    );
+    const f = { orderId, paymentId };
+    // Not cashed out: refused even as money given back on a cancelled order.
+    await expect(forge(f, { reason: 'MONEY_RETURNED', status: 'CANCELLED' })).rejects.toThrow(
+      /one whole recorded payment/,
+    );
+    const drawerId = systemIdGen.next();
+    await cash.execute(
+      location,
+      { type: 'CREATE_DRAWER', drawerId, name: `Drawer ${drawerId}`, openingCents: 0 },
+      road.manage(),
+    );
+    await cash.execute(
+      location,
+      {
+        type: 'HAND_IN',
+        shiftId: road.shiftId,
+        expectedVersion: 2,
+        drawerId,
+        amountCents: 3000,
+        reason: 'End of run',
+      },
+      road.manage(),
+    );
+    await cash.execute(
+      location,
+      {
+        type: 'SETTLE',
+        shiftId: road.shiftId,
+        expectedVersion: 3,
+        expectedBalanceCents: 0,
+        receiptsReceived: true,
+        allCashReceived: true,
+      },
+      road.manage(),
+    );
+    // Cashed out, but the order is still delivered: it would owe again with nobody to collect.
+    await expect(forge(f, { reason: 'MONEY_RETURNED' })).rejects.toThrow(
+      /one whole recorded payment/,
+    );
+    // Cancelled, but not money given back: handed-in cash would leave the books.
+    await expect(forge(f, { reason: 'NOT_PAID', status: 'CANCELLED' })).rejects.toThrow(
+      /one whole recorded payment/,
+    );
+    expect(await status(orderId)).toBe('PAID');
+    // Money given back on a cancelled order: accepted by the same hand.
+    await forge(f, { reason: 'MONEY_RETURNED', status: 'CANCELLED' });
+    expect(await status(orderId)).toBe('UNPAID');
+  });
 
   it('the database refuses each broken undo on its own, whoever writes the rows', async () => {
     // The hand-written undo is accepted when nothing is wrong with it...

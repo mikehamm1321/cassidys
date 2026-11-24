@@ -1,7 +1,8 @@
 // .env.example lists every setting the hub reads, so whoever sets up the hub sees them all.
 // The API's keys come from its real schema: apps/api/src/config.ts exports only loadConfig, so
 // it is called with an environment that records every key the schema asks for. The monitor
-// reads process.env directly (no schema), so its keys are read from monitor-main.ts.
+// reads process.env directly (no schema), so its keys are read from monitor-main.ts; the same
+// for pnpm hub:diagnose (services/worker/src/diagnose/main.ts and plan.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -18,6 +19,13 @@ export function exampleKeys(text) {
       .split(/\r?\n/)
       .map((l) => /^\s*#?\s*([A-Z][A-Z0-9_]*)=/.exec(l)?.[1])
       .filter(Boolean),
+  );
+}
+
+/** Keys a source file reads from the environment: `env['KEY']` or `env.KEY`. */
+export function envKeysIn(source) {
+  return [...source.matchAll(/\benv(?:\['([A-Z][A-Z0-9_]*)'\]|\.([A-Z][A-Z0-9_]*)\b)/g)].map(
+    (m) => m[1] ?? m[2],
   );
 }
 
@@ -46,7 +54,16 @@ test('reads keys from .env.example, commented or not', () => {
   );
 });
 
-test('.env.example has every key the hub API, the monitor and the hub scripts read', () => {
+test('finds the settings a source file reads from the environment', () => {
+  assert.deepEqual(
+    envKeysIn(
+      "const a = env['HUB_DATA_DIR'];\nprocess.env.NODE_ENV;\nenv['lower']; myenv['X']; env[k];",
+    ),
+    ['HUB_DATA_DIR', 'NODE_ENV'],
+  );
+});
+
+test('.env.example has every key the hub API, the monitor, hub:diagnose and the hub scripts read', () => {
   const example = exampleKeys(read('.env.example'));
   const api = apiConfigKeys();
   assert.ok(
@@ -60,8 +77,18 @@ test('.env.example has every key the hub API, the monitor and the hub scripts re
     monitor.includes('MONITOR_NTFY_URL') && monitor.includes('MONITOR_HEARTBEAT_URL'),
     monitor.join(' '),
   );
+  // pnpm hub:diagnose reads process.env directly too (main.ts; plan.ts only parses arguments
+  // today, and is read so a setting added there is not missed).
+  const diagnose = [
+    'services/worker/src/diagnose/main.ts',
+    'services/worker/src/diagnose/plan.ts',
+  ].flatMap((file) => envKeysIn(read(file)));
+  assert.ok(
+    diagnose.includes('HUB_DATA_DIR') && diagnose.includes('DATABASE_URL'),
+    diagnose.join(' '),
+  );
   const scripts = ['PG_BIN', 'HUB_STOP_FILE'];
-  const missing = [...new Set([...api, ...monitor, ...scripts])]
+  const missing = [...new Set([...api, ...monitor, ...diagnose, ...scripts])]
     .filter((k) => !example.has(k))
     .sort();
   assert.deepEqual(missing, [], `add these to .env.example: ${missing.join(', ')}`);

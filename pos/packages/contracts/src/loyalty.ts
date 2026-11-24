@@ -33,7 +33,8 @@ export const DEFAULT_LOYALTY_SETTINGS: LoyaltySettings = { enabled: false, point
 
 /**
  * EARN: points for one completed order (at most one per order).
- * REVERSE: points taken back after a recorded refund (at most one per refund).
+ * REVERSE: points taken back after a recorded refund (at most one per refund), or the whole
+ *   earn of an order cancelled after the sale (`cause` ORDER_CANCELLED, at most one per order).
  * ADJUST: a manager's correction, with a reason.
  */
 export const LoyaltyEntryKindSchema = z.enum(['EARN', 'REVERSE', 'ADJUST']);
@@ -68,6 +69,11 @@ export const LoyaltyEntrySchema = z
      * would have gone below zero. Zero otherwise.
      */
     clampedPoints: z.number().int().min(0),
+    /**
+     * REVERSE only: ORDER_CANCELLED when it takes back an order cancelled after the sale (no
+     * refund: `refundId` and `refundCents` are null). Absent for a refund's reversal.
+     */
+    cause: z.enum(['ORDER_CANCELLED']).optional(),
     at: z.iso.datetime({ offset: true }),
   })
   .strict();

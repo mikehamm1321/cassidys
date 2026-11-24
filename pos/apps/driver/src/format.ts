@@ -1,9 +1,18 @@
 import type { DispatchOrder } from '@cassidys/contracts';
-import { cents, formatCents } from '@cassidys/domain';
+import { cents, deliveryOrderLabel, formatCents, promisedTime } from '@cassidys/domain';
 
-/** Shared by the run on the road and the run waiting at the shop, so both read the same. */
-export const number = (order: DispatchOrder) =>
-  order.displayNumber === null ? `Order ${order.id.slice(-6)}` : `#${order.displayNumber}`;
+/**
+ * Shared by the run on the road and the run waiting at the shop, so both read the same.
+ * R-90: the number as the shop says it; before it has one, when it is promised and who it is
+ * for (the phone is in the shop's time zone). Never part of the order's id.
+ */
+export const number = (order: DispatchOrder) => deliveryOrderLabel(order, {});
+/** "Promised 6:08 PM" (with its day when it is not today); nothing without a promised time. */
+export const promised = (order: DispatchOrder, now: Date = new Date()): string | undefined => {
+  if (!order.promisedAt) return undefined;
+  const time = promisedTime(order.promisedAt, now, {});
+  return time === '' ? undefined : `Promised ${time}`;
+};
 export function destination(order: DispatchOrder) {
   const address = order.customer?.address;
   return address

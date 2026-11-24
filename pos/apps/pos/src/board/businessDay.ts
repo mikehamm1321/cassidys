@@ -6,7 +6,8 @@
  * hub does (`businessDate` in `@cassidys/domain`): the calendar date in the shop's time zone,
  * where local times before the cutoff still belong to the day before. The zone and the cutoff
  * are the ones the hub's health answer gave (backlog 14); 04:00 until it has answered. An order
- * with no business date yet (a draft not yet sent) counts as today.
+ * with no business date yet counts as today, except a sent order for a time on an earlier day
+ * (taken ahead, its day came but it was never numbered): it goes under its scheduled day.
  */
 import type { OrderSummary } from '@cassidys/contracts';
 import { businessDate } from '@cassidys/domain';
@@ -37,14 +38,18 @@ export interface BoardGroups {
   earlier: OrderSummary[];
 }
 
+/** The business day an order belongs on: its own, or its scheduled day if sent but unnumbered. */
+export function boardDay(order: OrderSummary, today: string): string {
+  if (order.businessDate !== null) return order.businessDate;
+  if (order.fulfillmentStatus === 'DRAFT' || order.scheduledAt === null) return today;
+  return businessToday(new Date(order.scheduledAt), order.scheduleTimeZone);
+}
+
 /** Today's orders and the ones from earlier days; each keeps the hub's order. Nothing is dropped. */
 export function groupByBusinessDay(orders: readonly OrderSummary[], today: string): BoardGroups {
   const groups: BoardGroups = { today: [], earlier: [] };
   for (const order of orders) {
-    (order.businessDate !== null && order.businessDate < today
-      ? groups.earlier
-      : groups.today
-    ).push(order);
+    (boardDay(order, today) < today ? groups.earlier : groups.today).push(order);
   }
   return groups;
 }

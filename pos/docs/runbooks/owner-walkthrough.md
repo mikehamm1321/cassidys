@@ -64,7 +64,7 @@ the register or on the Echelon terminal.
 
 ## 3. A delivery with a driver (6 minutes)
 
-The dev menu has no delivery area (waits for Q-06), so a delivery cannot be sent on this PC.
+The menu delivers within 2 miles of the shop ($7.00 fee, $25.00 minimum; owner, 2026-11-23). A practice database loaded before that date has no delivery area until the menu update is run.
 This script goes as far as it can.
 
 1. On the start screen, press **Delivery**. Add a pizza, **Next**.
@@ -74,8 +74,8 @@ This script goes as far as it can.
    reason, such as "Delivery areas need configuration. Ask a manager or choose pickup." That
    is correct here. Press **Change to pickup**, then
    **Discard** the order.
-4. Back on the start screen, press **Driver shifts** (F4). Press **Clock in** beside a driver,
-   type a starting bank, press **Start driver shift**. The driver shows as on shift.
+4. Back on the start screen, press **Driver shifts** (F4). Press **Start driver shift: (name)**
+   beside a driver, type a starting bank, press **Start driver shift**. The driver shows as on shift.
 5. Press **Cash collection and settlement** for that driver. You see what they owe (nothing
    yet) and, apart from it, the credit card orders they do not owe.
 6. At the shop, with a delivery area set: the delivery is sent, **Dispatch** (F3) → pick the
@@ -117,7 +117,7 @@ Not on this PC: hearing the tones over a busy kitchen. Try that at the shop.
    website: it takes orders again.
 
 While you are on **Web orders**: you also see "Delivery orders from the website: off (pickup
-only)." Leave it off: website delivery waits for a delivery area (Q-06).
+only)." Leave it off: website delivery is the owner's switch to turn on (the menu has the 2-mile area since 2026-11-23).
 
 ---
 
@@ -304,7 +304,8 @@ transcripts, and the Stripe card reader code (the POS never charges cards).
 Open ones only, by number. Each has a default that is in use, so none stops the building.
 Details are in docs/OPEN_QUESTIONS.md.
 
-- **Before go-live:** Q-27 store hours; Q-06 delivery fee, area and minimum; Q-17 any service
+- **Before go-live:** the delivery area (Q-69; the hours, Q-27, and the delivery fee, minimum
+  and tax, Q-06, are answered); Q-17 any service
   fee; Q-26, Q-28, Q-29 and Q-51 last menu prices and builds; Q-08 hardware list and Q-16
   kitchen stations; Q-40 register float and counted close; Q-10 tips; Q-07 which actions need
   a manager PIN; Q-19 and Q-58 where the off-site backup and the website run, and the monthly

@@ -26,11 +26,13 @@ Run it top to bottom. The pilot (section 9) starts only when sections 1 to 8 are
 
 Without these the POS runs on placeholders that must never reach a customer.
 
-- [ ] **Q-27** store hours (orders for later, the AI phone agent and the website use them).
-      *waits for Q-27*
-- [ ] **Q-06** delivery fees, zones and minimum (counter delivery and website delivery both
-      need a delivery area on the menu); **Q-17** any service fee or surcharge.
-      *waits for Q-06, Q-17*
+- [x] **Q-27** store hours (orders for later, the AI phone agent and the website use them).
+      *answered 2026-11-23 and in the shop's menu file; `pnpm hub:setup menu` loads it on
+      the shop's hub (hub-install runbook)*
+- [ ] **Q-06** delivery fee, minimum and tax are answered (2026-11-14, 2026-11-23); the
+      delivery area is not (Q-69: counter delivery and website delivery both need one on
+      the menu); **Q-17** any service fee or surcharge.
+      *the 2-mile circle is in the shop's menu (owner, 2026-11-23: adjust later); waits for Q-17*
 - [ ] **Q-26, Q-28, Q-29, Q-51** the last menu prices and builds (heart pizza, slice, pan
       specialties, sandwich extras, beer and wine). *waits for these*
 - [ ] **Q-08** the hardware list (terminals, printers with exact models, cash drawers) and
@@ -87,6 +89,18 @@ Without these the POS runs on placeholders that must never reach a customer.
       terminal's cash drawer** on that printer. Then **No sale** on the start screen opens it,
       and recording **Cash** or **Credit** opens it. A terminal with no drawer set shows no
       **No sale** button. *waits for Q-08, needs the shop*
+- [ ] **Support tab** (support step S0, docs/runbooks/support-tab.md): an error planted on one
+      terminal shows up in the back office **Support** tab within a minute, with that
+      terminal's name and "Once today"; planted again, the same line counts 2. Then **Mark as
+      fixed** with a note. A planted uncaught error is the simplest: the steps are in "Trying
+      it on a development hub", docs/specifications/SUPPORT_AGENTS.md (the browser's developer
+      console, F12). *ready; needs the shop*
+- [ ] **A kitchen screen switched off without closing**: pull its power (or end its browser in
+      Task Manager). Within three to four minutes (two minutes quiet, then two monitor runs in a
+      row) the owner's phone gets the monitor's warning and the **Support** tab shows "A screen
+      has stopped checking in" naming it; switch it back on and the phone gets the all-clear
+      and the line shows **Cleared by itself**. A screen whose page is closed normally does not
+      alert. *ready; needs the shop*
 
 ## 5. People and data
 
@@ -204,7 +218,7 @@ possible or a later time. Card payment online is not built (M8-T05, waits for Q-
       delivery area. One test delivery: staff attach the customer and a saved address
       (**Add customer**) before **Send to kitchen**; a total above the website's quote shows
       "The website quoted … The total is now …: call the customer before sending."
-      *waits for Q-06 (no delivery area on the menu yet); needs the live site*
+      *the menu has the 2-mile area since 2026-11-23; needs the live site*
 - [ ] The ordering website installed on a phone's home screen once (the browser's add to home
       screen choice); it opens like an app. *ready on this PC; needs the live site*
 - [ ] Hub silent: stop the hub; within about a minute the website says "We cannot reach the
@@ -275,6 +289,11 @@ They never go to the kitchen by themselves: staff check and send each one.
 - [ ] Before opening: Hub light green on every terminal, a test print on every station, the
       Internet light green, `pnpm db:backup-status` fresh, the website taking orders (or
       paused on purpose). *needs the shop*
+- [ ] Before opening: the back office **Support** tab says "Nothing needs attention" (problems
+      from the install and the tests above marked as fixed). *needs the shop*
+- [ ] Who looks at the **Support** tab, written down. Default: the manager at opening and at
+      closing; the owner when the phone gets an alert. Kitchen screens' pages are closed
+      before they are switched off at night, or the owner's phone gets a warning. *ready*
 - [ ] Someone who knows the runbooks on site the whole first shift. *needs the shop*
 - [ ] After closing: end-of-day.md, the **Daily close**, the terminals' batch typed into
       **Card settlement**; problems noted for the next morning. *needs the shop*

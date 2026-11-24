@@ -502,3 +502,11 @@ legend small {
   background: #fff;
   font: inherit;
 }
+
+/* Q-80: a topping the shop leaves off today, said plainly before ordering. */
+.shop-notice {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid currentColor;
+  font-weight: 600;
+}

@@ -13,14 +13,12 @@ import {
   parseHardwareConfig,
 } from './production/hardware-config';
 import { readSecret, secretLines } from './staff/prompt';
-import {
-  parsePrivacyRegister,
-  PrivacyStore,
-  privacySweep,
-  type RegisterEntry,
-} from './customers/privacy';
+import { parsePrivacyRegister, PrivacyStore, type RegisterEntry } from './customers/privacy';
+import { privacySweepCommand } from './customers/sweep-command';
 import { readFile } from 'node:fs/promises';
-import { MenuStore } from './menu/store';
+import { basename } from 'node:path';
+import { FirstMenuRefused, loadFirstMenu } from './menu/first-menu';
+import { MenuStore, MenuValidationError } from './menu/store';
 import { loadRecipePortions } from './production/recipe-portions';
 
 /**
@@ -291,7 +289,54 @@ async function main(): Promise<number> {
             }
             return 0;
           }
+          if (sub === 'menu') {
+            // R-100: the hub's first menu, from a file. Never over a menu that is there.
+            const file = flag('file');
+            if (file === undefined) {
+              process.stderr.write(
+                'hub:setup menu --file <menu.json> (the shop: packages/database/seed/cassidys-menu.json)\n',
+              );
+              return 2;
+            }
+            const location = await db
+              .selectFrom('locations')
+              .select('id')
+              .where('slug', '=', slug)
+              .executeTakeFirst();
+            if (!location) {
+              process.stderr.write(`No location ${slug}: run hub:setup location first.\n`);
+              return 1;
+            }
+            let raw: unknown;
+            try {
+              raw = JSON.parse(await readFile(file, 'utf8'));
+            } catch {
+              process.stderr.write(`Cannot read ${file} as JSON.\n`);
+              return 1;
+            }
+            const result = await loadFirstMenu(db, {
+              locationId: location.id,
+              document: raw,
+              source: basename(file),
+              clock: systemClock,
+              ids: systemIdGen,
+            });
+            process.stdout.write(
+              result.status === 'LOADED'
+                ? `Menu loaded and published as version ${String(result.version)}.\n`
+                : `This menu is already the hub's menu (version ${String(result.version)}); nothing was changed.\n`,
+            );
+            for (const line of result.lines) process.stdout.write(`  ${line}\n`);
+            process.stdout.write(
+              'Check it in the back office (Editor); change it there from now on.\n',
+            );
+            return 0;
+          }
         } catch (error) {
+          if (error instanceof FirstMenuRefused || error instanceof MenuValidationError) {
+            process.stderr.write(`${error.message}\n`);
+            return 1;
+          }
           if (error instanceof HardwareConfigError) {
             process.stderr.write(`${error.message}\n`);
             return 1;
@@ -310,20 +355,9 @@ async function main(): Promise<number> {
         return 2;
       }
       case 'privacy-sweep': {
-        // M10-T08: the hub runs this daily; by hand after changing the retention period.
-        const days = Number(process.env['PRIVACY_CALLER_RETENTION_DAYS'] ?? '90');
-        const result = await privacySweep(db, {
-          now: systemClock.now(),
-          callerRetentionDays: days,
-        });
-        process.stdout.write(
-          `privacy sweep (caller records older than ${String(days)} days): ` +
-            `${String(result.callerIdDeleted)} caller-ID entries deleted, ` +
-            `${String(result.aiCallersCleared)} AI callers cleared, ` +
-            `${String(result.geocodesDeleted)} stale map lookups and ` +
-            `${String(result.retryAnswersDeleted)} expired retry answers deleted, ` +
-            `${String(result.planningNotesCleared)} old shift-plan notes cleared\n`,
-        );
+        // M10-T08: the hub runs this daily; by hand after changing a retention period. The
+        // queue retention with it, as on the hub.
+        process.stdout.write(await privacySweepCommand(db, process.env, systemClock));
         return 0;
       }
       case 'pair': {

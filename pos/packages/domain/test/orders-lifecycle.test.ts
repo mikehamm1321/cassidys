@@ -64,6 +64,10 @@ describe('fulfillment state machine (M3-T03, BLUEPRINT §8.3)', () => {
         "IN_PRODUCTION --OrderCancelled--> CANCELLED [DELIVERY]",
         "IN_PRODUCTION --OrderCancelled--> CANCELLED [DINE_IN]",
         "IN_PRODUCTION --OrderCancelled--> CANCELLED [CATERING]",
+        "READY --OrderKitchenRecalled--> IN_PRODUCTION [PICKUP]",
+        "READY --OrderKitchenRecalled--> IN_PRODUCTION [DELIVERY]",
+        "READY --OrderKitchenRecalled--> IN_PRODUCTION [DINE_IN]",
+        "READY --OrderKitchenRecalled--> IN_PRODUCTION [CATERING]",
         "READY --OrderPickedUp--> PICKED_UP [PICKUP]",
         "READY --OrderPickedUp--> PICKED_UP [CATERING]",
         "READY --OrderServed--> SERVED [DINE_IN]",
@@ -76,18 +80,38 @@ describe('fulfillment state machine (M3-T03, BLUEPRINT §8.3)', () => {
         "PICKED_UP --OrderCompleted--> COMPLETED [DELIVERY]",
         "PICKED_UP --OrderCompleted--> COMPLETED [DINE_IN]",
         "PICKED_UP --OrderCompleted--> COMPLETED [CATERING]",
+        "PICKED_UP --OrderCancelledAfterSale--> CANCELLED [PICKUP]",
+        "PICKED_UP --OrderCancelledAfterSale--> CANCELLED [DELIVERY]",
+        "PICKED_UP --OrderCancelledAfterSale--> CANCELLED [DINE_IN]",
+        "PICKED_UP --OrderCancelledAfterSale--> CANCELLED [CATERING]",
         "SERVED --OrderCompleted--> COMPLETED [PICKUP]",
         "SERVED --OrderCompleted--> COMPLETED [DELIVERY]",
         "SERVED --OrderCompleted--> COMPLETED [DINE_IN]",
         "SERVED --OrderCompleted--> COMPLETED [CATERING]",
+        "SERVED --OrderCancelledAfterSale--> CANCELLED [PICKUP]",
+        "SERVED --OrderCancelledAfterSale--> CANCELLED [DELIVERY]",
+        "SERVED --OrderCancelledAfterSale--> CANCELLED [DINE_IN]",
+        "SERVED --OrderCancelledAfterSale--> CANCELLED [CATERING]",
         "OUT_FOR_DELIVERY --OrderDelivered--> DELIVERED [DELIVERY]",
         "OUT_FOR_DELIVERY --OrderDeliveryFailed--> OUT_FOR_DELIVERY [DELIVERY]",
         "OUT_FOR_DELIVERY --OrderDeliveryRetryAuthorized--> READY [DELIVERY]",
         "OUT_FOR_DELIVERY --OrderDeliveryCancelled--> CANCELLED [DELIVERY]",
+        "OUT_FOR_DELIVERY --OrderCancelledAfterSale--> CANCELLED [PICKUP]",
+        "OUT_FOR_DELIVERY --OrderCancelledAfterSale--> CANCELLED [DELIVERY]",
+        "OUT_FOR_DELIVERY --OrderCancelledAfterSale--> CANCELLED [DINE_IN]",
+        "OUT_FOR_DELIVERY --OrderCancelledAfterSale--> CANCELLED [CATERING]",
         "DELIVERED --OrderCompleted--> COMPLETED [PICKUP]",
         "DELIVERED --OrderCompleted--> COMPLETED [DELIVERY]",
         "DELIVERED --OrderCompleted--> COMPLETED [DINE_IN]",
         "DELIVERED --OrderCompleted--> COMPLETED [CATERING]",
+        "DELIVERED --OrderCancelledAfterSale--> CANCELLED [PICKUP]",
+        "DELIVERED --OrderCancelledAfterSale--> CANCELLED [DELIVERY]",
+        "DELIVERED --OrderCancelledAfterSale--> CANCELLED [DINE_IN]",
+        "DELIVERED --OrderCancelledAfterSale--> CANCELLED [CATERING]",
+        "COMPLETED --OrderCancelledAfterSale--> CANCELLED [PICKUP]",
+        "COMPLETED --OrderCancelledAfterSale--> CANCELLED [DELIVERY]",
+        "COMPLETED --OrderCancelledAfterSale--> CANCELLED [DINE_IN]",
+        "COMPLETED --OrderCancelledAfterSale--> CANCELLED [CATERING]",
       ]
     `);
   });
@@ -121,12 +145,13 @@ describe('fulfillment state machine (M3-T03, BLUEPRINT §8.3)', () => {
         ok: true,
         to: 'COMPLETED',
       });
-    // Terminal states accept nothing.
+    // CANCELLED accepts nothing. COMPLETED accepts only a manager's cancel after the sale
+    // (owner, 2026-11-22, Q-81): nothing else re-opens it.
     for (const from of ['COMPLETED', 'CANCELLED'] as const) {
       for (const event of EVENTS) {
         expect(
           nextStatus(event, from, { fulfillmentType: 'DELIVERY', paymentStatus: 'PAID' }).ok,
-        ).toBe(false);
+        ).toBe(from === 'COMPLETED' && event === 'OrderCancelledAfterSale');
       }
     }
   });

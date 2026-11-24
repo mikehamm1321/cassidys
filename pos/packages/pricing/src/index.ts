@@ -6,8 +6,15 @@ export { indexMenu, type MenuIndex } from './engine/menu-index';
 export { validateCart, lineIdOf, type ResolvedLine } from './engine/validate';
 export { ErrorCollector, similarNames } from './engine/errors';
 export { buildAiMenu, type PublishedMenuMeta } from './ai-menu';
-export { clarifyForAgent, type Clarification } from './clarify';
-export { storeMessage, storeStatus, type StoreStatus } from './store-status';
+export { clarifyForAgent, type Clarification, type ClarifyTime } from './clarify';
+export {
+  storeMessage,
+  storeStatus,
+  type StoreLastOrder,
+  type StoreMoment,
+  type StoreStatus,
+  type StoreStatusOptions,
+} from './store-status';
 export { isStoreOpen } from './engine/rules';
 export { localParts, type LocalParts } from './engine/time';
 export {
@@ -16,4 +23,10 @@ export {
   type SpokenNameMatch,
   type SpokenNameScope,
 } from './spoken-names';
-export { lastOrderLimit, lastOrderMessage, pastLastOrder } from './engine/last-order';
+export {
+  lastOrderLimit,
+  lastOrderMessage,
+  pastLastOrder,
+  refusesAfterLastOrder,
+  refusesWhenClosed,
+} from './engine/last-order';

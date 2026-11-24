@@ -39,6 +39,15 @@ test('says backups have stopped when the newest is too old, or there is none', (
   assert.equal(backupStatus(done('cassidys_x.dump', 25), 'cassidys', now, 30).ok, true);
 });
 
+test('says the clock moved when the newest backup is over 5 minutes in the future (A8-10)', () => {
+  const done = (name, age) => [entry(name, age), entry(`${name}.sha256`, age)];
+  const moved = backupStatus(done('cassidys_x.dump', -90), 'cassidys', now);
+  assert.equal(moved.ok, false);
+  assert.match(moved.message, /90 min in the future: the clock moved/);
+  assert.doesNotMatch(moved.message, /-90/);
+  assert.equal(backupStatus(done('cassidys_x.dump', -4), 'cassidys', now).ok, true);
+});
+
 test('seals a backup so only the key opens it, and any change is caught', () => {
   const key = Buffer.alloc(32, 7);
   const plain = Buffer.from('PGDMP pretend dump bytes');

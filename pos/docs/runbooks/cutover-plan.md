@@ -18,7 +18,8 @@ to SP-1 never touches a card payment.
 Everything in `docs/GO_LIVE_CHECKLIST.md`, sections 1 to 8, ticked by a person with the date.
 Do not repeat it here; two parts matter most for this plan:
 
-- **Q-27 store hours, Q-08 hardware and Q-16 kitchen stations** answered, with real
+- **Q-08 hardware and Q-16 kitchen stations** answered (Q-27 store hours were, on
+  2026-11-23), with real
   printers and drawers working at the shop (checklist sections 1 and 4).
 - **A backup and a restore drill that passed, and the spare PC plan** (sections 2 and 3).
 
@@ -148,7 +149,7 @@ to fill in before the day.
 ### The triggers: go back to SP-1 now when any of these is true
 
 1. **The hub is down and not back in 5 minutes.** The Hub light is red and the red banner
-   "Store server unreachable" is showing (`hub-failure.md`). Spend the five minutes on that
+   "The hub is not answering" is showing (`hub-failure.md`). Spend the five minutes on that
    runbook: check the hub PC's power and cable, restart the hub service or the PC. If it is
    not answering when the five minutes are up, go back.
 2. **Kitchen tickets are not printing, and not back in 5 minutes.** The Printer light is red or

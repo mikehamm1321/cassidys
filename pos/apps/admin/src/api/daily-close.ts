@@ -1,7 +1,9 @@
 import {
   BusinessDayReviewSchema,
   BusinessDayCloseSchema,
+  HeldMoneyKeptSchema,
   type CloseBusinessDayRequest,
+  type KeepHeldMoneyRequest,
 } from '@cassidys/contracts';
 import { request } from './menu-admin';
 
@@ -18,5 +20,15 @@ export async function closeBusinessDay(command: CloseBusinessDayRequest, key: st
       body: JSON.stringify(command),
       headers: { 'idempotency-key': key },
     }),
+  );
+}
+/** Q-84: "the shop kept this money" on a cancelled order; the hub returns the first mark again. */
+export async function keepHeldMoney(orderId: string, body: KeepHeldMoneyRequest, key: string) {
+  return HeldMoneyKeptSchema.parse(
+    await request<unknown>(
+      'POST',
+      `/v1/business-days/held-payments/${encodeURIComponent(orderId)}/acknowledge`,
+      { body: JSON.stringify(body), headers: { 'idempotency-key': key } },
+    ),
   );
 }

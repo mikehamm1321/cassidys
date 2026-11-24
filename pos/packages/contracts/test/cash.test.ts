@@ -100,8 +100,13 @@ it('requires actual integer cents, review versions and strict cash command bodie
     reason: 'Starting bank',
   };
   expect(CashCommandSchema.parse(issue)).toEqual(issue);
-  for (const amountCents of [0, -1, 2.005, NaN, Number.MAX_SAFE_INTEGER + 1])
+  for (const amountCents of [-1, 2.005, NaN, Number.MAX_SAFE_INTEGER + 1])
     expect(CashCommandSchema.safeParse({ ...issue, amountCents }).success).toBe(false);
+  // Q-82 (owner, 2026-11-22): a $0 bank is a real answer; a $0 hand-in is not.
+  expect(CashCommandSchema.parse({ ...issue, amountCents: 0 })).toMatchObject({ amountCents: 0 });
+  expect(CashCommandSchema.safeParse({ ...issue, type: 'HAND_IN', amountCents: 0 }).success).toBe(
+    false,
+  );
   expect(CashCommandSchema.safeParse({ ...issue, reason: ' ' }).success).toBe(false);
   expect(CashCommandSchema.safeParse({ ...issue, expectedVersion: -1 }).success).toBe(false);
   expect(CashCommandSchema.safeParse({ ...issue, cardNumber: 'not-allowed' }).success).toBe(false);

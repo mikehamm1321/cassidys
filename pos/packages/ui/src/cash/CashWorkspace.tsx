@@ -344,6 +344,13 @@ export function CashWorkspace({
         <>
           <div className="ui-cash-balances">
             <p>Cash to hand in: {cashText(cash.projection.cashBalanceCents)}</p>
+            {view.returnedCents > 0 && (
+              // Q-89: the collections below add up to more than is owed by exactly this much.
+              <p>
+                Given back to customers out of this cash (already taken off):{' '}
+                {cashText(view.returnedCents)}
+              </p>
+            )}
             <p>Card tips still owed: {cashText(cash.projection.cardTipsOwedCents)}</p>
             <p>Cash tips declared and kept: {cashText(cash.projection.declaredCashTipsCents)}</p>
             <p>
@@ -444,6 +451,12 @@ export function CashWorkspace({
               <h3>Settlement recorded</h3>
               <p>Bank issued: {cashText(cash.settlement.bankIssuedCents)}</p>
               <p>Cash sales collected: {cashText(cash.settlement.cashCapturedCents)}</p>
+              {cash.settlement.cashReturnedCents !== undefined && (
+                <p>
+                  Given back to customers by the driver:{' '}
+                  {cashText(cash.settlement.cashReturnedCents)}
+                </p>
+              )}
               <p>Cash handed in: {cashText(cash.settlement.cashHandedInCents)}</p>
               <p>
                 Card tips earned / paid: {cashText(cash.settlement.cardTipsEarnedCents)} /{' '}
@@ -472,6 +485,7 @@ export function CashWorkspace({
             blocked={blocked}
             onConfirm={commit}
             makeId={makeId}
+            driverName={driverName}
           />
         </Sheet>
       )}

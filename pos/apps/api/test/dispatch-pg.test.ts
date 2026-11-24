@@ -25,6 +25,7 @@ import {
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { loginWithPin, seedStaff, staffHeaders, type StaffFixture } from './helpers/staff';
+import { readyDriver } from './helpers/ready-driver';
 
 const base = testDatabaseBaseUrl();
 describe.skipIf(!base)('dispatch authorization, privacy and command recovery', () => {
@@ -214,6 +215,8 @@ describe.skipIf(!base)('dispatch authorization, privacy and command recovery', (
       { type: 'OPEN', shiftId, employeeId: driver, bankCents: 2005 },
       { actor: actor(), key: 'shift', canManage: true },
     );
+    // Q-82: a driver leaves only clocked in and with a bank.
+    await readyDriver(db, { locationId: location, shiftId, employeeId: driver, clock });
   });
   afterAll(async () => {
     await app.close();

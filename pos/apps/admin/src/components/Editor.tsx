@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { MenuDocument } from '@cassidys/contracts';
+import type { IdHistory } from '../model/document';
 import { SECTION_LABELS, type EditorSection, type IssueIndex } from '../model/issues';
 import { useUnsavedChanges } from '../state/unsaved';
 import { EditorReadOnly } from './fields';
@@ -12,6 +13,7 @@ import { ItemsSection } from './sections/ItemsSection';
 import { ModifierGroupsSection } from './sections/ModifierGroupsSection';
 import { ModifiersSection } from './sections/ModifiersSection';
 import { PoliciesSection } from './sections/PoliciesSection';
+import { HoursSection } from './sections/HoursSection';
 import { ReadOnlySection } from './sections/ReadOnlySection';
 import { RECIPE_WORK, RecipesSection } from './sections/RecipesSection';
 
@@ -44,6 +46,8 @@ interface EditorProps {
   readOnly?: boolean;
   /** Showing a published version (Versions tab): recipe amounts are not part of it. */
   version?: boolean;
+  /** Item and size ids on the live menu or used before (audit A9-02). */
+  ids?: IdHistory;
 }
 
 /**
@@ -104,6 +108,7 @@ export function Editor(props: EditorProps) {
       body = (
         <ItemsSection
           {...sectionProps}
+          {...(props.ids === undefined ? {} : { ids: props.ids })}
           onEditAmounts={(itemId) => {
             setRecipeKey(itemId);
             go('recipes');
@@ -148,14 +153,7 @@ export function Editor(props: EditorProps) {
       );
       break;
     case 'hours':
-      body = (
-        <ReadOnlySection
-          {...sectionProps}
-          field="hours"
-          title="Store hours"
-          explanation="Opening hours by day (24-hour clock). An hours editor comes with Settings; shown as data for now."
-        />
-      );
+      body = <HoursSection {...sectionProps} />;
       break;
     case 'delivery':
       // Wave 11: the owner sets a radius around the shop; other zones show as stored data.

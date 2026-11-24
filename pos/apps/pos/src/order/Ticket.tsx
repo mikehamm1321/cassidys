@@ -8,6 +8,7 @@ import { isConfirmed } from '../sync/localOrder';
 import { money } from './menuView';
 import type { TicketLineView, TicketSpecial } from './ticketView';
 import { OrderActions } from './OrderActions';
+import { useRowsBelow } from './useRowsBelow';
 import './ticket-lines.css';
 import './lunch/lunch.css';
 
@@ -101,6 +102,14 @@ const STATUS_WORD: Readonly<Record<string, string>> = {
  * waits in the terminal outbox the line shows without one and the totals
  * step aside (the terminal never prices, ADR-0004).
  */
+type TicketAddress = NonNullable<NonNullable<OrderSnapshot['customer']>['address']>;
+
+/** D-5: the address as one line: "12 Main St Apt 4, Springfield, CA 90000". */
+export function addressLine(address: TicketAddress): string {
+  const street = [address.line1, address.line2].filter((part) => part).join(' ');
+  return `${street}, ${address.city}, ${address.region} ${address.postalCode}`;
+}
+
 export function Ticket({
   order,
   lines,
@@ -134,6 +143,7 @@ export function Ticket({
 }: TicketProps) {
   const { fulfillment } = order;
   const confirmed = isConfirmed(order);
+  const [body, below] = useRowsBelow<HTMLDivElement>('.pos-ticket-lines > li');
   rememberShopTimeZone(order.snapshot?.promise?.timeZone);
   const quote = order.snapshot?.quote;
   const status = order.snapshot?.fulfillmentStatus;
@@ -268,52 +278,71 @@ export function Ticket({
         )}
       </header>
       {/* Only the middle scrolls: the header, totals and Finish & pay always stay in view. */}
-      <div className="pos-ticket-body">
+      <div className="pos-ticket-body" ref={body}>
         {notice}
         {onCustomer && (
           <div className="pos-ticket-customer">
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={onCustomer}
-              aria-label={
-                order.snapshot?.customer
-                  ? `Customer: ${order.snapshot.customer.name}`
-                  : 'Add customer'
-              }
-            >
-              {order.snapshot?.customer?.name ?? 'Add customer'}
-            </Button>
-            {onHistory && (
+            {/* D-5: the name and Order history side by side, the address on one line: a
+                long name and a three-line address used to leave room for one item. */}
+            <div className="pos-ticket-customer-row">
               <Button
                 variant="secondary"
-                disabled={busy || order.customerSelectionPending}
-                onClick={onHistory}
+                disabled={busy}
+                onClick={onCustomer}
+                aria-label={
+                  order.typedCustomer
+                    ? `Customer: ${order.typedCustomer.name}`
+                    : order.snapshot?.customer
+                      ? `Customer: ${order.snapshot.customer.name}`
+                      : 'Add customer'
+                }
               >
-                Order history
+                {/* Two lines at most: a very long name is cut with "…", whole in the sheet. */}
+                <span className="pos-ticket-customer-name">
+                  {order.typedCustomer?.name ?? order.snapshot?.customer?.name ?? 'Add customer'}
+                </span>
               </Button>
+              {onHistory && (
+                <Button
+                  variant="secondary"
+                  disabled={busy || order.customerSelectionPending}
+                  onClick={onHistory}
+                >
+                  Order history
+                </Button>
+              )}
+            </div>
+            {order.typedCustomer && (
+              // Q-94: typed while the hub was away. No file is shown: there is none yet.
+              <span className="pos-ticket-customer-line">
+                {order.typedCustomer.phone} · typed, the hub finds or makes the file
+              </span>
             )}
             {order.customerSelectionPending && (
               <p role="status">Customer change waiting for the hub</p>
             )}
-            {order.snapshot?.customer && (
+            {order.snapshot?.customer && !order.typedCustomer && (
               <>
                 {order.customerSelectionPending && <small>Last confirmed details:</small>}
                 {order.snapshot.customer.phone && (
                   <span>{formatPhoneForDisplay(order.snapshot.customer.phone.number)}</span>
                 )}
                 {order.snapshot.customer.address && (
-                  <span>
-                    {order.snapshot.customer.address.line1} {order.snapshot.customer.address.line2}
-                    <small>
-                      {order.snapshot.customer.address.city},{' '}
-                      {order.snapshot.customer.address.region}{' '}
-                      {order.snapshot.customer.address.postalCode}
-                    </small>
+                  // One line each, cut with "…" when long; the whole address is in the
+                  // customer sheet and on the delivery step.
+                  <>
+                    <span
+                      className="pos-ticket-customer-line"
+                      title={addressLine(order.snapshot.customer.address)}
+                    >
+                      {addressLine(order.snapshot.customer.address)}
+                    </span>
                     {order.snapshot.customer.address.instructions && (
-                      <small>{order.snapshot.customer.address.instructions}</small>
+                      <small className="pos-ticket-customer-line">
+                        {order.snapshot.customer.address.instructions}
+                      </small>
                     )}
-                  </span>
+                  </>
                 )}
                 {order.snapshot.customer.flags.length > 0 && (
                   <strong className="pos-customer-flags">
@@ -386,6 +415,11 @@ export function Ticket({
             <DraftRow draft={draft} verb="Being added" busy={busy} onRemove={onRemoveDraft} />
           )}
         </ol>
+        {below > 0 && (
+          // D-5: a small line at the foot of the list while there is more to scroll to. Not
+          // a button: a touch on it scrolls the list under it.
+          <p className="pos-ticket-more">{below} more below</p>
+        )}
       </div>
       {confirmed && quote?.ok ? (
         <dl className="pos-ticket-totals">

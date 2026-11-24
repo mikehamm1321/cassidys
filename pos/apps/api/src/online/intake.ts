@@ -1,4 +1,5 @@
 import {
+  maskCardNumbers,
   OnlineOrderForHubSchema,
   type CreateOrderRequest,
   type CustomerMessageContent,
@@ -33,6 +34,8 @@ export interface OrderingClient {
     delivery: boolean;
     /** M8-T07b: the shop can text a customer about their order right now. */
     texts: boolean;
+    /** M7-T13: said only by a hub that takes AI phone orders through the service. */
+    phoneOrders?: boolean;
   }): Promise<{ menuVersionId: string | null }>;
   pushMenu(menu: {
     versionId: string;
@@ -107,6 +110,11 @@ export interface OnlineIntakeOptions {
   store: { name: string; phone: string | null; timeZone: string };
   /** Whether the shop takes online orders right now (a closed day, a manager's pause). */
   accepting: () => boolean | Promise<boolean>;
+  /**
+   * M7-T13: whether AI phone orders are taken through the service right now. Given only when
+   * that is switched on; separate from `accepting` (the website may be closed while it is on).
+   */
+  phoneOrders?: () => boolean | Promise<boolean>;
   /** A draft nobody at the shop has touched after this long is handed back. Default 10 min. */
   confirmWithinMs?: number;
   /** Every claimed order is answered by then, whatever state its draft is in. Default 20 min. */
@@ -183,9 +191,10 @@ const dollars = (cents: number): string =>
 export function webOrderNote(order: OnlineOrderForHub): string {
   const { customer, payment, fulfillment } = order.request;
   const pay = payment === 'AT_PICKUP' ? 'NOT PAID: pays at pickup' : 'NOT PAID: pays the driver';
-  const own = plain(fulfillment.note ?? '', 300);
+  // Masked again after the tidying above joined what the customer split over lines.
+  const own = maskCardNumbers(plain(fulfillment.note ?? '', 300));
   const kind = fulfillment.type === 'DELIVERY' ? 'WEB ORDER · DELIVERY' : 'WEB ORDER';
-  return `${kind} · ${pay} · quoted ${dollars(order.quotedTotalCents)} · for ${plain(customer.name, 60)}${own === '' ? '' : ` · note: ${own}`}`;
+  return `${kind} · ${pay} · quoted ${dollars(order.quotedTotalCents)} · for ${maskCardNumbers(plain(customer.name, 60))}${own === '' ? '' : ` · note: ${own}`}`;
 }
 
 const statusOf = (error: unknown): number | undefined =>
@@ -239,6 +248,7 @@ export class OnlineIntake {
         accepting: await o.accepting(),
         delivery: await this.delivers(),
         texts: await this.canText(),
+        ...(o.phoneOrders === undefined ? {} : { phoneOrders: await o.phoneOrders() }),
       });
       pass.reached = true;
       this.lastReachedAt = o.clock.now();

@@ -86,15 +86,18 @@ async function call<T>(
 export const getStore = (): Promise<StoreInfo> => call('GET', '/v1/store');
 export const getMenu = (): Promise<{ versionId: string; timeZone?: string; document: Menu }> =>
   call('GET', '/v1/menu');
-/** Priced for pickup, or for delivery to the area the customer chose. */
-export const getQuote = (cart: Cart, zoneId?: string): Promise<QuoteResult> =>
-  call(
-    'POST',
-    '/v1/quote',
-    zoneId === undefined
-      ? { cart, fulfillmentType: 'PICKUP' }
-      : { cart, fulfillmentType: 'DELIVERY', deliveryZoneId: zoneId },
-  );
+/**
+ * Priced for pickup, or for delivery to the area the customer chose; for the time chosen
+ * (ISO) when it is an order for later, so a closed shop still prices tomorrow's order.
+ */
+export const getQuote = (cart: Cart, zoneId?: string, scheduledAt?: string): Promise<QuoteResult> =>
+  call('POST', '/v1/quote', {
+    cart,
+    ...(zoneId === undefined
+      ? { fulfillmentType: 'PICKUP' }
+      : { fulfillmentType: 'DELIVERY', deliveryZoneId: zoneId }),
+    ...(scheduledAt === undefined ? {} : { scheduledAt }),
+  });
 
 export interface DeliveryAddress {
   line1: string;

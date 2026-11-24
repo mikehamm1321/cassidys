@@ -12,6 +12,25 @@ export async function hubCheck(
   baseUrl: string,
   options: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},
 ): Promise<CheckResult> {
+  return (await askHub(baseUrl, options)).result;
+}
+
+/**
+ * `hub`, and `hub-loop` from the same health answer (one request). A hub that does not answer
+ * gives no `hub-loop` result, so that alert stays as it was (the `hub` alert says why).
+ */
+export async function hubChecks(
+  baseUrl: string,
+  options: { timeoutMs?: number; fetchImpl?: typeof fetch } = {},
+): Promise<CheckResult[]> {
+  const { result, body } = await askHub(baseUrl, options);
+  return body === undefined ? [result] : [result, hubLoopCheck(body)];
+}
+
+async function askHub(
+  baseUrl: string,
+  options: { timeoutMs?: number; fetchImpl?: typeof fetch },
+): Promise<{ result: CheckResult; body?: unknown }> {
   const fetchImpl = options.fetchImpl ?? fetch;
   try {
     const res = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/v1/health`, {
@@ -24,19 +43,73 @@ export async function hubCheck(
       throw new Error(`HTTP ${String(res.status)}`);
     if (body.checks?.['database'] !== 'ok')
       return {
-        id: 'hub',
-        severity: 'critical',
-        summary: 'The hub is running but cannot reach its database: terminals cannot save orders.',
+        body,
+        result: {
+          id: 'hub',
+          severity: 'critical',
+          summary:
+            'The hub is running but cannot reach its database: terminals cannot save orders.',
+        },
       };
-    return { id: 'hub', severity: 'ok', summary: 'The hub is answering' };
+    return { body, result: { id: 'hub', severity: 'ok', summary: 'The hub is answering' } };
   } catch {
     return {
-      id: 'hub',
-      severity: 'critical',
-      summary:
-        'The hub does not answer: terminals cannot send orders. Check that the hub PC is on and restart the hub.',
+      result: {
+        id: 'hub',
+        severity: 'critical',
+        summary:
+          'The hub does not answer: terminals cannot send orders. Check that the hub PC is on and restart the hub.',
+      },
     };
   }
+}
+
+/**
+ * Support S0 "hub hanging": how late the hub's own loop ran (p99 over about the last minute,
+ * GET /v1/health `eventLoopDelayMs`). While it is held up the hub answers nobody.
+ */
+export const HUB_LOOP_WARN_MS = 250;
+export const HUB_LOOP_CRITICAL_MS = 1000;
+/** One hold-up this long is worth telling, even when the hub kept up the rest of the minute. */
+export const HUB_LOOP_STALL_MS = 5000;
+
+/** `hub-loop` from a health answer; an older hub without the number is not an alert. */
+export function hubLoopCheck(body: unknown): CheckResult {
+  const delay =
+    typeof body === 'object' && body !== null
+      ? (body as { eventLoopDelayMs?: unknown }).eventLoopDelayMs
+      : undefined;
+  const p99 = numberField(delay, 'p99');
+  const max = numberField(delay, 'max');
+  if (p99 === undefined || max === undefined)
+    return {
+      id: 'hub-loop',
+      severity: 'ok',
+      summary: 'The hub does not report how late it runs (an older version)',
+    };
+  if (p99 < HUB_LOOP_WARN_MS) {
+    // p99 only rises with lasting slowness: a single long freeze shows in `max` alone.
+    if (max >= HUB_LOOP_STALL_MS)
+      return {
+        id: 'hub-loop',
+        severity: 'warning',
+        summary: `The hub stopped answering for ${(max / 1000).toFixed(1)} seconds, then carried on. Orders may have paused at the counter.`,
+      };
+    return { id: 'hub-loop', severity: 'ok', summary: 'The hub is keeping up' };
+  }
+  const critical = p99 >= HUB_LOOP_CRITICAL_MS;
+  const seconds = (Math.max(p99, max) / 1000).toFixed(1);
+  return {
+    id: 'hub-loop',
+    severity: critical ? 'critical' : 'warning',
+    summary: `The hub is running slowly: it was held up for ${seconds} seconds. Orders may feel slow at the counter.${critical ? ' Restart the hub if it does not clear.' : ''}`,
+  };
+}
+
+function numberField(value: unknown, key: string): number | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const n = (value as Record<string, unknown>)[key];
+  return typeof n === 'number' && Number.isFinite(n) ? n : undefined;
 }
 
 export type StatFs = (path: string) => { bsize: number; blocks: number; bavail: number };
@@ -77,6 +150,8 @@ export function diskCheck(paths: readonly string[], statfs: StatFs = statfsSync)
 
 /** The newest finished backup (one with its checksum file) is at most this old. */
 export const BACKUP_MAX_AGE_MINUTES = 10;
+/** A newest backup dated further in the future than this means the clock moved. */
+export const CLOCK_SLACK_MINUTES = 5;
 
 export function backupCheck(dir: string, database: string, now: Date): CheckResult {
   let names: string[];
@@ -103,13 +178,53 @@ export function backupCheck(dir: string, database: string, now: Date): CheckResu
       summary: 'There is no backup of the hub database',
     };
   const minutes = Math.floor((now.getTime() - newest) / 60_000);
+  // Dated in the future: the clock was set back, so the age proves nothing (A8-10).
+  if (-minutes > CLOCK_SLACK_MINUTES)
+    return {
+      id: 'backups',
+      severity: 'warning',
+      summary: `The newest backup is dated ${String(-minutes)} minutes in the future: the clock moved. Check the hub PC's date and time; backups cannot be judged until it is right.`,
+    };
   if (minutes > BACKUP_MAX_AGE_MINUTES)
     return {
       id: 'backups',
       severity: 'critical',
       summary: `The newest backup is ${String(minutes)} minutes old: backups have stopped. Orders since then would be lost if the hub's disk failed.`,
     };
+  const hold = retentionHold(dir, now);
+  if (hold !== undefined)
+    return {
+      id: 'backups',
+      severity: 'warning',
+      summary: `Backup clean-up is on hold: the clock looks wrong (${hold}). Check the PC's date and time.`,
+    };
   return { id: 'backups', severity: 'ok', summary: 'Backups are running' };
+}
+
+/** Written by backup clean-up next to the backups (scripts/backup/retention.mjs). */
+export const RETENTION_STATUS_FILE = 'retention-status.json';
+/** A status not rewritten for this long is left over, not current (clean-up runs every 5 minutes). */
+export const RETENTION_STATUS_MAX_AGE_MS = 24 * 3_600_000;
+
+/**
+ * Why clean-up is held because of the clock, if it is. Unnoticed, the hold ends after 48 hours
+ * and the old backups are deleted. Holds for other reasons (no backup, backups stopped) are
+ * already critical above. A missing or damaged file says nothing.
+ */
+function retentionHold(dir: string, now: Date): string | undefined {
+  let status: unknown;
+  try {
+    status = JSON.parse(readFileSync(join(dir, RETENTION_STATUS_FILE), 'utf8'));
+  } catch {
+    return undefined;
+  }
+  if (typeof status !== 'object' || status === null) return undefined;
+  const s = status as { held?: unknown; kind?: unknown; why?: unknown; checkedAt?: unknown };
+  if (s.held !== true || s.kind !== 'clock') return undefined;
+  const checked = typeof s.checkedAt === 'string' ? Date.parse(s.checkedAt) : NaN;
+  if (Number.isNaN(checked) || Math.abs(now.getTime() - checked) > RETENTION_STATUS_MAX_AGE_MS)
+    return undefined;
+  return typeof s.why === 'string' && s.why !== '' ? s.why : 'no reason given';
 }
 
 /** A restore drill must have passed within this many days (it runs every night). */

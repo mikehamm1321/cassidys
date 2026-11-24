@@ -15,6 +15,7 @@ import { OrderStore } from '../src/orders/store';
 import { DriverShiftStore } from '../src/delivery/driver-shifts';
 import { DispatchStore } from '../src/delivery/dispatch';
 import { DispatchPlanStore } from '../src/delivery/dispatch-plans';
+import { readyDriver, settleDriverBank } from './helpers/ready-driver';
 
 /**
  * Automatic delivery assignment on the hub (docs/specifications/AUTO_DISPATCH.md). Each test
@@ -86,9 +87,17 @@ describe.skipIf(!base)('automatic delivery assignment (hub store)', () => {
         { type: 'OPEN', shiftId, employeeId, bankCents: 0 },
         { actor, key: ids.next(), canManage: true },
       );
+      // Q-82: only a driver clocked in and given a bank stands in line.
+      const { drawerId } = await readyDriver(db, {
+        locationId: location,
+        shiftId,
+        employeeId,
+        clock,
+        ids,
+      });
       // Each driver clocks in a minute after the one before: the first is back longest.
       clock.advanceMinutes(1);
-      return { employeeId, shiftId };
+      return { employeeId, shiftId, drawerId };
     };
     /** A confirmed delivery: READY, or IN_PRODUCTION fired `firedAgo` minutes ago. */
     const order = async (
@@ -403,6 +412,14 @@ describe.skipIf(!base)('automatic delivery assignment (hub store)', () => {
     });
     // d2 closes the shift: west moves on to d3.
     const shift2 = await w.shifts.get(w.location, d2.shiftId);
+    // Q-82: d2 had a bank, so the shift closes after settlement.
+    await settleDriverBank(db, {
+      locationId: w.location,
+      shiftId: d2.shiftId,
+      clock,
+      drawerId: d2.drawerId,
+      ids,
+    });
     await w.shifts.execute(
       w.location,
       { type: 'CLOSE', shiftId: d2.shiftId, expectedVersion: shift2?.version ?? 0 },

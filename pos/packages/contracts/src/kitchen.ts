@@ -27,6 +27,13 @@ export const KitchenTicketSchema = z.object({
   kind: z.enum(['ORIGINAL', 'MODIFIED', 'CANCELLED']),
   status: z.enum(['QUEUED', 'IN_PROGRESS', 'DONE', 'CANCELLED']),
   firedAt: z.string(),
+  /**
+   * When this order first reached this station (its earliest ticket). The screen sorts and
+   * ages by it, so an edited order keeps its place. Absent from an older hub: use firedAt.
+   */
+  firstFiredAt: z.string().optional(),
+  /** A cancelled ticket a cook has acknowledged ("Got it"); null until then. */
+  acknowledgedAt: z.string().nullable().optional(),
   promisedAt: z.string().nullable(),
   timeZone: z.string().optional(),
   completedAt: z.string().nullable(),

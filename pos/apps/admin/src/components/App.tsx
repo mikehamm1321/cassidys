@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { IdHistory } from '../model/document';
 import { rowDomId, rowPathOf, sectionOf, type EditorSection } from '../model/issues';
 import { useMenuEditor, type Source } from '../state/useMenuEditor';
 import { useStaffSession } from '../state/useStaffSession';
 import { useIdleWatch } from '../state/useIdleWatch';
 import { idleTimes } from '../state/idle';
 import { UnsavedChangesProvider, useUnsavedChanges, useUnsavedWork } from '../state/unsaved';
+import { page, usePageOutdated } from '../state/outdatedPage';
 import type { StaffPrincipal } from '../api/auth';
 import { SignIn } from './SignIn';
 import { TimedOutDialog } from './TimedOutDialog';
@@ -23,6 +25,7 @@ import { LoyaltyTab } from './LoyaltyTab';
 import { StoreSettingsTab } from './StoreSettingsTab';
 import { StaffTab } from './StaffTab';
 import { ActivityTab } from './ActivityTab';
+import { SupportTab } from './SupportTab';
 import { NavIcon } from './NavIcon';
 
 type Tab =
@@ -40,7 +43,8 @@ type Tab =
   | 'loyalty'
   | 'settings'
   | 'staff'
-  | 'activity';
+  | 'activity'
+  | 'support';
 
 /**
  * The side menu's groups, in the order an owner uses them: the numbers first, then the menu,
@@ -52,7 +56,7 @@ const GROUPS: { title: string; ids: Tab[] }[] = [
   { title: 'Menu', ids: ['editor', 'changes', 'versions'] },
   { title: 'Staff', ids: ['schedule', 'time-clock', 'pay-rates', 'staff'] },
   { title: 'Customers', ids: ['customers', 'loyalty', 'ai-calls'] },
-  { title: 'Shop', ids: ['settings', 'activity'] },
+  { title: 'Shop', ids: ['settings', 'activity', 'support'] },
 ];
 
 /**
@@ -92,6 +96,8 @@ function tabsFor(principal: StaffPrincipal): { id: Tab; label: string }[] {
     ...(can('STAFF_MANAGE') ? [{ id: 'staff' as const, label: 'Staff' }] : []),
     // M6-T10: the audit log, read-only (the hub keeps staff entries for the owner).
     ...(can('CUSTOMER_PRIVACY') ? [{ id: 'activity' as const, label: 'Activity' }] : []),
+    // Support S0: screen crashes and freezes, failing hub checks (staff who manage devices).
+    ...(can('DEVICE_REGISTER') ? [{ id: 'support' as const, label: 'Support' }] : []),
   ];
 }
 
@@ -182,6 +188,7 @@ function IdleNotice({ seconds, onStay }: { seconds: number; onStay: () => void }
 function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSignOut: () => void }) {
   const editor = useMenuEditor();
   const unsaved = useUnsavedChanges();
+  const outdated = usePageOutdated();
   const tabs = tabsFor(principal);
   const can = (p: string) => principal.permissions.includes(p);
   const canEdit = can('MENU_EDIT');
@@ -257,6 +264,12 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
   }, [editor.issues]);
 
   const { state } = editor;
+  const livePublished = editor.published?.document;
+  const savedDraft = state?.baseline;
+  const ids = useMemo(
+    () => new IdHistory(livePublished, savedDraft, !editor.publishedKnown),
+    [livePublished, savedDraft, editor.publishedKnown],
+  );
   const group = GROUPS.find((g) => tab !== undefined && g.ids.includes(tab))?.title;
 
   return (
@@ -376,6 +389,22 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
           </div>
         </header>
 
+        {outdated && (
+          <div className="banner banner-error" role="alert">
+            <strong>Saved, but this page is older than the hub.</strong> The hub was upgraded after
+            this page was opened, so the page cannot show what was saved. Reload it before you
+            change anything else.
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                page.reload();
+              }}
+            >
+              Reload this page
+            </button>
+          </div>
+        )}
         {editor.conflict !== undefined && (
           <div className="banner banner-error" role="alert">
             <strong>Someone else saved this menu.</strong> Reload to see their changes; your unsaved
@@ -444,6 +473,7 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
               section={section}
               onSectionChange={setSection}
               readOnly={!canEdit}
+              ids={ids}
             />
           )}
           {state !== undefined && view === 'changes' && (
@@ -498,6 +528,7 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
             // keeps filters that would find nothing off a manager's screen).
             <ActivityTab canSeeStaff={principal.employee.roleId === 'OWNER'} />
           )}
+          {view === 'support' && <SupportTab />}
         </div>
       </main>
     </div>

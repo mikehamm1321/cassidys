@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import {
   MenuDocumentSchema,
@@ -291,20 +291,23 @@ describe.skipIf(!base)('order texts in the online flow (M8-T07b)', () => {
     // As the hub really starts: nobody runs the sender by hand.
     const running = hubWith({ provider: own });
     await running.ready();
+    expect(running.customerMessageSender?.looping).toBe(true);
     const order = webOrder(true);
     await sentByStaff(order);
-    await vi.waitFor(
-      () => {
-        expect(own.delivered.size).toBe(1);
-      },
-      { timeout: 5_000, interval: 50 },
-    );
-    expect((await queued(order.id)).map((m) => m.status)).toEqual(['SENT']);
+    // No clock (R-84): the loop is told to look now rather than at its next poll, and the
+    // test goes on when the text has reached the phone. Only a running loop hears the nudge:
+    // a hub that did not start its own would leave this waiting, and the test would fail.
+    running.customerMessageSender?.poke();
+    await own.whenDelivered(1);
+    // Closing waits for the pass to finish, so the row is marked by now.
     await running.close();
-    // Queued after it closed: longer than its poll, and still nobody has sent it.
+    expect((await queued(order.id)).map((m) => m.status)).toEqual(['SENT']);
+    // Closed: its loop has ended (not "has not come round yet"), so nothing more is sent.
+    expect(running.customerMessageSender?.looping).toBe(false);
     const late = webOrder(true);
     await sentByStaff(late);
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    running.customerMessageSender?.poke();
+    expect(running.customerMessageSender?.looping).toBe(false);
     expect(own.calls).toHaveLength(1);
     expect((await queued(late.id)).map((m) => m.status)).toEqual(['QUEUED']);
   });

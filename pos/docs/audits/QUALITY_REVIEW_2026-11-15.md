@@ -142,12 +142,12 @@ Owner: "now work through the backlog". The 19 items, with what happened to each.
 ### Left after wave 25
 
 - The load test and the install scripts on the real hub PC (items 1 and 2).
-- Kitchen-screen bumps do not kick the delivery planner themselves (the 15-second timer does).
-- A back-office tab left open across an upgrade shows a parse error on its next settings
-  save until it is reloaded (the save itself goes through).
+- **done 2026-11-23** Kitchen-screen bumps (and recalls) kick the delivery planner themselves.
+- **done 2026-11-23** A back-office tab left open across an upgrade says "Saved", says the page
+  is older than the hub, and offers Reload this page (it showed a parse error and "Not saved").
 - The service worker was tried in one browser on the dev hub, not on a shop terminal.
-- `apps/api/src/logging.ts` keeps its own copy of the redaction list (a test fails if the
-  two differ); `pnpm privacy:sweep` does not run the queue retention.
+- **done 2026-11-23** One redaction list (`apps/api/src/logging.ts` reads the shared one);
+  `pnpm privacy:sweep` runs the queue retention too.
 - The 5x peak phase of the load test (12 terminals) was last run on 2026-11-09.
 
 ## Owner

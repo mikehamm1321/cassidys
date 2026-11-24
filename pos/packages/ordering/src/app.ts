@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z, type ZodType } from 'zod';
 import {
+  AI_RELAY_CREATE_WAIT_MS,
   asCart,
   MenuDocumentSchema,
   MenuIdSchema,
@@ -21,7 +22,14 @@ import {
 import { systemIdGen, type Clock, type IdGen } from '@cassidys/domain';
 import { price, isStoreOpen, localParts, pastLastOrder, lastOrderMessage } from '@cassidys/pricing';
 import { orderingLoggerOptions, type OrderingLogOptions } from './logging';
-import type { OrderingStore, StoredMenu, StoredOrder } from './store';
+import { PhoneLimitReached, type OrderingStore, type StoredMenu, type StoredOrder } from './store';
+import {
+  AI_ORPHAN_MARGIN_MS,
+  DEFAULT_AI_RELAY_SETTINGS,
+  installAiRelay,
+  type AiRelaySettings,
+} from './ai/routes';
+import { memoryAiRelayStore, type AiRelayStore } from './ai/store';
 
 /**
  * The hosted ordering service (ADR-0015, M8). It is the only part of the system on the
@@ -79,10 +87,11 @@ export interface OrderingAppOptions {
   claimedStaleMs?: number;
   /**
    * How to find the customer's address behind a proxy (Fastify `trustProxy`). Off by
-   * default. Set it to the proxy's own address or network ("10.0.0.0/8"), never to `true`
-   * on an open port, or anyone can choose their own address and step around the limits.
+   * default. The number of proxies in front (1 behind a host's proxy), or the proxy's own
+   * address or network ("10.0.0.0/8"). Never `true`: it believes the first forwarded
+   * address, which the customer writes, so anyone could step around the limits.
    */
-  trustProxy?: boolean | string;
+  trustProxy?: boolean | number | string;
   /**
    * The built storefront, by URL path ("/index.html", "/assets/app.js"): served to browsers
    * for anything that is not the API. Read once at start by the caller; never a file name
@@ -94,6 +103,15 @@ export interface OrderingAppOptions {
    * object chooses the level and, for tests, the stream.
    */
   logger?: boolean | OrderingLogOptions;
+  /**
+   * M7-T13 (ADR-0018): the AI phone agent's secret (`X-Api-Key`), at least 32 characters and
+   * never the hub key; never logged. Unset: the agent's routes do not exist (404).
+   */
+  agentKey?: string;
+  /** Where AI phone orders are kept on their way to the hub. Default: in memory. */
+  aiStore?: AiRelayStore;
+  /** The agent's limits and waits; defaults as on the hub (20 creates, 120 quotes a minute). */
+  aiSettings?: Partial<Omit<AiRelaySettings, 'agentKey'>>;
 }
 
 /** What the sweep closes and forgets, and when (the same rules the routes apply). */
@@ -101,6 +119,10 @@ export interface SweepOptions {
   takeWithinMs?: number;
   claimedStaleMs?: number;
   keepClosedMs?: number;
+  /** M7-T13: AI phone orders are closed and forgotten by the same rules, when given. */
+  aiStore?: AiRelayStore;
+  /** How long an AI create waits for the hub (default AI_RELAY_CREATE_WAIT_MS). */
+  aiCreateWaitMs?: number;
 }
 
 export const DEFAULT_TAKE_WITHIN_MS = 5 * 60_000;
@@ -127,7 +149,18 @@ export async function sweepOrders(
   const forgotten = await store.purgeClosedBefore(
     new Date(now - (options.keepClosedMs ?? DEFAULT_KEEP_CLOSED_MS)),
   );
-  return { closed, forgotten };
+  if (options.aiStore === undefined) return { closed, forgotten };
+  // A phone order left RECEIVED past its wait is withdrawn; one claimed and never answered is
+  // closed (it stays CLAIMED); then, like web orders, gone with the caller's name and phone.
+  const aiClosed = await options.aiStore.closeOverdueAiOrders(
+    new Date(now - (options.aiCreateWaitMs ?? AI_RELAY_CREATE_WAIT_MS) - AI_ORPHAN_MARGIN_MS),
+    new Date(now - (options.claimedStaleMs ?? DEFAULT_CLAIMED_STALE_MS)),
+    new Date(now),
+  );
+  const aiForgotten = await options.aiStore.purgeAiOrdersClosedBefore(
+    new Date(now - (options.keepClosedMs ?? DEFAULT_KEEP_CLOSED_MS)),
+  );
+  return { closed: closed + aiClosed, forgotten: forgotten + aiForgotten };
 }
 
 export type StoreReason = 'OK' | 'NO_MENU' | 'HUB_SILENT' | 'PAUSED';
@@ -172,6 +205,12 @@ const HeartbeatSchema = z
     delivery: z.boolean().default(false),
     /** M8-T07b: absent from a hub that predates order texts, which cannot send them. */
     texts: z.boolean().default(false),
+    /**
+     * M7-T13: the hub takes AI phone orders through this service right now. Said only by a hub
+     * with that switched on; it is separate from `accepting`, so a shop whose website is not
+     * open (ONLINE_ORDERING=paused) can still take phone orders. Absent: as `accepting`.
+     */
+    phoneOrders: z.boolean().optional(),
   })
   .strict();
 
@@ -181,6 +220,8 @@ const StorefrontQuoteSchema = z
     cart: StorefrontCartSchema,
     fulfillmentType: z.enum(['PICKUP', 'DELIVERY']),
     deliveryZoneId: MenuIdSchema.optional(),
+    /** A6-04: the time chosen for an order for later; absent: as soon as possible. */
+    scheduledAt: z.iso.datetime().optional(),
   })
   .strict();
 
@@ -247,8 +288,32 @@ export function ipv6Prefix(ip: string, groups: number): string | undefined {
     .join(':');
 }
 
+/**
+ * Fastify (5.12.8 here) trusts nothing for a plain hop count (it cannot tell a proxy from a
+ * direct visitor), so a count becomes the rule itself: believe the last `hops` senders, the
+ * connection first. Each proxy appends what it saw, so the customer's own entries stay
+ * further left and are never read.
+ */
+export function trustProxyFor(
+  setting: boolean | number | string | undefined,
+): boolean | string | ((address: string, hop: number) => boolean) {
+  if (typeof setting !== 'number') return setting ?? false;
+  if (!Number.isInteger(setting) || setting < 0) throw new Error('trustProxy: a whole number');
+  return (_address, hop) => hop < setting;
+}
+
 export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
   if (options.hubKey.length < 32) throw new Error('The hub key must be at least 32 characters');
+  if (options.agentKey !== undefined && options.agentKey.length < 32)
+    throw new Error('The agent key must be at least 32 characters');
+  if (options.agentKey !== undefined && options.agentKey === options.hubKey)
+    throw new Error('The agent key must differ from the hub key');
+  const aiStore = options.aiStore ?? memoryAiRelayStore();
+  const aiSettings: AiRelaySettings = {
+    ...DEFAULT_AI_RELAY_SETTINGS,
+    ...options.aiSettings,
+    agentKey: options.agentKey,
+  };
   const { store, clock } = options;
   const ids = options.ids ?? systemIdGen;
   const silentAfter = options.hubSilentAfterMs ?? 60_000;
@@ -266,7 +331,7 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
   const app: FastifyInstance = Fastify({
     logger: logger === false ? false : orderingLoggerOptions(logger === true ? {} : logger),
     bodyLimit: 2 * 1024 * 1024,
-    trustProxy: options.trustProxy ?? false,
+    trustProxy: trustProxyFor(options.trustProxy),
   });
 
   // JSON only: the storefront and the hub send nothing else, so plain text is refused
@@ -433,19 +498,29 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
     menu: StoredMenu,
     fulfillmentType: 'PICKUP' | 'DELIVERY',
     deliveryZoneId: string | undefined,
+    scheduledAt: string | undefined,
   ): QuoteResult => {
-    // The channel, the time and the shop are ours to say, never the customer's.
+    // The channel, the time and the shop are ours to say, never the customer's. Priced now,
+    // as the hub does; combos at the chosen time, as the hub judges them (`comboWindowAt`).
     const context = PricingContextSchema.parse({
       locationId: menu.document.locationId,
       at: clock.nowIso(),
       channel: 'WEB',
       fulfillmentType,
       timeZone: menu.timeZone,
+      ...(scheduledAt === undefined ? {} : { comboWindowAt: scheduledAt }),
       ...(deliveryZoneId === undefined ? {} : { deliveryZoneId }),
     });
     // A quote never judges the last-order time: only the order route does, at the scheduled
-    // time when there is one, so a customer can still build tomorrow's order tonight.
-    return price(asCart(cart), { ...menu.document, lastOrder: {} }, context);
+    // time when there is one, so a customer can still build tomorrow's order tonight. For
+    // an order for later the engine's "open now" check is off too (A6-04): the engine has no
+    // option to judge hours at another time, and the order route checks the hours at the
+    // chosen time itself.
+    const document =
+      scheduledAt === undefined
+        ? { ...menu.document, lastOrder: {} }
+        : { ...menu.document, lastOrder: {}, hours: {} };
+    return price(asCart(cart), document, context);
   };
 
   // ---- The hub's side --------------------------------------------------------------
@@ -466,6 +541,7 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       accepting: body.accepting,
       delivery: body.delivery,
       texts: body.texts,
+      ...(body.phoneOrders === undefined ? {} : { phoneOrders: body.phoneOrders }),
     });
     // The hub's regular call is also the service's clock tick: what can no longer be
     // answered is closed, and old customer data goes.
@@ -473,6 +549,8 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       takeWithinMs: takeWithin,
       claimedStaleMs: claimedStale,
       keepClosedMs: keepClosed,
+      aiStore,
+      aiCreateWaitMs: aiSettings.createWaitMs,
     });
     // What menu this service holds: a hub that sees another (or none) sends its own again.
     return { receivedAt: clock.nowIso(), menuVersionId: (await store.menu())?.versionId ?? null };
@@ -520,7 +598,13 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       throw tooMany('requests');
     const body = parse(StorefrontQuoteSchema, request.body);
     const { menu } = await open();
-    const result = quoteFor(body.cart, menu, body.fulfillmentType, body.deliveryZoneId);
+    const result = quoteFor(
+      body.cart,
+      menu,
+      body.fulfillmentType,
+      body.deliveryZoneId,
+      body.scheduledAt,
+    );
     return result.ok ? { ...result, menuVersionId: menu.versionId } : result;
   });
 
@@ -619,7 +703,14 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
           ? `${lastOrderMessage(passed)}. You can choose a time tomorrow, or call the shop.`
           : `${lastOrderMessage(passed)}. Please choose an earlier time.`,
       );
-    const quote = quoteFor(body.cart, menu, body.fulfillment.type, body.fulfillment.deliveryZoneId);
+    // `wanted` was checked against the hours above, so the engine need not judge "open now".
+    const quote = quoteFor(
+      body.cart,
+      menu,
+      body.fulfillment.type,
+      body.fulfillment.deliveryZoneId,
+      wanted,
+    );
     if (!quote.ok)
       throw new OrderingError(
         422,
@@ -643,14 +734,17 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
     // the shop's queue under one number.
     await closeOverdue();
     const phoneHash = keyed(`phone:${body.customer.phone}`);
-    if ((await store.waitingForPhone(phoneHash, cutoff())) >= maxWaitingPerPhone)
-      throw new OrderingError(
+    const alreadyWaiting = () =>
+      new OrderingError(
         409,
         'ORDER_ALREADY_WAITING',
         menu.phone === null
           ? 'You already have an order waiting. Call the shop to change it.'
           : `You already have an order waiting. Call the shop at ${menu.phone} to change it.`,
       );
+    // Checked here to refuse early, and again by the store as it saves (below).
+    if ((await store.waitingForPhone(phoneHash, cutoff())) >= maxWaitingPerPhone)
+      throw alreadyWaiting();
     // The shop can only look at so many at once; past that a phone call is faster for everyone.
     if ((await store.waiting(cutoff())) >= maxWaiting)
       throw new OrderingError(
@@ -664,21 +758,30 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
     const { textOptIn, ...rest } = body;
     const kept: OnlineOrderRequest =
       texts && textOptIn !== undefined ? { ...rest, textOptIn } : rest;
-    // Two copies of one press arriving together: the store keeps one, both get it.
-    const saved = await store.createOrder({
-      id: ids.next(),
-      keyHash: keyHashHex,
-      bodyHash,
-      receivedAt: clock.now(),
-      claimedAt: null,
-      closedAt: null,
-      phoneHash,
-      status: 'RECEIVED',
-      menuVersionId: menu.versionId,
-      quotedTotalCents: quote.totalCents,
-      request: kept,
-      result: null,
-    });
+    // Two copies of one press arriving together: the store keeps one, both get it. Two
+    // different presses from one phone together: the store counts and saves in one step, so
+    // only one gets in (the check above alone would let both through).
+    const saved = await store
+      .createOrder(
+        {
+          id: ids.next(),
+          keyHash: keyHashHex,
+          bodyHash,
+          receivedAt: clock.now(),
+          claimedAt: null,
+          closedAt: null,
+          phoneHash,
+          status: 'RECEIVED',
+          menuVersionId: menu.versionId,
+          quotedTotalCents: quote.totalCents,
+          request: kept,
+          result: null,
+        },
+        { max: maxWaitingPerPhone, cutoff: cutoff() },
+      )
+      .catch((error: unknown) => {
+        throw error instanceof PhoneLimitReached ? alreadyWaiting() : error;
+      });
     return answer(saved.order);
   });
 
@@ -810,6 +913,22 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
       },
     });
   }
+
+  // M7-T13 (ADR-0018): the AI phone agent's routes and the hub's side of a phone order.
+  installAiRelay(app, {
+    aiStore,
+    clock,
+    settings: aiSettings,
+    // Phone orders follow the hub's own word on them, where it gives one (not the website's).
+    state: async () => {
+      const { menu, reason } = await state();
+      if (menu === undefined || reason === 'HUB_SILENT') return { menu, reason };
+      const beat = await store.heartbeat();
+      return { menu, reason: (beat?.phoneOrders ?? beat?.accepting) === true ? 'OK' : 'PAUSED' };
+    },
+    requireHub,
+    addressKey,
+  });
 
   return app;
 }

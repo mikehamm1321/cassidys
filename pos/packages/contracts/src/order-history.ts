@@ -15,10 +15,13 @@ export const CustomerOrderHistorySchema = z
         .object({
           id: z.uuid(),
           revision: z.number().int().positive(),
-          displayNumber: z.number().int().positive(),
-          businessDate: z.iso.date(),
+          /** Null for an order taken ahead until its day (Q-79): name it by `scheduledAt`. */
+          displayNumber: z.number().int().positive().nullable(),
+          businessDate: z.iso.date().nullable(),
           createdAt: z.iso.datetime(),
           submittedAt: z.iso.datetime(),
+          /** When it is for; absent from an older hub. */
+          scheduledAt: z.iso.datetime().nullable().optional(),
           fulfillmentType: FulfillmentTypeSchema,
           fulfillmentStatus: FulfillmentStatusSchema,
           totalCents: z.number().int(),

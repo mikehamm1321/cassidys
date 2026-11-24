@@ -31,6 +31,7 @@ address:
 pnpm db:migrate
 pnpm hub:setup location --name "Cassidy's Pizza" --timezone America/Los_Angeles --cutoff 04:00
 pnpm hub:setup owner --name "<owner's name>"
+pnpm hub:setup menu --file packages\database\seed\cassidys-menu.json
 pnpm hub:setup printers --file printers.json
 ```
 
@@ -43,6 +44,14 @@ pnpm hub:setup printers --file printers.json
   uses (sign-in is by PIN alone). It refuses if the shop already has an active owner: everyone
   else is added by the owner in the app. With no active owner left, it is also the way back in
   for whoever has the hub's database password.
+- **menu** loads the shop's menu as the hub's first menu and publishes it: the items and
+  prices, the opening hours, the last-order times, the tax and that the delivery fee is taxed.
+  It prints what it loaded; read it. It never changes a menu that is there: on a hub that
+  already has a menu, or a draft started in the back office, it refuses and changes nothing,
+  and run again with the same file it says so and changes nothing. From then on the menu is
+  changed in the back office. The file's delivery area is a 2-mile circle around the shop ($7.00 fee, $25.00
+  minimum); the owner redraws it in the back office when he is ready (Editor, Delivery). Load the menu before the printers (their routes name
+  its categories) and before the recipes (their names are matched to it).
 - **printers** loads the printers and kitchen stations (there is no settings screen yet):
 
 ```json
@@ -57,6 +66,15 @@ pnpm hub:setup printers --file printers.json
   ]
 }
 ```
+
+  **What a printer's own manual decides** (each optional; left out, the usual Epson values):
+  `"drawer": { "pin": 2, "onMs": 50, "offMs": 500 }` (the cash drawer's connector pin, 2 or
+  5, and the pulse in milliseconds; `escpos` printers only: a Star printer's pulse is set in
+  the printer), `"cut": "partial"`, `"full"` or `"none"`, `"feedLines": 4` (blank lines before
+  the cut, 0 to 12), and `"statusCheck": true` (ask the printer about paper and cover before
+  each ticket; `escpos` on the network only). A setting the code could not honour on that
+  printer is refused when the file is loaded, never ignored. Taken out of the file and
+  loaded again, it is taken off the printer.
 
   Profiles: `escpos`, `star-line`, `starprnt`, `star-graphic`. Station modes: `PAPER`, `KDS`,
   `BOTH`. Routes: `ALL`, or `CATEGORY` / `ITEM` with the menu id. Run it again after a change:
@@ -175,6 +193,63 @@ powershell -ExecutionPolicy Bypass -File scripts\hub\rollback.ps1 -Apply        
   owner's destructive-data approval), so the previous code runs on the newer database and
   nothing taken since the upgrade is lost. Restoring a backup is a separate, destructive step
   (backup-restore.md).
+  **One exception since 2026-11-23 (Q-89, migration `2026112303`):** a driver shift on which
+  money was given back off what the driver hands in holds a cash entry ("cash returned")
+  that a release from before that date does not know. On such a release that driver's cash
+  page and the counter's cash panel show an error for that shift, it cannot be settled or
+  have its card tips paid, and so it cannot be closed; and the daily close counts that refund
+  against the counter's cash instead of the driver's. **Before rolling back past it: cash out
+  every driver, and do not close a day that holds such a refund on the old release** (close
+  it before the rollback, or after upgrading again). A settled shift's page stays unreadable
+  on the old release until then; nothing else is affected.
+
+### After upgrading: salads and sides off the kitchen tickets (Q-78, 2026-11-22)
+
+An upgrade changes neither the hub's printer routes nor its menu, so on a hub set up before
+2026-11-22 salads and sides still print in the kitchen until both of these are done:
+
+1. **The printer file.** In the shop's own `printers.json`, delete the two routes
+   `{ "type": "CATEGORY", "id": "salads" }` and `{ "type": "CATEGORY", "id": "sides" }` (the
+   example, `packages\database\seed\shop-hardware.example.json`, no longer has them), then load
+   it again: `pnpm hub:setup printers --file printers.json`. Routes no longer in the file are
+   switched off.
+2. **The menu.** In the back office, Menu, Categories: set the kitchen station of Salads and of
+   Sides to `none`, then publish. (The menu update,
+   `pnpm --filter @cassidys/database exec tsx --env-file-if-exists=../../.env seed/menu-update.ts`
+   with `--apply --publish`, does the same while they still say `cold` or nothing, but it
+   refuses to run with the hub's `NODE_ENV=production`.)
+
+Check: send a test order with a salad; the kitchen ticket has no salad, and the Orders board
+shows "Add at the counter".
+
+**Rehearsed again (2026-11-23)**, by hand on a Linux development machine (PowerShell does not
+run there, so `upgrade.ps1` and `rollback.ps1` themselves did not run; each of their database
+steps did, in their order). The old release was `main` at bd4230f (69 migrations) with one
+full Friday from its own load test: 250 orders, 260 payments, a closed day.
+
+1. Backup with the old release's script, labelled pre-upgrade: 0.7 s, 2.5 MB.
+2. `pnpm db:migrate` from the new release (`integration/2026-11`): six migrations in 2.5 s.
+   Every count and every total was the same after as before.
+3. The two steps above. The printer file: the two routes read "off" afterwards. The menu:
+   the update script changed Salads and Sides from `cold` to `none` and published (it also
+   set the delivery fee to $7.00 and the owner's topping order, which that database did not
+   have yet).
+4. The check above: an order of a large cheese pizza and a salad through the new hub. The
+   three kitchen tickets held the pizza and no salad.
+5. Rollback: the old release's hub on the upgraded database answered healthy and took an
+   order from start to kitchen. The six newer migrations stayed. `pnpm db:migrate` from the
+   old release refused with "corrupted migrations: previously executed migration
+   2026111901_print_queue_indexes is missing", as disaster-recovery.md says it will.
+   **After a rollback to a release from before 2026-11-22, salads print in the kitchen
+   again** (the old release does not know `none`): seen on the rolled-back hub's ticket.
+6. The pre-upgrade backup restored onto the new release: disaster-recovery.md, "Rehearsed and
+   timed".
+
+What this proves: the data survives the upgrade and the rollback, the old code runs on the
+newer database, an older backup restores onto the newer release, and the two steps do what
+this page says. What it does not prove: the PowerShell scripts, stopping and starting the
+Windows tasks, the 90-second health wait, the build step on Windows, or anything about how
+long these take on the hub PC with a real database.
 
 **Rehearsed (2026-11-10)** on a copy of the repository and a scratch database (`-NoServices`):
 release 178227e upgraded to f30a4a0 (backup taken, build, one migration applied, data kept),

@@ -12,12 +12,17 @@ and port (normally 9100) with a five-second timeout. Only explicitly enabled pri
 are eligible; this module configures no hardware automatically.
 
 Claims serialize jobs per printer, retain queue order across backoff, and use attempt
-ownership to reject stale completions. A known failure before any write retries after
-1s, 2s, 4s… up to 60s (five attempts by default). Attention is reported after two
-failures. Invalid documents fail before transport. Any potentially written or
-unclassified failure becomes UNKNOWN; an expired 60-second send lease does too.
-UNKNOWN jobs are not automatically replayed. Staff use the print manager's reasoned
-reprint after checking actual paper; the original uncertain record is retained.
+ownership to reject stale completions. A known failure before any write (connection
+refused, printer not ready) cannot have printed, so the job stays queued and keeps
+retrying after 1s, 2s, 4s… at most 60s apart, with no attempt limit in the service
+(a paper change mid-rush must not fail tickets). Configuration errors no retry can fix
+fail at once. Attention ("retrying") is reported from the second failure. Invalid
+documents fail before transport. Any potentially written or unclassified failure becomes
+UNKNOWN; an expired 60-second send lease does too. UNKNOWN jobs are not automatically
+replayed, and the printer pauses after an uncertain send (15s, doubling to 2 min) until a
+ready reading, a good print or a manager's action, so waiting tickets do not all go into
+the same stall. Staff use the print manager's reasoned reprint after checking actual
+paper; the original uncertain record is retained.
 
 SENT records transport completion, not proof of physical printing. A TCP printer
 cannot promise exactly-once paper across an ambiguous disconnect. The local fake
@@ -66,18 +71,23 @@ On Windows the start/build scripts compile `native/RawPrinter.cs` with the insta
 64-bit .NET Framework compiler into ignored `dist/native/RawPrinter.exe`. The fixed
 helper receives JSON on stdin and calls Winspool with datatype RAW; the queue name
 and document bytes are never shell code or command-line arguments. The durable job
-ID is the Windows document name. A 15-second timeout, helper crash or malformed
-response is UNKNOWN. Confirmed pre-write errors can retry; partial writes cannot.
+ID is the Windows document name. A send times out after 15 seconds; that, a helper
+crash or a malformed response is UNKNOWN. A status check times out after 5 seconds. Confirmed pre-write errors can retry; partial writes cannot.
 SENT means Windows accepted the job, not that paper emerged. No script execution
 policy is changed. Compiler/runtime packaging and signing belong to M10 deployment.
 
-Health polling runs every ten seconds and reports IDs, timestamps and states only.
+Printer health is its own task, so a slow or hung check never holds a ticket or a drawer
+kick. It runs 10 seconds after the previous round finished, checks every enabled printer
+at once with 5.5 seconds per printer (just over the Windows status check's own 5), and backs off a printer whose check timed out (30 s,
+then 1 min at most). It never checks a printer while a ticket is going to it, and reports
+IDs, timestamps and states only.
 Windows `GetPrinter` level 6 reports driver/queue status (`QUEUE_READY` is deliberately
 different from physical `READY`). For confirmed Epson-compatible TCP devices only,
 set `HARDWARE_ESCPOS_STATUS_IDS` to comma-separated printer UUIDs. The worker requests
-`DLE EOT` status 1, 2 and 4 sequentially, checks reply framing, and checks again before
-sending a ticket. Paper-out, cover-open, offline or uncertain status holds the job
-before any print data; the usual backoff and failure limit apply. A profile mismatch
+`DLE EOT` status 1, 2 and 4 sequentially and checks reply framing. Before sending a
+ticket it reuses a ready reading up to 15 seconds old and otherwise checks again.
+Paper-out, cover-open, offline or uncertain status holds the job before any print data;
+the job stays queued and retries as above. A profile mismatch
 is rejected. Missing/unsupported status is UNKNOWN, never a green health claim.
 
 The allowlist defaults empty. Star devices receive no speculative status commands;
@@ -111,8 +121,8 @@ Set-Content -LiteralPath logs/printer-bench-mode.txt -Value stop
 ```
 
 Other modes: `paper-low`, `cover-open`, `offline`. The POS print manager can queue a
-reasoned test job. Paper-out blocks before any ticket bytes, fails after two bench
-attempts, then permits a reasoned retry after recovery. The byte count is recorded
+reasoned test job. Paper-out blocks before any ticket bytes; the job stays queued and
+retries (at most 60s apart), then prints on its own once the mode is back to `ready`. The byte count is recorded
 in `logs/printer-bench-bytes.txt`; the printer ID/port in `logs/printer-bench.json`.
 Use `stop` for normal cleanup: it disables only its own printer and retains jobs and
 audit history. A forced process kill may leave that fixture enabled; inspect the

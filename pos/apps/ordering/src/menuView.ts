@@ -23,6 +23,12 @@ export interface Pick {
 export interface Selection {
   itemId: string;
   variantId: string;
+  /**
+   * False until the customer taps a size on an item that comes in more than one (D-9):
+   * `variantId` is then only the size whose choices are shown, and nothing is priced or
+   * added. An item with one size has nothing to choose.
+   */
+  sizeChosen: boolean;
   quantity: number;
   /** Choices per modifier group, in the order they were made. */
   picks: Record<string, Pick[]>;
@@ -51,9 +57,20 @@ export function sections(menu: Menu): { id: string; name: string; items: MenuIte
     .filter((c) => c.items.length > 0);
 }
 
-/** The first size in menu order. Every item has at least one (the menu schema requires it). */
+/** Q-80: whether a size can be ordered today (an absent flag means in stock). */
+export const sizeInStock = (variant: Variant): boolean => variant.available !== false;
+
+/** Whether the item can be ordered today: in stock, in at least one size. */
+export const itemInStock = (item: MenuItem): boolean =>
+  item.available && item.variants.some(sizeInStock);
+
+/**
+ * The first size in menu order that is in stock (else the first). Every item has at least
+ * one size (the menu schema requires it).
+ */
 function firstVariant(item: MenuItem): Variant {
-  const first = item.variants.slice().sort((x, y) => x.sortOrder - y.sortOrder)[0];
+  const sorted = item.variants.slice().sort((x, y) => x.sortOrder - y.sortOrder);
+  const first = sorted.find(sizeInStock) ?? sorted[0];
   if (first === undefined) throw new Error(`${item.name} has no size`);
   return first;
 }
@@ -61,9 +78,16 @@ function firstVariant(item: MenuItem): Variant {
 export const variantOf = (item: MenuItem, variantId: string): Variant =>
   item.variants.find((v) => v.id === variantId) ?? firstVariant(item);
 
+/** The quote's notes about toppings the shop leaves off because they are sold out today. */
+export const soldOutNotes = (warnings: readonly string[] | undefined): string[] =>
+  // An older ordering service may send a quote without the list.
+  (warnings ?? []).filter((w) => w.includes('sold out'));
+
 /** The lowest price an item starts at, for the menu list. */
-export const fromCents = (item: MenuItem): number =>
-  Math.min(...item.variants.map((v) => v.priceCents));
+export const fromCents = (item: MenuItem): number => {
+  const inStock = item.variants.filter(sizeInStock);
+  return Math.min(...(inStock.length > 0 ? inStock : item.variants).map((v) => v.priceCents));
+};
 
 export function groupsOf(menu: Menu, item: MenuItem): Group[] {
   return item.modifierGroupIds
@@ -108,13 +132,26 @@ export function initialSelection(menu: Menu, item: MenuItem): Selection {
   const variant = firstVariant(item);
   const picks: Selection['picks'] = {};
   for (const group of groupsOf(menu, item)) {
-    // Only defaults this size offers: one that is not shown must not fill a place.
-    const offered = new Set(optionsFor(menu, item, variant, group).map((m) => m.id));
+    // Only defaults this size offers and that are in stock: one that is not shown or is
+    // sold out today must not fill a place (the kitchen is told to leave it off).
+    const offered = new Set(
+      optionsFor(menu, item, variant, group)
+        .filter((m) => m.available)
+        .map((m) => m.id),
+    );
     picks[group.id] = group.defaultModifierIds
       .filter((modifierId) => offered.has(modifierId))
       .map((modifierId) => ({ modifierId, portion: 'WHOLE' }));
   }
-  return { itemId: item.id, variantId: variant.id, quantity: 1, picks, removed: [], note: '' };
+  return {
+    itemId: item.id,
+    variantId: variant.id,
+    sizeChosen: item.variants.length <= 1,
+    quantity: 1,
+    picks,
+    removed: [],
+    note: '',
+  };
 }
 
 /** Whether a topping can go on one half: a splittable size, a portionable group and topping. */
@@ -196,14 +233,17 @@ export function withVariant(
           : { ...p, portion: 'WHOLE' as const };
       });
   }
-  return { ...selection, variantId: variant.id, picks };
+  return { ...selection, variantId: variant.id, sizeChosen: true, picks };
 }
 
 /** The required choices still open, by group name, to say what is missing before adding. */
 export function missing(menu: Menu, item: MenuItem, selection: Selection): string[] {
-  return askedGroupsOf(menu, item, selection)
-    .filter((g) => (selection.picks[g.id] ?? []).length < g.minSelect)
-    .map((g) => g.name);
+  return [
+    ...(selection.sizeChosen ? [] : ['A size']),
+    ...askedGroupsOf(menu, item, selection)
+      .filter((g) => (selection.picks[g.id] ?? []).length < g.minSelect)
+      .map((g) => g.name),
+  ];
 }
 
 /**

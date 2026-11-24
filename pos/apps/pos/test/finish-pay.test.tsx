@@ -191,9 +191,14 @@ describe('Finish & pay: one button (wave 17)', () => {
     expect(summary.getAllByText('$8.49').length).toBeGreaterThan(0);
     expect(summary.getByText('$0.83')).toBeTruthy();
     expect(summary.getByText('$9.32')).toBeTruthy();
-    // Done waits for one of the three choices.
+    // Done waits for one of the three choices, and says so (D-7).
+    expect(within(open).getByText('Choose how it is paid')).toBeTruthy();
     expect(doneButton().hasAttribute('disabled')).toBe(true);
     expect(writes()).toEqual([]);
+    // Once a way is chosen the word goes (each way then says what it still needs).
+    fireEvent.click(within(open).getByRole('button', { name: /^On hold/ }));
+    expect(within(open).queryByText('Choose how it is paid')).toBeNull();
+    expect(doneButton().hasAttribute('disabled')).toBe(false);
   });
 
   it('X, Escape and the backdrop go back to the order exactly as it was, at every step', async () => {
@@ -502,6 +507,110 @@ describe('Finish & pay: one button (wave 17)', () => {
     expect(hub.calls.filter((c) => c.url === RECORD || c.url === TENDERS)).toHaveLength(0);
   });
 
+  // R-76: the toast goes away; the terminal is told, so it can keep saying so.
+  it.each([
+    ['Cash', 'CASH'],
+    ['Credit', 'CREDIT'],
+  ] as const)(
+    'with the hub away, %s taken at Done is reported so the terminal can keep a reminder',
+    async (button, tender) => {
+      install();
+      hub.on('POST', SUBMIT, DOWN);
+      const onPaymentTaken = vi.fn();
+      const view = renderEntry({ onPaymentTaken });
+      fireEvent.click(finishButton());
+      await sheet();
+      fireEvent.click(method(button));
+      fireEvent.click(doneButton());
+      await waitFor(() => {
+        expect(view.onSent).toHaveBeenCalledTimes(1);
+      });
+      expect(onPaymentTaken).toHaveBeenCalledTimes(1);
+      // The amount is the hub's quote shown on the sheet, never a sum made here.
+      expect(onPaymentTaken.mock.calls[0]?.[0]).toEqual({
+        orderId: ORDER_ID,
+        method: tender,
+        amountCents: 932,
+        items: ['Bread Sticks'],
+      });
+    },
+  );
+
+  // Independent review, 2026-11-23: Credit may be for part of the total. The reminder must
+  // say what was charged, or "record $9.32" would be read off it when $5.00 was taken.
+  it('with the hub away, a Credit for part of the total is reported as that part', async () => {
+    install();
+    hub.on('POST', SUBMIT, DOWN);
+    const onPaymentTaken = vi.fn();
+    const view = renderEntry({ onPaymentTaken });
+    fireEvent.click(finishButton());
+    await sheet();
+    fireEvent.click(method('Credit'));
+    for (const digit of ['5', '0', '0'])
+      fireEvent.click(screen.getByRole('button', { name: digit }));
+    fireEvent.click(doneButton());
+    await waitFor(() => {
+      expect(view.onSent).toHaveBeenCalledTimes(1);
+    });
+    expect(onPaymentTaken.mock.calls.map((c: unknown[]) => c[0])).toEqual([
+      { orderId: ORDER_ID, method: 'CREDIT', amountCents: 500, items: ['Bread Sticks'] },
+    ]);
+  });
+
+  it('reports no payment taken when the order is put on hold, or when the hub records it', async () => {
+    install();
+    hub.on('POST', SUBMIT, DOWN);
+    const onPaymentTaken = vi.fn();
+    const held = renderEntry({ onPaymentTaken });
+    fireEvent.click(finishButton());
+    await sheet();
+    fireEvent.click(method('On hold'));
+    fireEvent.click(doneButton());
+    await waitFor(() => {
+      expect(held.onSent).toHaveBeenCalledTimes(1);
+    });
+    expect(onPaymentTaken).not.toHaveBeenCalled();
+    held.unmount();
+
+    hub = new FakeHub();
+    install();
+    renderEntry({ onPaymentTaken });
+    fireEvent.click(finishButton());
+    await sheet();
+    fireEvent.click(method('Cash'));
+    fireEvent.click(doneButton());
+    await waitFor(() => {
+      expect(recordCalls()).toHaveLength(1);
+    });
+    expect(onPaymentTaken).not.toHaveBeenCalled();
+  });
+
+  // A planted bug survived without this: the same branch handles "queued" and "nothing owed".
+  it('reports no payment taken when the hub took the order and nothing is owed on it', async () => {
+    install();
+    hub.on('POST', SUBMIT, () => {
+      snapshot = {
+        ...snapshot,
+        revision: snapshot.revision + 1,
+        fulfillmentStatus: 'ACCEPTED',
+        displayNumber: 7,
+        paymentStatus: 'PAID',
+      };
+      return { status: 200, body: snapshot };
+    });
+    const onPaymentTaken = vi.fn();
+    const view = renderEntry({ onPaymentTaken });
+    fireEvent.click(finishButton());
+    await sheet();
+    fireEvent.click(method('Cash'));
+    fireEvent.click(doneButton());
+    expect(await screen.findByText('Nothing is left to pay on this order.')).toBeTruthy();
+    await waitFor(() => {
+      expect(view.onSent).toHaveBeenCalledTimes(1);
+    });
+    expect(onPaymentTaken).not.toHaveBeenCalled();
+  });
+
   it('changes still waiting for the hub: only On hold can be chosen', async () => {
     install();
     const client = createOrderClient(memoryOutbox());
@@ -554,6 +663,61 @@ describe('Finish & pay: one button (wave 17)', () => {
     expect(group.queryByRole('button', { name: /^Cash/ })).toBeNull();
     expect(group.getByRole('button', { name: /^Credit/ })).toBeTruthy();
     expect(group.getByRole('button', { name: /^On hold/ })).toBeTruthy();
+  });
+
+  it('a delivery on no run: the hub says the counter may take its cash, so Cash is offered (Q-83)', async () => {
+    snapshot = startingOrder({ fulfillment: { type: 'DELIVERY' } });
+    install();
+    hub.on('GET', TENDERS, () => ({
+      status: 200,
+      body: {
+        payments: [],
+        dueCents: snapshot.quote.ok ? snapshot.quote.totalCents : 0,
+        orderRevision: snapshot.revision,
+        counterCashAllowed: true,
+      },
+    }));
+    const view = renderEntry();
+    fireEvent.click(finishButton());
+    await sheet();
+    await waitFor(() => {
+      expect(method('Cash')).toBeTruthy();
+    });
+    expect(
+      screen.queryByText('This delivery has left with its driver, who collects its cash.'),
+    ).toBeNull();
+    fireEvent.click(method('Cash'));
+    fireEvent.click(doneButton());
+    await waitFor(() => {
+      expect(view.onSent).toHaveBeenCalledTimes(1);
+    });
+    expect(recordCalls()[0]?.body).toMatchObject({ tender: 'CASH', tenderedCents: 932 });
+  });
+
+  it('a delivery a driver has: the hub says no, so no Cash, with one plain line why', async () => {
+    snapshot = startingOrder({ fulfillment: { type: 'DELIVERY' } });
+    install();
+    hub.on('GET', TENDERS, () => ({
+      status: 200,
+      body: {
+        payments: [],
+        dueCents: 932,
+        orderRevision: snapshot.revision,
+        counterCashAllowed: false,
+      },
+    }));
+    renderEntry();
+    fireEvent.click(finishButton());
+    await sheet();
+    expect(
+      await screen.findByText('This delivery has left with its driver, who collects its cash.'),
+    ).toBeTruthy();
+    const group = within(screen.getByRole('group', { name: 'How it is paid' }));
+    expect(group.queryByRole('button', { name: /^Cash/ })).toBeNull();
+    expect(group.getByRole('button', { name: /^Credit/ })).toBeTruthy();
+    // F1 does not choose Cash either.
+    fireEvent.keyDown(window, { key: 'F1' });
+    expect(doneButton().hasAttribute('disabled')).toBe(true);
   });
 
   it('without the payment permission only On hold is offered', async () => {
@@ -830,7 +994,8 @@ describe('Finish & pay: review fixes (wave 17)', () => {
         return result;
       },
     };
-    const view = renderEntry({ client });
+    const onPaymentTaken = vi.fn();
+    const view = renderEntry({ client, onPaymentTaken });
     fireEvent.click(finishButton());
     await sheet();
     fireEvent.click(method('Cash'));
@@ -841,6 +1006,10 @@ describe('Finish & pay: review fixes (wave 17)', () => {
     expect(screen.getByText('Payment NOT recorded')).toBeTruthy();
     expect(screen.getByText(/Record the payment from Orders \(F9\)/)).toBeTruthy();
     expect(hub.calls.filter((c) => c.url === RECORD || c.url === TENDERS)).toHaveLength(0);
+    // R-76: the money was taken whoever is signed in now, so the terminal is told.
+    expect(onPaymentTaken.mock.calls.map((c: unknown[]) => c[0])).toEqual([
+      { orderId: ORDER_ID, method: 'CASH', amountCents: 932, items: ['Bread Sticks'] },
+    ]);
   });
 
   it('Escape on the change due goes on to the next order, as Next order does', async () => {

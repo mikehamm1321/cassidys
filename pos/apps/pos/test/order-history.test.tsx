@@ -10,6 +10,7 @@ import { OrderHistorySheet } from '../src/customers/OrderHistorySheet';
 import { getCustomerOrders, getRepeatPreview } from '../src/api/order-history';
 import { ApiError } from '../src/api';
 import { localFromSnapshot } from '../src/sync';
+import { forgetShopTimeZone, rememberShopTimeZone } from '../src/shell/shopTime';
 import { draftSnapshot, pricedLine } from './fake-hub';
 
 vi.mock('../src/api/order-history', () => ({
@@ -95,6 +96,29 @@ const review = async () => {
 };
 
 describe('customer order history and repeat review', () => {
+  it('lists an order taken ahead before it has a number, by its day and time (Q-79)', async () => {
+    rememberShopTimeZone('America/Los_Angeles');
+    const source = history.orders[0];
+    if (source === undefined) throw new Error('no history order');
+    vi.mocked(getCustomerOrders).mockResolvedValueOnce({
+      orders: [
+        {
+          ...source,
+          displayNumber: null,
+          businessDate: null,
+          scheduledAt: '2026-11-22T02:00:00.000Z',
+          fulfillmentStatus: 'ACCEPTED',
+        },
+      ],
+      nextCursor: null,
+    });
+    mount();
+    expect(await screen.findByText('Order for Sat Nov 21, 6:00 PM')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Review order Sat 6:00 PM' })).toBeTruthy();
+    expect(screen.queryByText(/#null|#—/)).toBeNull();
+    forgetShopTimeZone();
+  });
+
   it('passes the exact cursor to the next page and labels cancellations without permitting repeat', async () => {
     vi.mocked(getCustomerOrders)
       .mockResolvedValueOnce(history)

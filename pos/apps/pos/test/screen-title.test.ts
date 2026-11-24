@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LocalOrder } from '../src/outbox/types';
 import { screenTitle } from '../src/shell/screens';
+import { forgetShopTimeZone, rememberShopTimeZone } from '../src/shell/shopTime';
 import { formatAddOn, formatCents } from '../src/builder/format';
 
 const order = (snapshot: unknown, queued = 0) =>
@@ -21,6 +22,19 @@ describe('header titles fit beside the status lights', () => {
       'New order',
     );
     expect(screenTitle(order(undefined, 2))).toBe('New order · waiting for hub');
+  });
+
+  it('names a sent order for a later day by its day, time and customer, never "New order"', () => {
+    rememberShopTimeZone('America/Los_Angeles');
+    const ahead = {
+      displayNumber: null,
+      submittedAt: '2026-11-19T22:00:00.000Z',
+      fulfillmentStatus: 'ACCEPTED',
+      fulfillment: { type: 'PICKUP', scheduledAt: '2026-11-22T02:00:00.000Z' },
+      customer: { name: 'Dana' },
+    };
+    expect(screenTitle(order(ahead))).toBe('Order Sat 6:00 PM · Dana · accepted');
+    forgetShopTimeZone();
   });
 
   it('keeps the number and the status once the order has a number', () => {

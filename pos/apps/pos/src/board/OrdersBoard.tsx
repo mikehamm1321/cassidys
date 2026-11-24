@@ -10,15 +10,19 @@ import { Button, Sheet, useToast } from '@cassidys/ui';
 import { ApiError, describeError, fulfillmentAction, getOrder, listOrders } from '../api';
 import { money } from '../order/menuView';
 import { kitchenText } from '../order/ticketView';
-import type { LocalOrder } from '../outbox/types';
+import type { LocalOrder, TakenPayment } from '../outbox/types';
+import { takenBadge, takenFor } from '../payments/takenPayments';
 import { localFromSnapshot } from '../sync';
-import { EDITABLE_STATUSES } from '@cassidys/domain';
+import { payable } from '../order/finish/useFinishPay';
+import { EDITABLE_STATUSES, orderLabel } from '@cassidys/domain';
 import { formatShopTime, rememberShopTimeZone, shopTimeZone } from '../shell/shopTime';
-import { businessToday, formatBusinessDate, groupByBusinessDay } from './businessDay';
-import { STATUS_LABEL, TYPE_LABEL, boardActions, owedLabel } from './actions';
+import { boardDay, businessToday, formatBusinessDate, groupByBusinessDay } from './businessDay';
+import { STATUS_LABEL, TYPE_LABEL, boardActions, owedLabel, stepsForOthers } from './actions';
 import { PaymentRecordSheet } from '../order/PaymentRecordSheet';
 import { OnlineOrderingSwitch } from '../online/OnlineOrderingSwitch';
 import { ReceiptButton } from '../printing/ReceiptButton';
+import { CounterRowLine, CounterSheetList, counterSpoken } from './CounterItems';
+import { CANCEL_AFTER_SALE_FROM, CancelAfterSale } from './CancelAfterSale';
 
 /** What the payment state of a finished order reads as on the board's order sheet. */
 const PAYMENT_LABEL: Partial<Record<OrderSnapshot['paymentStatus'], string>> = {
@@ -26,6 +30,10 @@ const PAYMENT_LABEL: Partial<Record<OrderSnapshot['paymentStatus'], string>> = {
   PARTIALLY_REFUNDED: 'Paid, part refunded',
   REFUNDED: 'Refunded',
 };
+
+/** A cancelled order that still holds recorded money: its payment record stays one tap away. */
+const holdsMoney = (s: OrderSnapshot): boolean =>
+  s.fulfillmentStatus === 'CANCELLED' && ['PAID', 'PARTIALLY_PAID'].includes(s.paymentStatus);
 
 /** "Unpaid" or "Partly paid" (owedLabel), one style family: `pos-board-owed`. */
 function OwedWord({ label, kind }: { label: string | null; kind: 'small' | 'span' }) {
@@ -94,7 +102,21 @@ const FINISHED: readonly FulfillmentStatus[] = [
 ];
 // Times follow the shop (shell/shopTime), whichever zone this terminal is set to.
 const clock = (iso: string, timeZone?: string): string => formatShopTime(iso, timeZone);
-const number = (n: number | null): string => (n === null ? '—' : `#${String(n)}`);
+/** "#57", or before an order taken ahead has its number (Q-79): "Sat 6:00 PM · Dana". */
+const number = (o: OrderSummary): string =>
+  orderLabel(
+    { displayNumber: o.displayNumber, scheduledAt: o.scheduledAt, customerName: o.customerName },
+    { timeZone: shopTimeZone(o.scheduleTimeZone) },
+  );
+const snapshotLabel = (s: OrderSnapshot, zone?: string): string =>
+  orderLabel(
+    {
+      displayNumber: s.displayNumber,
+      scheduledAt: s.fulfillment.scheduledAt,
+      customerName: s.customer?.name,
+    },
+    { timeZone: shopTimeZone(zone) },
+  );
 const calendar = (iso: string, zone?: string): string => {
   const timeZone = shopTimeZone(zone);
   return new Date(iso).toLocaleDateString('en-US', {
@@ -123,7 +145,8 @@ export interface OrdersBoardProps {
   pollMs?: number | undefined;
   /** An order the hub still lets staff edit (draft or sent) opens in the order screen. */
   /** `filter`: the tab it was opened from, to come back to. */
-  onOpenOrder: (order: LocalOrder, filter: StatusFilter) => void;
+  /** `how` "pay": straight to the order's pay sheet (D-6: Pay on an order that still owes). */
+  onOpenOrder: (order: LocalOrder, filter: StatusFilter, how?: 'pay') => void;
   onBack: () => void;
   /** PAYMENT_RECORD: a completed order shows Payment (what was recorded, and refunds). */
   canSeePayments?: boolean | undefined;
@@ -135,8 +158,12 @@ export interface OrdersBoardProps {
   canPauseOnline?: boolean | undefined;
   /** DELIVERY_RUN_MANAGE: only a manager switches website delivery on or off. */
   canSwitchWebDelivery?: boolean | undefined;
+  /** The signed-in person's permissions: only the steps they may take are offered (Q-83). */
+  permissions?: readonly string[] | undefined;
   /** The current time, for telling today from earlier days. Tests hand in a fixed one. */
   now?: (() => Date) | undefined;
+  /** R-76: payments taken on this terminal while the hub was away, not recorded yet. */
+  takenPayments?: readonly TakenPayment[] | undefined;
 }
 
 /**
@@ -157,11 +184,20 @@ export function OrdersBoard({
   onlineOrdering = false,
   canPauseOnline = false,
   canSwitchWebDelivery = false,
+  permissions,
   now = () => new Date(),
+  takenPayments = [],
 }: OrdersBoardProps) {
+  /** "Cash taken, not recorded" for an order with such a note (R-76), else nothing. */
+  const takenWords = (orderId: string): string | undefined => {
+    const taken = takenFor(takenPayments, orderId);
+    return taken === undefined ? undefined : takenBadge(taken);
+  };
   const toast = useToast();
   /** The completed order whose payment record is open (in place of its order sheet). */
   const [paymentOf, setPaymentOf] = useState<OrderSnapshot | null>(null);
+  /** The order being cancelled after it left or was finished (Q-81): reason, then manager PIN. */
+  const [cancelOf, setCancelOf] = useState<OrderSnapshot | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialFilter);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('ALL');
@@ -218,10 +254,11 @@ export function OrdersBoard({
   );
 
   // Today's business day first, then the days before it (never hidden, never merged in).
-  const groups = groupByBusinessDay(
-    visible,
-    businessToday(now(), visible.find((o) => o.scheduleTimeZone !== undefined)?.scheduleTimeZone),
+  const today = businessToday(
+    now(),
+    visible.find((o) => o.scheduleTimeZone !== undefined)?.scheduleTimeZone,
   );
+  const groups = groupByBusinessDay(visible, today);
 
   const entries = [
     ...groups.today.map((o) => ({ o, earlier: false })),
@@ -245,7 +282,7 @@ export function OrdersBoard({
     try {
       const next = await fulfillmentAction(snapshot.id, snapshot.revision, action);
       setDetail((d) => (d === null ? d : { ...d, snapshot: next, busy: false }));
-      toast.show({ kind: 'success', title: `Order ${number(next.displayNumber)}: ${label}` });
+      toast.show({ kind: 'success', title: `Order ${snapshotLabel(next)}: ${label}` });
       void load();
     } catch (e) {
       // A stale revision means another terminal moved it: show the fresh state, keep the sheet.
@@ -262,6 +299,24 @@ export function OrdersBoard({
         message: describeError(e),
       });
     }
+  };
+
+  /** Cancelled after the sale: the money given back is recorded next, on the payment record. */
+  const cancelledAfterSale = (next: OrderSnapshot) => {
+    setCancelOf(null);
+    setDetail((d) => (d?.summary.id === next.id ? { ...d, snapshot: next, busy: false } : d));
+    toast.show({ kind: 'success', title: `Order ${snapshotLabel(next)} cancelled` });
+    if (holdsMoney(next)) {
+      if (canSeePayments) setPaymentOf(next);
+      else
+        toast.show({
+          kind: 'info',
+          title: 'This order was paid',
+          message: 'Ask a manager to record the money given back.',
+          durationMs: 0,
+        });
+    }
+    void load();
   };
 
   // Esc goes back to the order-type screen when no sheet is open (BLUEPRINT §13.4).
@@ -383,12 +438,12 @@ export function OrdersBoard({
                 type="button"
                 className={`pos-board-row ui-target${earlier ? ' pos-board-row-earlier' : ''}`}
                 aria-describedby={earlier ? `pos-board-day-${o.id}` : undefined}
-                aria-label={`Order ${number(o.displayNumber)}, ${o.channel === 'AI_PHONE' ? 'AI phone order, ' : o.channel === 'WEB' ? 'Web order, ' : ''}${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${owedPart(o)}${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}`}
+                aria-label={`Order ${number(o)}, ${o.channel === 'AI_PHONE' ? 'AI phone order, ' : o.channel === 'WEB' ? 'Web order, ' : ''}${TYPE_LABEL[o.fulfillmentType]}, ${STATUS_LABEL[o.fulfillmentStatus]}, ${owedPart(o)}${takenWords(o.id) === undefined ? '' : `${(takenWords(o.id) ?? '').toLowerCase()}, `}${o.totalCents === null ? 'Price not ready' : money(o.totalCents)}${counterSpoken(o)}`}
                 onClick={() => {
                   void open(o);
                 }}
               >
-                <span className="pos-board-number">{number(o.displayNumber)}</span>
+                <span className="pos-board-number">{number(o)}</span>
                 <span className="pos-board-type">
                   {TYPE_LABEL[o.fulfillmentType]}
                   {o.channel === 'AI_PHONE' && <small className="pos-board-ai"> · AI phone</small>}
@@ -399,11 +454,17 @@ export function OrdersBoard({
                 >
                   {STATUS_LABEL[o.fulfillmentStatus]}
                   <OwedWord label={owedLabel(o.fulfillmentStatus, o.paymentStatus)} kind="small" />
+                  {takenWords(o.id) !== undefined && (
+                    <small className="pos-board-owed pos-board-unpaid pos-board-taken">
+                      {' '}
+                      · {takenWords(o.id)}
+                    </small>
+                  )}
                 </span>
                 <span className="pos-board-time">
-                  {earlier && o.businessDate !== null && (
+                  {earlier && (
                     <strong className="pos-board-day" id={`pos-board-day-${o.id}`}>
-                      {formatBusinessDate(o.businessDate)}
+                      {formatBusinessDate(boardDay(o, today))}
                     </strong>
                   )}
                   {o.scheduledAt === null
@@ -434,6 +495,7 @@ export function OrdersBoard({
                 <span className="pos-board-total">
                   {o.totalCents === null ? 'Price not ready' : money(o.totalCents)}
                 </span>
+                <CounterRowLine order={o} />
               </button>
             </li>
           </Fragment>
@@ -472,14 +534,32 @@ export function OrdersBoard({
           }}
         />
       )}
-      {detail !== null && paymentOf === null && (
+      {cancelOf !== null && (
+        <CancelAfterSale
+          key={cancelOf.id}
+          order={cancelOf}
+          onCancelled={cancelledAfterSale}
+          onClose={() => {
+            setCancelOf(null);
+            // Refused or closed: show the order as the hub has it now.
+            const id = cancelOf.id;
+            void getOrder(id).then(
+              (next) => {
+                setDetail((d) => (d?.summary.id === next.id ? { ...d, snapshot: next } : d));
+              },
+              () => undefined,
+            );
+          }}
+        />
+      )}
+      {detail !== null && paymentOf === null && cancelOf === null && (
         <Sheet
           open
           side="right"
           onClose={() => {
             setDetail(null);
           }}
-          title={`Order ${number(detail.summary.displayNumber)} · ${TYPE_LABEL[detail.summary.fulfillmentType]}`}
+          title={`Order ${number(detail.summary)} · ${TYPE_LABEL[detail.summary.fulfillmentType]}`}
           actions={
             <>
               {snapshot !== undefined && EDITABLE_STATUSES.includes(snapshot.fulfillmentStatus) && (
@@ -494,8 +574,29 @@ export function OrdersBoard({
                   {snapshot.fulfillmentStatus === 'DRAFT' ? 'Open draft' : 'Edit order'}
                 </Button>
               )}
+              {/* D-6: paying at pickup is the most common thing done from here. The order
+                  opens with its pay sheet; the hub still decides what is due. */}
+              {canSeePayments &&
+                snapshot !== undefined &&
+                EDITABLE_STATUSES.includes(snapshot.fulfillmentStatus) &&
+                payable(localFromSnapshot(snapshot)) && (
+                  <Button
+                    size="lg"
+                    variant="primary"
+                    onClick={() => {
+                      setDetail(null);
+                      onOpenOrder(localFromSnapshot(snapshot), statusFilter, 'pay');
+                    }}
+                  >
+                    Pay
+                  </Button>
+                )}
               {snapshot !== undefined &&
-                boardActions(snapshot.fulfillmentStatus, snapshot.fulfillment.type).map((step) => (
+                boardActions(
+                  snapshot.fulfillmentStatus,
+                  snapshot.fulfillment.type,
+                  permissions,
+                ).map((step) => (
                   <Button
                     key={step.action}
                     size="lg"
@@ -509,8 +610,10 @@ export function OrdersBoard({
                   </Button>
                 ))}
               {canSeePayments &&
-                snapshot?.fulfillmentStatus === 'COMPLETED' &&
-                PAYMENT_LABEL[snapshot.paymentStatus] !== undefined && (
+                snapshot !== undefined &&
+                ((snapshot.fulfillmentStatus === 'COMPLETED' &&
+                  PAYMENT_LABEL[snapshot.paymentStatus] !== undefined) ||
+                  holdsMoney(snapshot)) && (
                   <Button
                     size="lg"
                     variant="secondary"
@@ -526,6 +629,19 @@ export function OrdersBoard({
                 snapshot.fulfillmentStatus !== 'DRAFT' &&
                 snapshot.fulfillmentStatus !== 'CANCELLED' && (
                   <ReceiptButton key={snapshot.id} orderId={snapshot.id} />
+                )}
+              {snapshot !== undefined &&
+                CANCEL_AFTER_SALE_FROM.includes(snapshot.fulfillmentStatus) && (
+                  <Button
+                    size="lg"
+                    variant="danger"
+                    disabled={detail.busy}
+                    onClick={() => {
+                      setCancelOf(snapshot);
+                    }}
+                  >
+                    Cancel order (manager)
+                  </Button>
                 )}
               <Button
                 size="lg"
@@ -573,6 +689,22 @@ export function OrdersBoard({
                   <span> · {snapshot.fulfillment.note}</span>
                 )}
               </p>
+              {stepsForOthers(
+                snapshot.fulfillmentStatus,
+                snapshot.fulfillment.type,
+                permissions,
+              ).map((line) => (
+                <p key={line} className="pos-muted">
+                  {line}
+                </p>
+              ))}
+              {/* The board's latest row for it: the hub's list follows edits and steps. */}
+              <CounterSheetList
+                order={{
+                  ...(orders?.find((o) => o.id === detail.summary.id) ?? detail.summary),
+                  fulfillmentStatus: snapshot.fulfillmentStatus,
+                }}
+              />
               {snapshot.quote.ok ? (
                 <>
                   <ul className="pos-board-detail-lines">

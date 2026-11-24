@@ -26,3 +26,12 @@ export {
   type CustomerRequirementRefusal,
   type OrderRules,
 } from './customer-rule';
+export {
+  deliveryOrderLabel,
+  forLaterBusinessDay,
+  numberingDecision,
+  orderLabel,
+  promisedTime,
+  type NumberingDecision,
+  type NumberingShop,
+} from './numbering';

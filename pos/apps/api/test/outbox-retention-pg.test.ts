@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, HUB_SENSITIVE_LOG_KEYS, resetAndMigrate, type Db } from '@cassidys/database';
 import { ensureTestDatabase, fakeClock, testDatabaseBaseUrl } from '@cassidys/testing';
@@ -23,6 +24,14 @@ describe('worker service log redaction', () => {
     // The hub censors each key at the top and three levels down; the list is shared.
     const keys = REDACT_PATHS.filter((p) => !p.includes('.') && !p.includes('['));
     expect([...keys].sort()).toEqual([...HUB_SENSITIVE_LOG_KEYS].sort());
+  });
+
+  it('is one list, not two kept alike: the hub`s logging names no key of its own', () => {
+    // Quality review 2026-11-15: logging.ts held a copy, and only the test above tied them.
+    const source = readFileSync(new URL('../src/logging.ts', import.meta.url), 'utf8');
+    expect(source).toContain('HUB_SENSITIVE_LOG_KEYS');
+    for (const key of HUB_SENSITIVE_LOG_KEYS)
+      expect(source, key).not.toMatch(new RegExp(`['"]${key}['"]`));
   });
 });
 

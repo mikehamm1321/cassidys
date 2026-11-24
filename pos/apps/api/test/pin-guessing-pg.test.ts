@@ -52,6 +52,7 @@ describe.skipIf(!base)('PIN and pairing-code guessing (M10-T01)', () => {
           payload: { pin },
         }),
       {
+        token,
         clock: (pin: string) =>
           app.inject({
             method: 'POST',
@@ -267,5 +268,74 @@ describe.skipIf(!base)('PIN and pairing-code guessing (M10-T01)', () => {
       headers: staff.owner.headers,
     });
     expect((await register(fresh.json<PairingCodeResponse>().pairingCode)).statusCode).toBe(201);
+  });
+
+  // A6-06: "that PIN is already in use" is a right guess at someone's PIN. Staff rights would
+  // otherwise let anyone learn every PIN by trying, unseen and without limit.
+  it('a PIN refused as already in use spends the terminal budget and is recorded', async () => {
+    staff = await refreshLogins(app, staff);
+    const attempt = await terminal('Staff screen');
+    const signedIn = await attempt(PINS.owner);
+    expect(signedIn.statusCode).toBe(201);
+    const { token } = signedIn.json<{ token: string }>();
+    const device = await db
+      .selectFrom('devices')
+      .select('id')
+      .where('name', '=', 'Staff screen')
+      .executeTakeFirstOrThrow();
+    const setPin = (pin: string) =>
+      app.inject({
+        method: 'POST',
+        url: `/v1/staff/${staff.cashier.employeeId}/pin`,
+        headers: { authorization: `Bearer ${token}`, 'x-device-token': attempt.token },
+        payload: { pin },
+      });
+    const tries = async () =>
+      (
+        await db
+          .selectFrom('devices')
+          .select('failed_pin_attempts')
+          .where('id', '=', device.id)
+          .executeTakeFirstOrThrow()
+      ).failed_pin_attempts;
+    // A PIN nobody else has is no guess: it costs nothing, however often.
+    for (let i = 0; i < 6; i++) expect((await setPin(PINS.cashier)).statusCode).toBe(204);
+    expect(await tries()).toBe(0);
+    // Wrong sign-ins and "in use" answers share one budget: two plus three lock the terminal.
+    for (let i = 0; i < 2; i++) expect(code(await attempt('9999'))).toBe('PIN_INVALID');
+    for (let i = 0; i < 2; i++) expect(code(await setPin(PINS.manager))).toBe('PIN_IN_USE');
+    const locked = await setPin(PINS.manager);
+    expect(locked.statusCode).toBe(423);
+    expect(code(locked)).toBe('DEVICE_LOCKED');
+    // Locked for every PIN on that terminal, including a free one and a sign-in.
+    expect(code(await setPin(PINS.cashier))).toBe('DEVICE_LOCKED');
+    expect((await attempt(PINS.owner)).statusCode).toBe(423);
+    const rejected = await db
+      .selectFrom('audit_logs')
+      .select(['actor_employee_id', 'details'])
+      .where('device_id', '=', device.id)
+      .where('action', '=', 'PIN_REJECTED')
+      .orderBy('occurred_at')
+      .execute();
+    const inUse = rejected.filter(
+      (r) => (r.details as { source: string }).source === 'STAFF_PIN_SET',
+    );
+    expect(inUse).toHaveLength(3);
+    for (const r of inUse) {
+      expect(r.actor_employee_id).toBe(staff.owner.employeeId);
+      expect(r.details).toMatchObject({
+        reason: 'PIN_IN_USE',
+        targetEmployeeId: staff.cashier.employeeId,
+      });
+    }
+    expect(JSON.stringify(rejected)).not.toContain(PINS.manager); // never the PIN itself
+    expect(
+      await db
+        .selectFrom('audit_logs')
+        .select('id')
+        .where('device_id', '=', device.id)
+        .where('action', '=', 'DEVICE_LOCKED')
+        .execute(),
+    ).toHaveLength(1);
   });
 });

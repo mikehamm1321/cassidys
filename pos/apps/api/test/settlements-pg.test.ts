@@ -217,6 +217,10 @@ describe.skipIf(!base)('card settlement API (M6-T13)', () => {
 
   it('refuses card data, unknown fields, future days and bad files without echoing them', async () => {
     const card = '4111111111111111';
+    // The answer without its request id: a random id can hold "4111" by chance (it did once,
+    // "…74111a…", and failed a full check), and it is never the card number.
+    const said = (res: { body: string }) =>
+      res.body.replace(/"requestId":"[^"]*"/, '"requestId":""');
     for (const payload of [
       { expectedRevision: 0, batches: [{ ...batch, batchRef: card }] },
       { expectedRevision: 0, batches: [{ ...batch, terminal: '4111 1111 1111 1111' }] },
@@ -225,8 +229,8 @@ describe.skipIf(!base)('card settlement API (M6-T13)', () => {
     ]) {
       const res = await post(`/v1/settlements/${DAY}`, payload);
       expect(res.statusCode).toBe(400);
-      expect(res.body).not.toContain('4111');
-      expect(res.body).not.toContain('A Person');
+      expect(said(res)).not.toContain('4111');
+      expect(said(res)).not.toContain('A Person');
     }
     expect((await get('/v1/settlements/2026-11-11')).statusCode).toBe(400);
     expect((await get('/v1/settlements/not-a-date')).statusCode).toBe(400);
@@ -241,7 +245,7 @@ describe.skipIf(!base)('card settlement API (M6-T13)', () => {
     expect(refused.json()).toMatchObject({
       error: { code: 'SETTLEMENT_IMPORT_REFUSED', details: { line: 3 } },
     });
-    expect(refused.body).not.toContain('4111');
+    expect(said(refused)).not.toContain('4111');
     const strict = await post(`/v1/settlements/${DAY}/import`, {
       expectedRevision: 0,
       format: 'synthetic-batch-v1',

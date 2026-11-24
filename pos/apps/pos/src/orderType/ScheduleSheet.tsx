@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Button, Sheet } from '@cassidys/ui';
+import { shopTimeZone } from '../shell/shopTime';
 import { datetimeLocalToIso, nowAsDatetimeLocal } from './localIso';
 
 export interface ScheduleSheetProps {
   open: boolean;
   busy: boolean;
   onClose: () => void;
-  /** ISO 8601 with the browser's offset. */
+  /** ISO 8601 with the shop's offset (the hub's zone; the terminal's until it is known). */
   onSubmit: (scheduledAt: string) => void;
   /** The confirm button's words (the main menu starts an order; Finish order goes on). */
   submitLabel?: string | undefined;
@@ -26,14 +27,21 @@ export function ScheduleSheet({
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);
 
+  const zone = shopTimeZone();
+  const typed = value === '' ? undefined : datetimeLocalToIso(value, zone);
+
   const submit = () => {
-    const iso = datetimeLocalToIso(value);
-    if (iso === undefined) {
-      setError('Pick a date and time.');
+    const chosen = datetimeLocalToIso(value, zone);
+    if (!chosen.ok) {
+      setError(
+        chosen.reason === 'gap'
+          ? 'That time does not exist on this day: the clocks go forward.'
+          : 'Pick a date and time.',
+      );
       return;
     }
     setError(undefined);
-    onSubmit(iso);
+    onSubmit(chosen.iso);
   };
 
   return (
@@ -62,7 +70,7 @@ export function ScheduleSheet({
         <input
           className="pos-input"
           type="datetime-local"
-          min={nowAsDatetimeLocal()}
+          min={nowAsDatetimeLocal(new Date(), zone)}
           step={300}
           value={value}
           onChange={(event) => {
@@ -70,6 +78,11 @@ export function ScheduleSheet({
           }}
         />
       </label>
+      {typed?.ok === true && typed.repeated && (
+        <p className="pos-banner pos-banner-info" role="status">
+          This time comes twice on this day: the clocks go back. The first one is used.
+        </p>
+      )}
       {error !== undefined && (
         <p className="pos-banner pos-banner-error" role="alert">
           {error}

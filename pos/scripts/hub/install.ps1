@@ -19,10 +19,14 @@
 #      passphrase in cert\hub.pass, cert\cassidys-hub-root.cer for the terminals
 #      (scripts\hub\trust-hub.ps1) and .pem for the hub's own programs (NODE_EXTRA_CA_CERTS).
 #   3. The hub's settings in .env (other lines kept, no value printed).
-#   4. Stops the hub and the print service if they run (a re-install), pauses the schedules
-#      (step 9 registers them again); then pnpm install --frozen-lockfile, pnpm build, the
-#      printer helper.
+#   4. A backup of the database, if it exists yet (pre-upgrade-<db>_<time>.dump, kept 30 days),
+#      before anything is stopped or migrated. Then stops the hub and the print service if they
+#      run (a re-install), pauses the schedules (step 9 registers them again); then pnpm install
+#      --frozen-lockfile, pnpm build, the printer helper.
 #   5. pnpm db:migrate (additive migrations only).
+#   If any step from 4 on fails after the schedules were paused, they are resumed and the hub
+#   and print service started again (as upgrade.ps1 does), so backups and the monitor never
+#   stay off without anyone knowing.
 #   6. Never sleep on mains power (powercfg).
 #   7. Tasks "CassidysPOS Hub" and "CassidysPOS Printing": at boot, as SYSTEM, each through
 #      scripts\hub\run-service.ps1, which restarts the program 10 s after any stop and keeps
@@ -251,13 +255,28 @@ $settings = [ordered]@{
   HUB_URL = "https://localhost$portPart"
   # The folder of pg_dump, pg_restore and psql, for the backups (SYSTEM's PATH lacks it).
   PG_BIN = "$pgBin"
+  # The data folder, where pnpm hub:diagnose finds the logs and writes its bundles.
+  HUB_DATA_DIR = $DataDir
 }
 Step "settings in .env: $($settings.Keys -join ', ') (other lines kept); NODE_EXTRA_CA_CERTS for the hub's programs" {
   foreach ($k in $settings.Keys) { Set-EnvValue $k $settings[$k] }
   [Environment]::SetEnvironmentVariable('NODE_EXTRA_CA_CERTS', $rootPem, 'Machine')
 }
 
+Step 'back up the database first, if it exists (pre-upgrade-<db>_<time>.dump, kept 30 days)' {
+  Push-Location $Repo
+  try {
+    Invoke-Checked 'The backup' { node --env-file-if-exists=.env scripts\backup\backup.mjs --label pre-upgrade --if-exists }
+  } finally { Pop-Location }
+}
+
+# From here to the end: if anything fails after the schedules were paused, the finally below
+# resumes them and starts the hub again, so backups and the monitor do not stay off silently.
+$paused = $false
+$installed = $false
+try {
 Step 'stop the hub and the print service if they run (a re-install), pause the schedules' {
+  $script:paused = $true
   Stop-HubServices $Repo -DataDir $DataDir -PauseSchedules
 }
 
@@ -312,6 +331,20 @@ Step 'backups and the monitor: scripts\backup\install-schedule.ps1' {
 Step 'start the hub and the print service (they keep restarting until the shop is set up)' {
   Start-ScheduledTask -TaskName 'CassidysPOS Hub'
   Start-ScheduledTask -TaskName 'CassidysPOS Printing'
+}
+$installed = $true
+} finally {
+  if ($paused -and -not $installed) {
+    Say 'fail  the install stopped part way: resuming the schedules and starting the hub again'
+    foreach ($t in $PausedTasks) { Enable-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue | Out-Null }
+    Say "resume $($PausedTasks -join ', ')"
+    Remove-Item -Path (Join-Path $DataDir 'logs\*.hold') -Force -ErrorAction SilentlyContinue
+    foreach ($t in @('CassidysPOS Hub', 'CassidysPOS Printing')) {
+      # A first install has no tasks yet; a half-built release may not start: say so, go on.
+      try { Start-ScheduledTask -TaskName $t -ErrorAction Stop; Say "start $t" }
+      catch { Say "note  could not start ${t}: $($_.Exception.Message)" }
+    }
+  }
 }
 
 Say ''

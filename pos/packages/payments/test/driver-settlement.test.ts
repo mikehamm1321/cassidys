@@ -333,3 +333,84 @@ describe('driver settlement projection — prepared for H-PAY review', () => {
     ).toThrow('REASON_REQUIRED');
   });
 });
+
+describe('a $0 bank (Q-82, owner 2026-11-22)', () => {
+  it('is a recorded bank that moves no cash; a $0 hand-in is still refused', () => {
+    const zero = entry({ type: 'BANK_ISSUED', drawerId: 'register', amountCents: 0 });
+    expect(projectDriverSettlement(scope, [zero, sale(1000)])).toMatchObject({
+      cashBalanceCents: 1000,
+    });
+    expect(() => projectDriverSettlement(scope, [zero, handIn(0)])).toThrow(
+      'POSITIVE_CENTS_REQUIRED',
+    );
+    expect(() =>
+      projectDriverSettlement(scope, [
+        entry({ type: 'BANK_ISSUED', drawerId: 'register', amountCents: -1 }),
+      ]),
+    ).toThrow('POSITIVE_CENTS_REQUIRED');
+  });
+
+  // Q-89 (owner, 2026-11-23): money given back while the driver still holds the cash comes
+  // off what the driver hands in.
+  describe('cash returned to a customer out of what the driver holds (Q-89)', () => {
+    const returned = (amountCents: number, paymentId = 'cash-payment') =>
+      entry({ type: 'CASH_RETURNED', paymentId, orderId: 'order', amountCents });
+
+    it('lowers what the driver owes by exactly that much, and touches no drawer and no tip', () => {
+      const earned = tip();
+      const before = projectDriverSettlement(scope, [bank(), sale(18000), earned]);
+      const after = projectDriverSettlement(scope, [bank(), sale(18000), earned, returned(2500)]);
+      expect(before.cashBalanceCents).toBe(20000);
+      expect(after.cashBalanceCents).toBe(17500);
+      expect(after.drawerChanges).toEqual(before.drawerChanges);
+      expect(after.cardTipsOwedCents).toBe(before.cardTipsOwedCents);
+      expect(after.declaredCashTipsCents).toBe(before.declaredCashTipsCents);
+      // In parts, up to the whole payment and no further.
+      expect(
+        projectDriverSettlement(scope, [bank(), sale(18000), returned(2500), returned(15500)])
+          .cashBalanceCents,
+      ).toBe(2000);
+    });
+
+    it('refuses more than that payment brought in, a payment this driver never took, and a zero', () => {
+      expect(() => projectDriverSettlement(scope, [bank(), sale(18000), returned(18001)])).toThrow(
+        'RETURN_EXCEEDS_CAPTURE',
+      );
+      expect(() =>
+        projectDriverSettlement(scope, [bank(), sale(18000), returned(10000), returned(8001)]),
+      ).toThrow('RETURN_EXCEEDS_CAPTURE');
+      // The other payment's room is its own.
+      expect(() =>
+        projectDriverSettlement(scope, [
+          sale(1000, 'small'),
+          sale(9000, 'large'),
+          returned(1001, 'small'),
+        ]),
+      ).toThrow('RETURN_EXCEEDS_CAPTURE');
+      expect(() => projectDriverSettlement(scope, [bank(), returned(100, 'unknown')])).toThrow(
+        'RETURN_WITHOUT_CAPTURE',
+      );
+      // A card tip is not cash the driver holds for the shop.
+      expect(() => projectDriverSettlement(scope, [tip(), returned(100, 'card-payment')])).toThrow(
+        'RETURN_WITHOUT_CAPTURE',
+      );
+      expect(() => projectDriverSettlement(scope, [sale(), returned(0)])).toThrow(
+        'POSITIVE_CENTS_REQUIRED',
+      );
+    });
+
+    it('a capture cannot be taken back once money from it was returned', () => {
+      const captured = sale(18000);
+      expect(() =>
+        projectDriverSettlement(scope, [captured, returned(2500), reverse(captured.id)]),
+      ).toThrow('RETURN_EXCEEDS_CAPTURE');
+    });
+
+    it('a settlement after it expects that much less: the difference is not a shortage', () => {
+      const entries = [bank(), sale(18000), returned(2500)];
+      // The driver hands in what is left: the bank and the sale less the money given back.
+      expect(projectDriverSettlement(scope, [...entries, handIn(17500)]).cashBalanceCents).toBe(0);
+      expect(projectDriverSettlement(scope, entries, 17500).varianceCents).toBe(0);
+    });
+  });
+});

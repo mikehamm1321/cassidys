@@ -26,6 +26,7 @@ import {
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { loginWithPin, seedStaff, staffHeaders, type StaffFixture } from './helpers/staff';
+import { readyDriver } from './helpers/ready-driver';
 
 /**
  * Automatic delivery assignment over HTTP (docs/specifications/AUTO_DISPATCH.md). Every test
@@ -111,6 +112,8 @@ describe.skipIf(!base)('automatic delivery assignment (API)', () => {
         { type: 'OPEN', shiftId, employeeId, bankCents: 0 },
         { actor, key: systemIdGen.next(), canManage: true },
       );
+      // Q-82: only a driver clocked in and given a bank stands in line.
+      await readyDriver(db, { locationId: location, shiftId, employeeId, clock });
       // The first driver opened is back at the shop longest.
       clock.advanceSeconds(1);
       return { employeeId, shiftId, headers };

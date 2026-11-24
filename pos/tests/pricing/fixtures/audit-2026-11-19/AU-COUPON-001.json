@@ -1,0 +1,41 @@
+{
+  "id": "AU-COUPON-001",
+  "description": "OTHER10 entered twice (\"OTHER10\", \" other10 \") discounts once",
+  "status": "placeholder",
+  "tags": ["cassidys:coupon", "coupon:percent"],
+  "notes": [
+    "Codes are trimmed and upper-cased; the repeat is ignored. 10% of 2189 = 218.9 → 219; taxable 1970",
+    "Tax 9.75%: 1970 × 0.0975 = 192.075 → 192; total 2189 − 219 + 192 = 2162"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-17T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ],
+    "couponCodes": ["OTHER10", " other10 "]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2189,
+    "discountCents": 219,
+    "taxCents": 192,
+    "totalCents": 2162,
+    "adjustments": [
+      {
+        "code": "OTHER10",
+        "cents": -219
+      }
+    ]
+  }
+}

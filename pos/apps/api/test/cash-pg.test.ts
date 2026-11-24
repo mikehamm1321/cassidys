@@ -22,6 +22,7 @@ import {
 import { buildApp } from '../src/app';
 import { loadConfig } from '../src/config';
 import { loginWithPin, seedStaff, staffHeaders, type StaffFixture } from './helpers/staff';
+import { readyDriver } from './helpers/ready-driver';
 
 const base = testDatabaseBaseUrl();
 describe.skipIf(!base)('cash HTTP authorization and durable recovery', () => {
@@ -274,6 +275,8 @@ describe.skipIf(!base)('cash HTTP authorization and durable recovery', () => {
       { type: 'OPEN', shiftId: nextShift, employeeId: driver, bankCents: 0 },
       context,
     );
+    // Q-82: a driver leaves only clocked in and with a bank: this shift's is $0.
+    await readyDriver(db, { locationId: location, shiftId: nextShift, employeeId: driver, clock });
     const menus = new MenuStore(db, clock, systemIdGen);
     await menus.saveDraft(location, placeholderMenuInput(location), { updatedBy: null });
     const menuVersionId = (await menus.publish(location)).id;
@@ -343,7 +346,7 @@ describe.skipIf(!base)('cash HTTP authorization and durable recovery', () => {
     const collect = {
       type: 'CAPTURE_CASH',
       shiftId: nextShift,
-      expectedVersion: 0,
+      expectedVersion: 1,
       orderId,
       expectedRevision: 2,
       amountCents: 500,
@@ -353,7 +356,7 @@ describe.skipIf(!base)('cash HTTP authorization and durable recovery', () => {
     const saved = await command(collect, own, 'collect');
     expect(saved.statusCode).toBe(200);
     expect(saved.json()).toMatchObject({
-      version: 1,
+      version: 2,
       orderRevision: 3,
       changeCents: 500,
       remainingCents: 500,
@@ -366,7 +369,7 @@ describe.skipIf(!base)('cash HTTP authorization and durable recovery', () => {
     expect(
       (
         await command(
-          { ...collect, expectedVersion: 1, expectedRevision: 3, amountCents: 501 },
+          { ...collect, expectedVersion: 2, expectedRevision: 3, amountCents: 501 },
           own,
         )
       ).statusCode,
@@ -374,13 +377,13 @@ describe.skipIf(!base)('cash HTTP authorization and durable recovery', () => {
     expect(
       (
         await command(
-          { ...collect, expectedVersion: 1, expectedRevision: 3, tenderedCents: 500 },
+          { ...collect, expectedVersion: 2, expectedRevision: 3, tenderedCents: 500 },
           own,
         )
       ).statusCode,
     ).toBe(200);
     expect(DriverCashViewSchema.parse((await get('/mine')).json())).toMatchObject({
-      cash: { version: 2, projection: { cashBalanceCents: 1000 } },
+      cash: { version: 3, projection: { cashBalanceCents: 1000 } },
       orders: [
         {
           orderId,

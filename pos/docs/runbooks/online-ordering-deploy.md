@@ -24,7 +24,21 @@ waits for Echelon (Q-57). Delivery online is not built yet.
      generator. The same text goes on the shop's hub (step 5).
    - `ORDERING_STATUS_SECRET`: another long random text. It keeps customers' order links
      working if you ever change the hub key.
-   - `TRUST_PROXY`: `true` on Replit (its own proxy stands in front of the app).
+   - `TRUST_PROXY`: `true` on Replit. Replit's own proxy stands in front of the app, and
+     `true` means exactly that one proxy: the service reads the customer's address the proxy
+     added last, so each customer gets their own order limit, and an address a visitor types
+     into the request is not believed. Left out, every customer looks like the proxy and the
+     whole town shares one limit (6 orders a minute). Do not use a larger number unless there
+     really is a second proxy (a CDN) in front, and only if nothing can reach the app except
+     through the proxy. Any other value stops the service at start with a message.
+   - `ORDERING_AGENT_KEY` (only when the AI phone agent should place orders through this
+     service, M7-T13): another long random text, 32 characters or more, **different** from
+     `ORDERING_HUB_KEY` (the service will not start if they match). The same text goes into
+     the phone agent's settings as its hub API key, with this deployment's address as its hub
+     URL. Leave it unset and the agent's routes do not exist.
+   - Optional limits for the agent, only if the hub's own differ: `AI_ORDER_CREATES_PER_MINUTE`
+     (20), `AI_ORDER_QUOTES_PER_MINUTE` (120), `AI_ORDER_MAX_ITEMS` (30),
+     `AI_ORDER_MAX_TOTAL_CENTS` (30000), `AI_ORDER_MAX_WAITING` (10).
 3. **Run command:** `pnpm install --frozen-lockfile && pnpm --filter @cassidys/app-ordering build && pnpm --filter @cassidys/app-cloud-api start`
    with `HOST=0.0.0.0`. Replit provides `PORT`.
 4. **Check:** open `https://<your-app-address>/v1/store`. It answers

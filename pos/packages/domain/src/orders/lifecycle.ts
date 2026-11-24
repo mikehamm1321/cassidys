@@ -1,10 +1,19 @@
-import type { Fulfillment, FulfillmentStatus, PaymentStatus } from '@cassidys/contracts';
+import {
+  AFTER_SALE_STATUSES,
+  type Fulfillment,
+  type FulfillmentStatus,
+  type PaymentStatus,
+} from '@cassidys/contracts';
 
 /**
  * Fulfillment state machine (BLUEPRINT §8.3), as a table (M3-T03).
  *
  *   DRAFT ─submit─► ACCEPTED ─fire─► IN_PRODUCTION ─bump─► READY ─► PICKED_UP / SERVED / OUT_FOR_DELIVERY ─► DELIVERED ─► COMPLETED
  *   cancel from DRAFT…READY; COMPLETED needs payment settled: PAID, COMPED or refunded (§8.3).
+ *   The kitchen screen's last bump is the READY step, and its recall of a ticket takes a READY
+ *   order back to IN_PRODUCTION (Q-91); once the food has left, a recall changes nothing.
+ *   After the food left (PICKED_UP…COMPLETED) a manager may still cancel (Q-81), with its own
+ *   event so reports and the kitchen can tell it from a cancel before the food was made.
  *
  * Payment is a separate machine (§8.4) derived from payments; this table only
  * reads it. Scheduled orders stay ACCEPTED until the worker fires them (M4-T10).
@@ -15,6 +24,7 @@ export type LifecycleEventType =
   | 'OrderSubmitted'
   | 'OrderFired'
   | 'OrderReady'
+  | 'OrderKitchenRecalled'
   | 'OrderPickedUp'
   | 'OrderServed'
   | 'OrderOutForDelivery'
@@ -23,7 +33,8 @@ export type LifecycleEventType =
   | 'OrderDeliveryRetryAuthorized'
   | 'OrderDeliveryCancelled'
   | 'OrderCompleted'
-  | 'OrderCancelled';
+  | 'OrderCancelled'
+  | 'OrderCancelledAfterSale';
 
 interface Transition {
   from: readonly FulfillmentStatus[];
@@ -38,6 +49,8 @@ export const LIFECYCLE: Readonly<Record<LifecycleEventType, Transition>> = {
   OrderSubmitted: { from: ['DRAFT'], to: 'ACCEPTED' },
   OrderFired: { from: ['ACCEPTED'], to: 'IN_PRODUCTION' },
   OrderReady: { from: ['IN_PRODUCTION'], to: 'READY' },
+  // Q-91: the kitchen takes a bumped ticket back while the order is still in the shop.
+  OrderKitchenRecalled: { from: ['READY'], to: 'IN_PRODUCTION' },
   OrderPickedUp: { from: ['READY'], to: 'PICKED_UP', only: ['PICKUP', 'CATERING'] },
   OrderServed: { from: ['READY'], to: 'SERVED', only: ['DINE_IN'] },
   OrderOutForDelivery: { from: ['READY'], to: 'OUT_FOR_DELIVERY', only: ['DELIVERY'] },
@@ -51,6 +64,7 @@ export const LIFECYCLE: Readonly<Record<LifecycleEventType, Transition>> = {
     requiresPayment: true,
   },
   OrderCancelled: { from: ['DRAFT', 'ACCEPTED', 'IN_PRODUCTION', 'READY'], to: 'CANCELLED' },
+  OrderCancelledAfterSale: { from: AFTER_SALE_STATUSES, to: 'CANCELLED' },
 };
 
 /** Statuses in which the cart may still change (revisions after sending create MODIFIED tickets, M4). */

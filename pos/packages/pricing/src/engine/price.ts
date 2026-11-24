@@ -11,7 +11,7 @@ import { computeComplimentary } from './complimentary';
 import { applyCoupons } from './coupons';
 import { ErrorCollector } from './errors';
 import { priceLine, subtotalOf } from './lines';
-import { lastOrderMessage, pastLastOrder, refusesAfterLastOrder } from './last-order';
+import { lastOrderMessage, pastLastOrder, refusesWhenClosed } from './last-order';
 import { indexMenu } from './menu-index';
 import { activePriceOverrides, computeFees, describeHours, isStoreOpen } from './rules';
 import { computeTaxes } from './tax';
@@ -39,16 +39,18 @@ export function price(cart: Cart, menu: MenuDocument, ctx: PricingContext): Quot
   const errors = new ErrorCollector();
   const local = localParts(ctx.at, ctx.timeZone);
 
-  if (!isStoreOpen(menu.hours, local)) {
-    errors.add(
-      'STORE_CLOSED',
-      `The store is ${describeHours(menu.hours, local.day)}; it is ${local.time} now`,
-      { path: 'context.at' },
-    );
-  }
-
-  // Last-order times refuse online and phone-agent orders only; the counter is never blocked.
-  if (refusesAfterLastOrder(ctx.channel)) {
+  // Opening hours and last-order times refuse online and phone-agent orders only. The counter
+  // and a staff-keyed phone order are never blocked: a manager may take a late order or key
+  // one in before opening, and the order screen warns instead (owner, 2026-11-14 for last
+  // orders; the same for the hours since Q-27, 2026-11-23).
+  if (refusesWhenClosed(ctx.channel)) {
+    if (!isStoreOpen(menu.hours, local)) {
+      errors.add(
+        'STORE_CLOSED',
+        `The store is ${describeHours(menu.hours, local.day)}; it is ${local.time} now`,
+        { path: 'context.at' },
+      );
+    }
     const passed = pastLastOrder(menu.lastOrder, local, ctx.fulfillmentType);
     if (passed !== undefined)
       errors.add('STORE_CLOSED', lastOrderMessage(passed), { path: 'context.at' });
@@ -59,11 +61,12 @@ export function price(cart: Cart, menu: MenuDocument, ctx: PricingContext): Quot
   if (errors.hasErrors) return { ok: false, errors: errors.errors };
 
   const overrides = activePriceOverrides(menu, ctx, local);
-  const lines = resolved.map((r) => priceLine(r, index, overrides));
-  const subtotal = subtotalOf(lines);
-
   const adjustments: Adjustment[] = [];
   const warnings: string[] = [];
+  // Sold-out toppings left off a pizza come first: staff must tell the customer (Q-80).
+  const lines = resolved.map((r) => priceLine(r, index, overrides, warnings));
+  const subtotal = subtotalOf(lines);
+
   const combos = priceCombos(comboGroups, lines);
   adjustments.push(...combos.adjustments);
   warnings.push(...combos.warnings);

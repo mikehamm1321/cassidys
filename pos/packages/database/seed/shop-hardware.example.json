@@ -60,9 +60,7 @@
       "printer": "Appetizers printer",
       "routes": [
         { "type": "CATEGORY", "id": "appetizers" },
-        { "type": "CATEGORY", "id": "salads" },
-        { "type": "CATEGORY", "id": "sandwiches" },
-        { "type": "CATEGORY", "id": "sides" }
+        { "type": "CATEGORY", "id": "sandwiches" }
       ]
     },
     {

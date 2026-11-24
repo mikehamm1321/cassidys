@@ -11,6 +11,7 @@ import {
   type Portion,
   type PricingContext,
   type SectionStyle,
+  variantAvailable,
 } from '@cassidys/contracts';
 import { similarNames, type ErrorCollector } from './errors';
 import type { MenuIndex } from './menu-index';
@@ -80,6 +81,22 @@ export function validateCart(
     return resolved;
   }
 
+  // Audit 2026-11-19, A1-05: lines are keyed by id (coupons, combos, the kitchen). A repeated
+  // id merged two lines and credited a percent coupon twice. An id given by position
+  // (`line-2`) counts too.
+  const firstAt = new Map<string, number>();
+  cart.lines.forEach((line, i) => {
+    const id = lineIdOf(line, i);
+    const first = firstAt.get(id);
+    if (first === undefined) firstAt.set(id, i);
+    else
+      errors.add(
+        'LINE_ID_DUPLICATE',
+        `Line ${String(i + 1)} has the same id "${id}" as line ${String(first + 1)}; every line needs its own id`,
+        { path: `lines.${String(i)}.lineId`, lineId: id },
+      );
+  });
+
   cart.lines.forEach((line, i) => {
     const lineId = lineIdOf(line, i);
     const path = `lines.${i}`;
@@ -91,6 +108,15 @@ export function validateCart(
         path: `${path}.variantId`,
         lineId,
         suggestions: item.variants.map((v) => v.id),
+      });
+      return;
+    }
+    // Q-80: a size sold out today ("no more Large dough") is refused by name.
+    if (!variantAvailable(variant)) {
+      errors.add('VARIANT_UNAVAILABLE', `${variant.name} ${item.name} is sold out right now`, {
+        path: `${path}.variantId`,
+        lineId,
+        suggestions: item.variants.filter(variantAvailable).map((v) => v.id),
       });
       return;
     }
@@ -190,11 +216,23 @@ export function validateCart(
         forcePortion: undefined,
         enforceRequired: true,
         ...(sharedGroupIds === undefined ? {} : { lineGroupIds: sharedGroupIds }),
+        ...(sections === undefined
+          ? {}
+          : {
+              sectionRecipes: sections.parts.map((p) => ({
+                portion: p.portion,
+                included: recipeOf(p.item),
+              })),
+            }),
       },
       index,
       errors,
     );
     if (errors.errors.length > errorsBefore) return;
+    if (line.sections !== undefined) {
+      refuseLineToppingInSection(line, path, lineId, index, errors);
+      if (errors.errors.length > errorsBefore) return;
+    }
 
     resolved.push({
       lineId,
@@ -209,6 +247,56 @@ export function validateCart(
   });
 
   return resolved;
+}
+
+/** Halves, thirds and quarters: parts of one family never overlap each other. */
+const PORTION_FAMILY: Record<Portion, string> = {
+  WHOLE: 'WHOLE',
+  LEFT: 'HALVES',
+  RIGHT: 'HALVES',
+  T1: 'THIRDS',
+  T2: 'THIRDS',
+  T3: 'THIRDS',
+  Q1: 'QUARTERS',
+  Q2: 'QUARTERS',
+  Q3: 'QUARTERS',
+  Q4: 'QUARTERS',
+};
+
+/**
+ * Could two portions cover the same part of the pizza? The whole covers every part; parts
+ * of different families (a half and a quarter) have no agreed geometry, so they may.
+ */
+export function portionsOverlap(a: Portion, b: Portion): boolean {
+  return a === b || a === 'WHOLE' || b === 'WHOLE' || PORTION_FAMILY[a] !== PORTION_FAMILY[b];
+}
+
+/**
+ * R-19 across scopes: a topping the split line already has on the whole pizza (or on an
+ * overlapping part) cannot be picked again in a section; it would be charged twice.
+ */
+function refuseLineToppingInSection(
+  line: CartLine,
+  path: string,
+  lineId: string,
+  index: MenuIndex,
+  errors: ErrorCollector,
+): void {
+  line.sections?.parts.forEach((part, k) => {
+    part.modifiers.forEach((m, j) => {
+      const onLine = line.modifiers.find(
+        (l) => l.modifierId === m.modifierId && portionsOverlap(l.portion, part.portion),
+      );
+      if (onLine === undefined) return;
+      const name = index.modifiers.get(m.modifierId)?.name ?? m.modifierId;
+      const where = onLine.portion === 'WHOLE' ? 'the whole pizza' : `the ${onLine.portion} part`;
+      errors.add(
+        'INVALID_ACTION',
+        `${name} is already on ${where}; for more, choose Extra or Double there`,
+        { path: `${path}.sections.parts.${k}.modifiers.${j}.modifierId`, lineId },
+      );
+    });
+  });
 }
 
 function resolveItem(
@@ -228,7 +316,9 @@ function resolveItem(
     });
     return undefined;
   }
-  if (!item.active || !item.available) {
+  // A1-07: a hidden category hides its items everywhere, so a cached cart cannot order them.
+  const categoryHidden = index.categories.get(item.categoryId)?.active === false;
+  if (!item.active || !item.available || categoryHidden) {
     errors.add('ITEM_UNAVAILABLE', `${item.name} is not available right now`, { path, lineId });
     return undefined;
   }
@@ -323,6 +413,14 @@ function resolveSection(
     );
     return undefined;
   }
+  if (!variantAvailable(variant)) {
+    errors.add(
+      'VARIANT_UNAVAILABLE',
+      `${variant.name} ${item.name} is sold out right now, so it cannot be part of one`,
+      { path: `${path}.itemId`, lineId },
+    );
+    return undefined;
+  }
   const before = errors.errors.length;
   const { selectionsByGroup, inapplicableGroupIds } = validateSelections(
     {
@@ -368,6 +466,8 @@ interface SelectionScope {
   lineGroupIds?: ReadonlySet<string>;
   /** Inside a section: the line's own picks, for deciding which conditional groups apply. */
   linePicks?: SelectionsByGroup;
+  /** The whole-pizza scope of a split line: each section's portion and recipe. */
+  sectionRecipes?: readonly { portion: Portion; included: ReadonlySet<string> }[];
 }
 
 /** Per-selection and per-group rules for one scope (the whole item or one section). */
@@ -379,8 +479,8 @@ function validateSelections(
   const { item, included, lineId } = scope;
   const policies = index.menu.policies;
   const selectionsByGroup: SelectionsByGroup = new Map();
-  // R-04: one topping and portion once per scope (more of it is Extra or Double).
-  const seen = new Set<string>();
+  // R-04 / R-19: one topping covers each part of the scope once (more of it is Extra or Double).
+  const seen = new Map<string, Portion[]>();
 
   scope.selections.forEach((sel, j) => {
     const selPath = `${scope.basePath}.${j}`;
@@ -409,23 +509,14 @@ function validateSelections(
       );
       return;
     }
-    if (!modifier.active || !modifier.available) {
+    // Taking a sold-out topping off is always allowed (Q-80): it is what staff will say.
+    if (!modifier.active || (!modifier.available && sel.action !== 'REMOVE')) {
       errors.add('MODIFIER_UNAVAILABLE', `${modifier.name} is not available right now`, {
         path: `${selPath}.modifierId`,
         lineId,
       });
       return;
     }
-    const once = `${modifier.id}|${sel.portion}`;
-    if (seen.has(once)) {
-      errors.add(
-        'INVALID_ACTION',
-        `${modifier.name} is already on this pizza${sel.portion === 'WHOLE' ? '' : ` (${sel.portion})`}; for more, choose Extra or Double`,
-        { path: `${selPath}.modifierId`, lineId },
-      );
-      return;
-    }
-    seen.add(once);
     // Some options exist only in some sizes (Cassidy's: strawberries are Large only).
     if (modifier.sizeKeys !== undefined && !modifier.sizeKeys.includes(scope.sizeKey)) {
       errors.add(
@@ -512,6 +603,20 @@ function validateSelections(
         return;
       }
       const old = index.modifiers.get(sel.replacesModifierId);
+      // A1-02: under MAX_SECTION the whole scope of a split pizza is priced with no recipe,
+      // so a swap there would be a full-price add with no "NO <old>" for the kitchen.
+      if (scope.sectionRecipes !== undefined && policies.splitPricing === 'MAX_SECTION') {
+        const name = old?.name ?? sel.replacesModifierId;
+        const holders = scope.sectionRecipes
+          .filter((r) => r.included.has(sel.replacesModifierId ?? ''))
+          .map((r) => r.portion);
+        errors.add(
+          'INVALID_ACTION',
+          `On a split pizza, swap ${name} for ${modifier.name} on the section that has ${name}, not on the whole pizza`,
+          { path: `${selPath}.modifierId`, lineId, suggestions: holders },
+        );
+        return;
+      }
       if (old === undefined || !included.has(old.id)) {
         errors.add(
           'INVALID_ACTION',
@@ -552,6 +657,19 @@ function validateSelections(
       );
       return;
     }
+
+    // Checked last, so a selection that is wrong on its own reports that first.
+    const earlier = seen.get(modifier.id) ?? [];
+    const clash = earlier.find((p) => portionsOverlap(p, sel.portion));
+    if (clash !== undefined) {
+      errors.add(
+        'INVALID_ACTION',
+        `${modifier.name} is already on this pizza${clash === 'WHOLE' ? '' : ` (${clash})`}; for more, choose Extra or Double`,
+        { path: `${selPath}.modifierId`, lineId },
+      );
+      return;
+    }
+    seen.set(modifier.id, [...earlier, sel.portion]);
 
     const list = selectionsByGroup.get(group.id) ?? [];
     list.push({ modifier: sel, path: selPath });
@@ -595,15 +713,21 @@ function validateSelections(
       selections.filter((s) => s.modifier.action === 'REMOVE').map((s) => s.modifier.modifierId),
     );
     const distinctAdds = new Set(adds.map((s) => s.modifier.modifierId)).size;
+    // Q-80: a default sold out today is left off, so it never fills the minimum.
+    const outDefaults = group.defaultModifierIds.filter(
+      (d) => !removed.has(d) && index.modifiers.get(d)?.available === false,
+    );
     const effectiveCount =
       distinctAdds > 0
         ? distinctAdds
-        : group.defaultModifierIds.filter((d) => !removed.has(d)).length;
+        : group.defaultModifierIds.filter((d) => !removed.has(d) && !outDefaults.includes(d))
+            .length;
     const enforce = scope.enforceRequired || scope.ownGroupIds?.has(group.id) === true;
     if (enforce && effectiveCount < group.minSelect) {
+      const out = distinctAdds > 0 ? [] : outDefaults.map((d) => index.modifiers.get(d)?.name ?? d);
       errors.add(
         'REQUIRED_GROUP_MISSING',
-        `${item.name} needs ${group.minSelect === 1 ? 'a' : group.minSelect} ${group.name.toLowerCase()} choice`,
+        `${item.name} needs ${group.minSelect === 1 ? 'a' : group.minSelect} ${group.name.toLowerCase()} choice${out.length === 0 ? '' : ` (${out.join(', ')} ${out.length === 1 ? 'is' : 'are'} sold out today)`}`,
         {
           path: scope.basePath.replace(/\.modifiers$/, ''),
           lineId,

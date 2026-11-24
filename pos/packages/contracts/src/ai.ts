@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { maskCardNumbers } from './card-numbers';
 import {
   DayOfWeekSchema,
   ItemKindSchema,
@@ -129,7 +130,7 @@ export const AiExternalOrderIdSchema = z
 /** Who called, as the agent heard it; staff confirm it before the order is sent. */
 export const AiOrderCallerSchema = z
   .object({
-    name: z.string().trim().min(1).max(60).optional(),
+    name: z.string().trim().min(1).max(60).transform(maskCardNumbers).optional(),
     phone: z
       .string()
       .trim()
@@ -309,7 +310,10 @@ export type AiClarificationOption = z.infer<typeof AiClarificationOptionSchema>;
  */
 export const AiStoreStatusSchema = z
   .object({
-    /** OPEN and CLOSED follow the published hours; NOT_READY: no menu or no order database. */
+    /**
+     * OPEN and CLOSED follow the published hours and the last-order times (CLOSED also means
+     * "past last orders for tonight"); NOT_READY: no menu or no order database.
+     */
     status: z.enum(['OPEN', 'CLOSED', 'NOT_READY']),
     acceptingOrders: z.boolean(),
     now: z.iso.datetime({ offset: true }),

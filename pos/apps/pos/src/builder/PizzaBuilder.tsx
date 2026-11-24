@@ -30,6 +30,7 @@ import {
   crustChoiceFor,
   crustWord,
   hasSize,
+  sizeSoldOut,
   itemName,
   itemOf,
   modifiersIn,
@@ -60,6 +61,7 @@ import { ToppingSheet } from './ToppingSheet';
 import { useQuote } from './useQuote';
 import { pictureFor } from '../icons/FoodPictures';
 import './builder.css';
+import { longWordClass } from './longWord';
 
 export interface PizzaBuilderProps {
   menu: MenuDocument;
@@ -299,8 +301,11 @@ export function PizzaBuilder({
       crustRows.map((rowCrust) => {
         const sizeVariant = variantFor(lineItem, size.sizeKey);
         const isDefault = rowCrust === undefined || rowCrust.id === crust?.crusts[0]?.id;
+        // Q-80: a size sold out today shows, labelled, but cannot be chosen.
+        const soldOut = sizeSoldOut(split ? view.baseItem : lineItem, size.sizeKey);
         const offered =
           (split || hasSize(lineItem, size.sizeKey)) &&
+          !soldOut &&
           (rowCrust === undefined || offeredInSize(rowCrust, size.sizeKey));
         const add = rowCrust === undefined ? '' : formatAddOn(addOnCents(rowCrust, size.sizeKey));
         return (
@@ -321,14 +326,19 @@ export function PizzaBuilder({
               </span>
             }
             label={isDefault ? size.name : `${size.name} ${crustWord(rowCrust)}`}
+            badge={soldOut ? '86' : undefined}
+            badgeTone={soldOut ? 'danger' : undefined}
+            badgeLabel={soldOut ? 'sold out' : undefined}
             detail={
-              isDefault
-                ? sizeVariant === undefined
-                  ? 'n/a'
-                  : formatCents(sizeVariant.priceCents)
-                : add === ''
-                  ? undefined
-                  : add
+              soldOut
+                ? 'Sold out'
+                : isDefault
+                  ? sizeVariant === undefined
+                    ? 'n/a'
+                    : formatCents(sizeVariant.priceCents)
+                  : add === ''
+                    ? undefined
+                    : add
             }
             selected={
               sizeChosen &&
@@ -405,7 +415,15 @@ export function PizzaBuilder({
                 key={candidate.id}
                 icon={pictureFor(candidate.name, 'specialty', candidate.id)}
                 label={candidate.name}
-                detail={formatCents(variantFor(candidate, state.sizeKey)?.priceCents ?? 0)}
+                className={longWordClass(candidate.name)}
+                detail={
+                  sizeSoldOut(candidate, state.sizeKey)
+                    ? 'Sold out in this size'
+                    : formatCents(variantFor(candidate, state.sizeKey)?.priceCents ?? 0)
+                }
+                badge={sizeSoldOut(candidate, state.sizeKey) ? '86' : undefined}
+                badgeTone="danger"
+                disabled={sizeSoldOut(candidate, state.sizeKey) && scopeItem !== candidate.id}
                 selected={scopeItem === candidate.id}
                 onPress={() => {
                   dispatch({ type: 'pizza', itemId: candidate.id });
@@ -497,8 +515,22 @@ export function PizzaBuilder({
                     key={`option:${modifier.id}`}
                     icon={pictureFor(modifier.name, 'option', modifier.id)}
                     label={modifier.name}
-                    detail={included ? 'Included' : price === '' ? answer : price}
-                    selected={included || chosen.includes(modifier.id)}
+                    className={longWordClass(modifier.name)}
+                    detail={
+                      !modifier.available
+                        ? 'Sold out'
+                        : included
+                          ? 'Included'
+                          : price === ''
+                            ? answer
+                            : price
+                    }
+                    badge={modifier.available ? undefined : '86'}
+                    badgeTone="danger"
+                    badgeLabel={modifier.available ? undefined : 'sold out'}
+                    // Q-80: sold out today: not chosen, and only a pick already made can be undone.
+                    disabled={!modifier.available && !chosen.includes(modifier.id)}
+                    selected={modifier.available && (included || chosen.includes(modifier.id))}
                     onPress={() => {
                       // A recipe option (Italian Delight's creamy sauce) stays as it is.
                       if (included) return;
@@ -607,9 +639,11 @@ export function PizzaBuilder({
             <PagedGrid
               label="Ingredients"
               columns={7}
-              rows={3}
+              // D-3: two full rows of touch-sized tiles (56 px and more) and "More", where
+              // three rows of 45 px were squeezed in and the third was cut.
+              rows={2}
               resetKey={pageKey}
-              className="pb-band pb-band-ingredients"
+              className="pb-band pb-band-ingredients pb-band-two-rows"
             >
               {ingredientCells}
             </PagedGrid>
@@ -755,13 +789,23 @@ export function PizzaBuilder({
         <TileGrid label="Size" columns={view.sizes.length}>
           {view.sizes.map((size) => {
             const sizeVariant = variantFor(lineItem, size.sizeKey);
+            const soldOut = sizeSoldOut(split ? view.baseItem : lineItem, size.sizeKey);
             return (
               <Tile
                 key={size.sizeKey}
                 label={size.name}
-                detail={sizeVariant === undefined ? 'n/a' : formatCents(sizeVariant.priceCents)}
+                detail={
+                  soldOut
+                    ? 'Sold out'
+                    : sizeVariant === undefined
+                      ? 'n/a'
+                      : formatCents(sizeVariant.priceCents)
+                }
+                badge={soldOut ? '86' : undefined}
+                badgeTone={soldOut ? 'danger' : undefined}
+                badgeLabel={soldOut ? 'sold out' : undefined}
                 selected={size.sizeKey === state.sizeKey}
-                disabled={!split && !hasSize(lineItem, size.sizeKey)}
+                disabled={soldOut || (!split && !hasSize(lineItem, size.sizeKey))}
                 onPress={() => {
                   dispatch({ type: 'size', sizeKey: size.sizeKey });
                 }}
@@ -859,7 +903,14 @@ export function PizzaBuilder({
                   <Tile
                     key={candidate.id}
                     label={candidate.name}
-                    detail={formatCents(variantFor(candidate, state.sizeKey)?.priceCents ?? 0)}
+                    detail={
+                      sizeSoldOut(candidate, state.sizeKey)
+                        ? 'Sold out in this size'
+                        : formatCents(variantFor(candidate, state.sizeKey)?.priceCents ?? 0)
+                    }
+                    badge={sizeSoldOut(candidate, state.sizeKey) ? '86' : undefined}
+                    badgeTone="danger"
+                    disabled={sizeSoldOut(candidate, state.sizeKey) && scopeItem !== candidate.id}
                     selected={scopeItem === candidate.id}
                     onPress={() => {
                       dispatch({ type: 'pizza', itemId: candidate.id });
@@ -1002,8 +1053,20 @@ function WholeGroups({ view, state, lineItem, dispatch, exclude }: WholeGroupsPr
                     <Tile
                       key={modifier.id}
                       label={modifier.name}
-                      detail={included ? 'Included' : price === '' ? undefined : price}
-                      selected={included || chosen.includes(modifier.id)}
+                      detail={
+                        !modifier.available
+                          ? 'Sold out'
+                          : included
+                            ? 'Included'
+                            : price === ''
+                              ? undefined
+                              : price
+                      }
+                      badge={modifier.available ? undefined : '86'}
+                      badgeTone="danger"
+                      badgeLabel={modifier.available ? undefined : 'sold out'}
+                      disabled={!modifier.available && !chosen.includes(modifier.id)}
+                      selected={modifier.available && (included || chosen.includes(modifier.id))}
                       onPress={() => {
                         // A recipe option (Italian Delight's creamy sauce) stays as it is; the
                         // line never repeats it, and taking it off is not offered here.

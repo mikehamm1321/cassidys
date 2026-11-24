@@ -13,7 +13,7 @@ import { comboWindowAt, OrderEventError } from '@cassidys/domain';
 import { Button, PagedGrid, Sheet, Tile, TileGrid, useToast } from '@cassidys/ui';
 import { ApiError, describeError } from '../api';
 import { staffToken } from '../api/session';
-import type { LocalOrder } from '../outbox/types';
+import type { LocalOrder, TakenPayment } from '../outbox/types';
 import { isConfirmed } from '../sync/localOrder';
 import type { OrderClient } from '../sync/orderClient';
 import { LineSheet } from './LineSheet';
@@ -40,6 +40,7 @@ import { AllergyNotice } from './AllergyNotice';
 import { LastOrderBanner } from './LastOrderBanner';
 import { DeliverySheet } from './DeliverySheet';
 import { CustomerSheet } from '../customers/CustomerSheet';
+import { TypedCustomerSheet } from '../customers/TypedCustomerSheet';
 import type { CallerReviewRequest } from '../customers/CallerInbox';
 import { OrderHistorySheet } from '../customers/OrderHistorySheet';
 import { menuView, priceRange } from './menuView';
@@ -62,6 +63,8 @@ import type { OrderTypeChoice } from '../orderType/TypeChoices';
 import { FinishOrderSheet } from './finish/FinishOrderSheet';
 import { FinishPaySheet } from './finish/FinishPaySheet';
 import { payable, useFinishPay } from './finish/useFinishPay';
+import { snapshotOrderLabel } from '../board/orderName';
+import { longNameClass } from '../builder/longWord';
 
 /** Editing a line already on the ticket: the builder also offers Remove (wave 17). */
 export interface PizzaEdit {
@@ -110,6 +113,8 @@ export interface OrderEntryScreenProps {
   onCallerReviewed?: (() => void) | undefined;
   /** The hub takes card payments and this cashier may collect them (CARD_COLLECT). */
   canPayByCard?: boolean | undefined;
+  /** Opened from the board's Pay button: the pay sheet opens with the order (D-6). */
+  payOnOpen?: boolean | undefined;
   /**
    * This cashier may record how an order was paid: Cash, or Credit charged on the shop's own
    * card terminal (PAYMENT_RECORD; ADR-0014). Used when the hub itself takes no cards.
@@ -144,6 +149,13 @@ export interface OrderEntryScreenProps {
   /** The order was discarded (draft) or cancelled with a reason (sent). */
   onDiscarded: () => void;
   /**
+   * R-76: Cash or Credit was taken at Finish & pay while the order could only be queued, so
+   * no payment is recorded. The items name the order (it has no number yet).
+   */
+  onPaymentTaken?:
+    | ((taken: Pick<TakenPayment, 'orderId' | 'method' | 'amountCents' | 'items'>) => void)
+    | undefined;
+  /**
    * Q-67: started with "Take an order": the draft is pickup in its data, but the type is not
    * chosen yet, so Send asks it in the Finish order step.
    */
@@ -176,7 +188,12 @@ type SheetState =
       offline?: boolean;
     }
   | { kind: 'pay'; revision: number }
-  | { kind: 'payment-record'; revision: number }
+  | {
+      kind: 'payment-record';
+      revision: number;
+      /** Opened right after cancelling a paid order (A4-01): closing it leaves the order. */
+      afterCancel?: boolean;
+    }
   | {
       kind: 'refund';
       reason?: RefundReason;
@@ -254,6 +271,7 @@ export function OrderEntryScreen({
   callerReview,
   onCallerReviewed,
   canPayByCard = false,
+  payOnOpen = false,
   canRecordPayment = false,
   canRefundPayment = false,
   canSetSoldOut = false,
@@ -266,6 +284,7 @@ export function OrderEntryScreen({
   onSent,
   onDone,
   onDiscarded,
+  onPaymentTaken,
   askOrderType = false,
   onOrderTypeChosen,
 }: OrderEntryScreenProps) {
@@ -996,6 +1015,10 @@ export function OrderEntryScreen({
    * Finish & pay (wave 17; Q-67): the Finish order step, the sheet, the send and the Cash or
    * Credit record after it. Its states and events are listed in finish/useFinishPay.ts.
    */
+  /** The ticket's items as the ticket names them: what a reminder (R-76) names an order by. */
+  const itemNames = lines.map((l) =>
+    l.quantity === 1 ? l.name : `${String(l.quantity)} × ${l.name}`,
+  );
   const finishPay = useFinishPay({
     order,
     client,
@@ -1016,6 +1039,9 @@ export function OrderEntryScreen({
     },
     openPay: (revision) => {
       setSheet({ kind: 'pay', revision });
+    },
+    onPaymentTaken: (taken) => {
+      onPaymentTaken?.({ orderId: order.id, ...taken, items: itemNames });
     },
   });
   const finish = finishPay.finish;
@@ -1079,6 +1105,31 @@ export function OrderEntryScreen({
         setSheet({ kind: 'refund', reason: 'ORDER_CANCELLED', afterCancel: true });
         return;
       }
+      // Cash or Credit recorded here (ADR-0014): the payment record is where the money given
+      // back is recorded (A4-01). It needs the cancelled order's revision from the hub.
+      const paid = ['PAID', 'PARTIALLY_PAID'].includes(order.snapshot?.paymentStatus ?? '');
+      if (sent && !canPayByCard && paid) {
+        const cancelled =
+          recordsPayments && order.queued === 0
+            ? (await client.reload(order).catch(() => undefined))?.snapshot
+            : undefined;
+        if (
+          cancelled?.fulfillmentStatus === 'CANCELLED' &&
+          ['PAID', 'PARTIALLY_PAID'].includes(cancelled.paymentStatus)
+        ) {
+          setBusy(false);
+          setSheet({ kind: 'payment-record', revision: cancelled.revision, afterCancel: true });
+          return;
+        }
+        toast.show({
+          kind: 'info',
+          title: 'This order was paid',
+          message: recordsPayments
+            ? 'Record the money given back: open the order from Orders and press Payment record.'
+            : 'Ask a manager to record the money given back.',
+          durationMs: 0,
+        });
+      }
       onDiscarded();
     } catch (error) {
       setBusy(false);
@@ -1086,7 +1137,7 @@ export function OrderEntryScreen({
       if (permission !== undefined) {
         setOverride({
           permission,
-          what: `cancel order #${String(order.snapshot?.displayNumber ?? '—')}: ${reason}`,
+          what: `cancel order ${snapshotOrderLabel(order.snapshot)}: ${reason}`,
           challenge: approvalChallenge(error),
           retry: (id) => {
             void cancel(reason, id);
@@ -1125,6 +1176,16 @@ export function OrderEntryScreen({
     if (recordsPayments) setSheet({ kind: 'pay', revision });
     else setSheet({ kind: 'card', revision, ...(cardsOffline ? { offline: true } : {}) });
   };
+
+  // D-6: opened from the board's Pay button. Once, and only for an order that can be paid
+  // by someone who may take the payment: anything else just opens the order.
+  const paidOnOpen = useRef(false);
+  useEffect(() => {
+    if (!payOnOpen || paidOnOpen.current) return;
+    paidOnOpen.current = true;
+    if ((canPayByCard || recordsPayments) && payable(order)) startCard();
+    // On opening only: later changes to the order do not open it again.
+  }, [payOnOpen]);
 
   const askDiscard = () => {
     if (sent) setSheet({ kind: 'cancel' });
@@ -1296,6 +1357,7 @@ export function OrderEntryScreen({
                       item.id,
                     )}
                     label={item.name}
+                    className={longNameClass(item.name)}
                     detail={
                       item.kind === 'PIZZA'
                         ? `from ${priceRange(item).split(' – ')[0] ?? ''}`
@@ -1669,7 +1731,25 @@ export function OrderEntryScreen({
           }}
         />
       )}
-      {finish?.step === 'customer' && customerAccess && (
+      {finish?.step === 'customer' && customerAccess && hubAway && (
+        // Q-94: the customer list is on the hub. A name and a phone are typed instead.
+        <TypedCustomerSheet
+          canEdit={customerAccess.canEdit}
+          typed={order.typedCustomer}
+          onClose={() => {
+            finishPay.customerClosed();
+          }}
+          onUse={async (customer) => {
+            const accepted = await apply(
+              [{ type: 'CustomerTyped', ...customer }],
+              'add the customer',
+            );
+            finishPay.customerPicked(accepted);
+            return accepted;
+          }}
+        />
+      )}
+      {finish?.step === 'customer' && customerAccess && !hubAway && (
         <CustomerSheet
           {...customerAccess}
           attached={order.snapshot?.customer}
@@ -1749,7 +1829,17 @@ export function OrderEntryScreen({
           }}
         />
       )}
-      {sheet?.kind === 'customer' && customerAccess && (
+      {sheet?.kind === 'customer' && customerAccess && hubAway && (
+        <TypedCustomerSheet
+          canEdit={customerAccess.canEdit}
+          typed={order.typedCustomer}
+          onClose={() => {
+            setSheet(null);
+          }}
+          onUse={(customer) => apply([{ type: 'CustomerTyped', ...customer }], 'add the customer')}
+        />
+      )}
+      {sheet?.kind === 'customer' && customerAccess && !hubAway && (
         <CustomerSheet
           {...customerAccess}
           attached={order.snapshot?.customer}
@@ -1853,7 +1943,7 @@ export function OrderEntryScreen({
       )}
       {sheet?.kind === 'cancel' && (
         <ReasonSheet
-          title={`Cancel order #${String(order.snapshot?.displayNumber ?? '—')}?`}
+          title={`Cancel order ${snapshotOrderLabel(order.snapshot)}?`}
           commitLabel="Cancel order"
           quickReasons={CANCEL_REASONS}
           busy={busy}
@@ -1921,6 +2011,19 @@ export function OrderEntryScreen({
               ? 'This order has changes still waiting for the hub. Take the payment, and record it here once they are sent.'
               : undefined
           }
+          onTaken={
+            onPaymentTaken === undefined
+              ? undefined
+              : (method) => {
+                  // No amount: with changes waiting, the sheet does not know what is due.
+                  onPaymentTaken({
+                    orderId: order.id,
+                    method,
+                    amountCents: null,
+                    items: itemNames,
+                  });
+                }
+          }
           onPaid={() => {
             void refresh(order);
           }}
@@ -1934,14 +2037,22 @@ export function OrderEntryScreen({
         <PaymentRecordSheet
           key={order.id}
           orderId={order.id}
-          revision={order.snapshot?.revision ?? sheet.revision}
+          revision={
+            sheet.afterCancel === true
+              ? sheet.revision
+              : (order.snapshot?.revision ?? sheet.revision)
+          }
           displayNumber={order.snapshot?.displayNumber ?? null}
           canRefund={canRefundPayment}
           onChanged={() => {
-            void refresh(order);
+            if (sheet.afterCancel !== true) void refresh(order);
           }}
           onClose={() => {
             setSheet(null);
+            if (sheet.afterCancel === true) {
+              onDiscarded();
+              return;
+            }
             void refresh(order);
           }}
         />

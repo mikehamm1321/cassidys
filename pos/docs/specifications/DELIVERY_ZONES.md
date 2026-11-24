@@ -1,7 +1,8 @@
 # Delivery zones and quotes — M5-T05
 
-Q-06 still gates Cassidy's actual service area, minimums and fee taxability. The owner set
-the delivery fee on 2026-11-14: **$7.00** (700 cents), delivery orders only. A new delivery
+The actual service area is still the owner's to draw (Q-69, Q-70). The owner set the
+minimum and the tax on 2026-11-23 (Q-06): **$25.00** of food, and **the fee is taxed**. He
+set the delivery fee on 2026-11-14: **$7.00** (700 cents), delivery orders only. A new delivery
 shape in the back office starts at that fee when there is no zone yet (otherwise at the first
 zone's), and `menu-update` sets a zone's fee to 700 only while it is still the 300 placeholder
 (any other fee is the owner's, kept and named in the dry run), leaving minimums, shapes and

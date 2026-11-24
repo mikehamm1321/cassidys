@@ -1,4 +1,5 @@
 import { validateColumns, type TicketDocument } from './document';
+import { DEFAULT_DRAWER_PULSE, type PrinterSettings } from './printer-settings';
 import { glyph } from './font';
 export type PrinterProfile = 'escpos' | 'star-line' | 'starprnt' | 'star-graphic';
 export interface Bitmap {
@@ -155,7 +156,10 @@ export function encodeTicket(
     put(27, 69, 0, 29, 66, 0, 29, 33, 0, 27, 100, doc.feedLines);
     if (doc.cut !== 'none') put(29, 86, doc.cut === 'partial' ? 66 : 65, 0);
   } else {
-    put(27, 70, 27, 53, 27, 105, 0, 0, 27, 97, doc.feedLines);
+    put(27, 70, 27, 53, 27, 105, 0, 0);
+    // ESC a n feeds n lines, n from 1 to 127 (StarPRNT specification 4.50, p.46): no feed
+    // is no command.
+    if (doc.feedLines > 0) put(27, 97, Math.min(doc.feedLines, 127));
     if (doc.cut !== 'none') put(27, 100, doc.cut === 'partial' ? 3 : 2);
   }
   return Uint8Array.from(out);
@@ -171,8 +175,16 @@ export function encodeTicket(
  *   TSP100, TSP100ECO, TSP100III and TSP650II alike. To be confirmed on the shop's exact
  *   model at the hardware bench (Q-08) before go-live.
  */
-export function encodeDrawerKick(profile: PrinterProfile): Uint8Array {
-  if (profile === 'escpos') return Uint8Array.from([27, 112, 0, 25, 250]);
+export function encodeDrawerKick(
+  profile: PrinterProfile,
+  settings: PrinterSettings = {},
+): Uint8Array {
+  if (profile === 'escpos') {
+    // Per printer since 2026-11-23: the pin and the pulse are the printer model's. ESC p m
+    // t1 t2: m 0 is pin 2, m 1 is pin 5; each time is in units of 2 ms.
+    const pulse = settings.drawer ?? DEFAULT_DRAWER_PULSE;
+    return Uint8Array.from([27, 112, pulse.pin === 5 ? 1 : 0, pulse.onMs / 2, pulse.offMs / 2]);
+  }
   // The profile comes from a database row: an unknown one is refused, never guessed.
   if (['star-line', 'starprnt', 'star-graphic'].includes(profile)) return Uint8Array.from([7]);
   throw new Error('Unknown printer profile');

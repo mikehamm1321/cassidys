@@ -26,12 +26,20 @@ import { OVERWRITES, runMenuUpdate } from '../src/menu/menu-update';
  * Wave 20 adds the Sides category (Ranch 75, Chips 100, Jalapeños 75, BBQ Sauce 75, Anchovies
  * 75 cents; an item or category already there by id is left as it is) and sets a delivery
  * zone's fee to $7.00 only while it is still the $3.00 placeholder; any other fee is kept and
- * named in the notes (!). Minimum orders, shapes and "fee not taxed" stay.
+ * named in the notes (!). Shapes stay (minimum orders and the tax on the fee: wave 23).
  *
  * Wave 21 adds the four lunch specials from the shop's flyer (Personal pizza and soda $8.99,
  * Sandwich and soda $11.49, Personal pizza, salad and soda $13.99, Sandwich, salad and soda
  * $14.59; pastrami $1.00 more; Monday to Friday 11:00 until 16:00, counter and phone). A combo
  * already on the menu by id is left as it is; one whose items the menu lacks is skipped (!).
+ *
+ * Wave 23 (owner, 2026-11-23: "Opening hours are 11 am-10 pm Sunday-Thurs, then 11-11
+ * Fri-Sat. Minimum delivery is $25. Fee is taxed."): sets the opening hours only while the
+ * hub has none (its own are kept and named (!)); sets a delivery zone's minimum order to
+ * $25.00 only while nobody chose it ($15.00, the old placeholder, or $0.00, what a first
+ * shape used to start with; any other is kept and named (!)); and switches the delivery fee
+ * to taxed. That last one is an OVERWRITE: if it was switched off in the back office on
+ * purpose, running this switches it on again. Every delivery total changes with it.
  *
  *   pnpm --filter @cassidys/database exec tsx --env-file-if-exists=../../.env seed/menu-update.ts
  *   ... seed/menu-update.ts --apply             save the merged draft

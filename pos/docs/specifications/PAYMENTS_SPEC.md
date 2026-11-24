@@ -61,9 +61,12 @@ integration that is built, tested and switched off (`CARD_PAYMENTS=off`).
   at most its own amount; a partly paid order is put right with an undo, not a refund. A
   Cash or Credit correction needs the order PAID. A delivery can take a Credit part at the
   counter; the driver collects the rest (`CAPTURE_CASH` already works on what is left).
-- **Cash for a delivery is the driver's.** It is collected on the driver's shift
-  (`CAPTURE_CASH`, unchanged) and never recorded at the counter. A delivery can be recorded as
-  Credit by the counter at any time after it is sent.
+- **Cash for a delivery is the driver's once the driver has left with it** (Q-83, then Q-88,
+  owner 2026-11-23). Until its run is out the counter may record its cash, planned for a
+  driver or not; from then on it is collected on the driver's shift (`CAPTURE_CASH`,
+  unchanged) and the counter is refused (`DRIVER_COLLECTS`). The hub will not let a driver
+  record cash for an order that is already paid. A delivery can be recorded as Credit by the
+  counter at any time after it is sent.
 - **Written once, checked by the database.** One transaction writes the money command
   (`RECORD_TENDER`, who and which terminal), a two-line journal (`REGISTER_CASH` or
   `EXTERNAL_CARD` plus, `ORDER_CLEARING` minus; sources `COUNTER_CASH_RECORDED`,
@@ -178,6 +181,19 @@ integration that is built, tested and switched off (`CARD_PAYMENTS=off`).
   projection. The kitchen ignores this money event. Daily close and bookkeeper export count
   returns on the journal day, preserving closed reports and the original sale/tax (Q-21).
   No new refund is allowed on a closed current business day; later-day returns are allowed.
+- **Refund off what the driver hands in (Q-89, owner 2026-11-23).** Cash a driver collected
+  is refunded from the register once that driver is cashed out (Q-81). Before the cash-out
+  the same refund comes out of the driver's hand: its journal takes the amount from
+  `DRIVER_CASH` of that shift (not `REGISTER_CASH`), its `REFUND_TENDER` command carries the
+  shift, and one driver cash entry `CASH_RETURNED {paymentId, orderId, amountCents}` is
+  written with it (migration `2026112303`; the database refuses the entry without its refund
+  and the refund without its entry). The entry lowers the driver's balance and the
+  settlement's expected hand-in by exactly that amount; the settlement summary carries
+  `cashReturnedCents` when there is any; the daily close counts the refund against driver
+  cash, never the counter's; no drawer opens. A register refund (a counter payment, or a
+  cashed-out driver's cash) still waits until every driver on the order is cashed out. An
+  undo, and cancelling after the sale, still wait for the cash-out. A hub rolled back to an
+  earlier release cannot read a shift that holds such an entry (hub-install.md).
   Driver cash and orders containing legacy reader captures are explicitly refused here:
   their refund/settlement lifecycles must be handled in the reviewed combined flow when
   extending split payments (M6-T07). Completed externally paid deliveries are supported;

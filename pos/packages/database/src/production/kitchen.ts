@@ -6,8 +6,21 @@ import {
   type OrderActor,
 } from '@cassidys/contracts';
 import type { Clock, IdGen } from '@cassidys/domain';
+import { sql, type ExpressionBuilder, type Transaction } from 'kysely';
 import type { Db } from '../db';
 import { OutboxQueue } from '../outbox/queue';
+import type { Database } from '../schema';
+
+/** Marks the "Got it" (a START event) that acknowledges a cancelled ticket. */
+const ACK_CANCELLED = 'CANCELLED';
+type TicketScope = ExpressionBuilder<Database & { t: Database['production_tickets'] }, 't'>;
+/** The acknowledgement events of ticket `t` (at most one is ever written). */
+const cancelAcks = (eb: TicketScope) =>
+  eb
+    .selectFrom('production_events as a')
+    .whereRef('a.ticket_id', '=', 't.id')
+    .where('a.type', '=', 'STARTED')
+    .where(sql<string>`a.payload->>'acknowledged'`, '=', ACK_CANCELLED);
 
 export class KitchenError extends Error {
   constructor(
@@ -23,6 +36,41 @@ export class KitchenStore {
     private readonly clock: Clock,
     private readonly ids: IdGen,
   ) {}
+  /**
+   * Q-91: where an order stands with the kitchen, read from the newest ticket at each of
+   * its stations. `allBumped` is true when at least one is done and none is still to make:
+   * a ticket nobody bumps (a station that prints, with no screen in front of it) keeps it
+   * false, so such an order is marked Ready by hand, as before. A cancelled ticket is not
+   * waited for.
+   */
+  async orderProgress(
+    locationId: string,
+    ticketId: string,
+  ): Promise<{ orderId: string; allBumped: boolean } | undefined> {
+    const ticket = await this.db
+      .selectFrom('production_tickets')
+      .select('order_id')
+      .where('location_id', '=', locationId)
+      .where('id', '=', ticketId)
+      .executeTakeFirst();
+    if (!ticket) return undefined;
+    const newest = await this.db
+      .selectFrom('production_tickets')
+      .select(['station_id', 'status'])
+      .distinctOn('station_id')
+      .where('location_id', '=', locationId)
+      .where('order_id', '=', ticket.order_id)
+      .where('purpose', '=', 'PRODUCTION')
+      .orderBy('station_id')
+      .orderBy('order_revision', 'desc')
+      .execute();
+    return {
+      orderId: ticket.order_id,
+      allBumped:
+        newest.some((t) => t.status === 'DONE') &&
+        newest.every((t) => t.status === 'DONE' || t.status === 'CANCELLED'),
+    };
+  }
   async stations(locationId: string) {
     return this.db
       .selectFrom('kitchen_stations')
@@ -79,12 +127,40 @@ export class KitchenStore {
       )
       .selectAll('t')
       .select('e.payload')
+      // A3-01: an edited order keeps its place and age: its first ticket at this station.
+      // (An index on production_tickets(order_id, station_id, purpose, fired_at) would make
+      // this a lookup; the existing unique key on (order_id, station_id, ...) already narrows it.)
+      .select((eb) =>
+        eb
+          .selectFrom('production_tickets as f')
+          .select((f) => f.fn.min('f.fired_at').as('first'))
+          .whereRef('f.order_id', '=', 't.order_id')
+          .whereRef('f.station_id', '=', 't.station_id')
+          .whereRef('f.purpose', '=', 't.purpose')
+          .as('first_fired_at'),
+      )
+      .select((eb) =>
+        cancelAcks(eb)
+          .select((a) => a.fn.min('a.occurred_at').as('at'))
+          .as('acknowledged_at'),
+      )
       .where('t.id', 'in', latest)
       .where((eb) =>
         eb.or([eb('t.status', 'in', ['QUEUED', 'IN_PROGRESS']), eb('t.updated_at', '>=', since)]),
       )
-      .orderBy((eb) => eb('t.status', 'in', ['QUEUED', 'IN_PROGRESS']), 'desc')
-      .orderBy('t.fired_at')
+      // A3-07: a cancelled ticket stays where it was until a cook acknowledges it.
+      .orderBy(
+        (eb) =>
+          eb.or([
+            eb('t.status', 'in', ['QUEUED', 'IN_PROGRESS']),
+            eb.and([
+              eb('t.status', '=', 'CANCELLED'),
+              eb.not(eb.exists(cancelAcks(eb).select('a.id'))),
+            ]),
+          ]),
+        'desc',
+      )
+      .orderBy('first_fired_at')
       .orderBy('t.id')
       .limit(501)
       .execute();
@@ -110,6 +186,11 @@ export class KitchenStore {
       kind: row.kind,
       status: row.status,
       firedAt: row.fired_at.toISOString(),
+      firstFiredAt: new Date(row.first_fired_at ?? row.fired_at).toISOString(),
+      acknowledgedAt:
+        row.status === 'CANCELLED' && row.acknowledged_at
+          ? new Date(row.acknowledged_at).toISOString()
+          : null,
       promisedAt: row.promised_at?.toISOString() ?? null,
       timeZone: location.timezone,
       completedAt: row.completed_at?.toISOString() ?? null,
@@ -182,8 +263,12 @@ export class KitchenStore {
           throw new KitchenError('KEY_REUSED', 'Kitchen event key already used');
         return payload.result;
       }
-      if (ticket.status === 'CANCELLED')
-        throw new KitchenError('CONFLICT', 'Cancelled ticket cannot change');
+      if (ticket.status === 'CANCELLED') {
+        // A3-07: "Got it" (START) on a cancelled ticket acknowledges it; nothing else applies.
+        if (input.action !== 'START')
+          throw new KitchenError('CONFLICT', 'Cancelled ticket cannot change');
+        return this.acknowledgeCancelled(trx, ticket, input);
+      }
       const newer = await trx
         .selectFrom('production_tickets')
         .select('id')
@@ -252,5 +337,65 @@ export class KitchenStore {
       });
       return result;
     });
+  }
+  /**
+   * Records who acknowledged a cancelled ticket, once: a second cook's tap (another key, maybe
+   * an older version) gets the same answer and writes nothing.
+   */
+  private async acknowledgeCancelled(
+    trx: Transaction<Database>,
+    ticket: { id: string; station_id: string; order_id: string; version: number },
+    input: KitchenAction & { locationId: string; key: string; actor: OrderActor },
+  ) {
+    const done = await trx
+      .selectFrom('production_tickets as t')
+      .where('t.id', '=', ticket.id)
+      .where((eb) => eb.exists(cancelAcks(eb).select('a.id')))
+      .select('t.id')
+      .executeTakeFirst();
+    if (done) return { ticketId: ticket.id, status: 'CANCELLED' as const, version: ticket.version };
+    const version = ticket.version + 1,
+      now = this.clock.now();
+    const result = { ticketId: ticket.id, status: 'CANCELLED' as const, version };
+    const last = await trx
+      .selectFrom('production_events')
+      .select((eb) => eb.fn.max<number | null>('seq').as('seq'))
+      .where('ticket_id', '=', ticket.id)
+      .executeTakeFirstOrThrow();
+    await trx
+      .insertInto('production_events')
+      .values({
+        id: this.ids.next(),
+        location_id: input.locationId,
+        ticket_id: ticket.id,
+        seq: (last.seq ?? 0) + 1,
+        type: 'STARTED',
+        payload: JSON.stringify({
+          action: input.action,
+          expectedVersion: input.expectedVersion,
+          result,
+          acknowledged: ACK_CANCELLED,
+        }),
+        idempotency_key: input.key,
+        device_id: input.actor.deviceId,
+        employee_id: input.actor.employeeId,
+        occurred_at: now,
+      })
+      .execute();
+    // Status stays CANCELLED; the new updated_at keeps it on the Finished list for a day.
+    await trx
+      .updateTable('production_tickets')
+      .set({ version, updated_at: now })
+      .where('id', '=', ticket.id)
+      .execute();
+    await OutboxQueue.enqueue(trx, {
+      id: this.ids.next(),
+      locationId: input.locationId,
+      topic: `kitchen.${ticket.station_id}`,
+      eventType: 'production.changed',
+      payload: { ...result, stationId: ticket.station_id, orderId: ticket.order_id },
+      availableAt: now,
+    });
+    return result;
   }
 }

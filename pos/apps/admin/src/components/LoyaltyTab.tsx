@@ -250,10 +250,13 @@ function entryText(e: LoyaltyEntry): string {
   switch (e.kind) {
     case 'EARN':
       return `Earned on ${order}`;
-    case 'REVERSE':
+    case 'REVERSE': {
+      // An order cancelled after the sale takes its points back too; that is not a refund.
+      const why = e.cause === 'ORDER_CANCELLED' ? 'Cancelled' : 'Refund on';
       return e.clampedPoints > 0
-        ? `Refund on ${order} (${String(e.clampedPoints)} not taken back: balance was too low)`
-        : `Refund on ${order}`;
+        ? `${why} ${order} (${String(e.clampedPoints)} not taken back: balance was too low)`
+        : `${why} ${order}`;
+    }
     case 'ADJUST':
       // The reason is sent only to someone who may make corrections.
       return e.reason ? `Correction: ${e.reason}` : 'Correction';

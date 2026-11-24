@@ -207,3 +207,105 @@ describe('a half pizza’s own forced choice (Pesto Chicken bacon)', () => {
     expect(toCartLine(view, again)).toEqual(saved);
   });
 });
+
+/**
+ * Follow-up to 108d14e: the hub refuses the same topping on the whole pizza and again in a
+ * section (it used to charge it twice). The builder never builds that: the last choice moves
+ * the topping, with a note.
+ */
+describe('one topping on the whole pizza or in a section, never both', () => {
+  const halves = () => {
+    let state = initialState(view, undefined);
+    state = reduce(view, state, { type: 'style', style: 'HALVES' });
+    return reduce(view, state, { type: 'scope', scope: 'WHOLE' });
+  };
+  const at = (s: ReturnType<typeof halves>, scope: 'WHOLE' | 'LEFT' | 'RIGHT') =>
+    reduce(view, s, { type: 'scope', scope });
+
+  it('choosing it on a half moves it off the whole pizza', () => {
+    let state = reduce(view, halves(), { type: 'tap', modifierId: 'pepperoni' });
+    state = reduce(view, at(state, 'LEFT'), { type: 'tap', modifierId: 'pepperoni' });
+    expect(state.notices).toEqual(['Pepperoni was on the whole pizza; moved to the left half.']);
+    const line = toCartLine(view, state);
+    expect(line.modifiers).toEqual([]);
+    expect(line.sections?.parts).toEqual([
+      { portion: 'LEFT', itemId: 'pizza_cheese', modifiers: [mod('pepperoni')] },
+      { portion: 'RIGHT', itemId: 'pizza_cheese', modifiers: [] },
+    ]);
+  });
+
+  it('choosing it on the whole pizza moves it off every half that had it', () => {
+    let state = reduce(view, at(halves(), 'LEFT'), { type: 'tap', modifierId: 'mushroom' });
+    state = reduce(view, at(state, 'RIGHT'), {
+      type: 'set',
+      modifierId: 'mushroom',
+      action: 'EXTRA',
+    });
+    state = reduce(view, at(state, 'WHOLE'), { type: 'tap', modifierId: 'mushroom' });
+    expect(state.notices).toEqual([
+      'Mushroom was on the left half and right half; moved to the whole pizza.',
+    ]);
+    const line = toCartLine(view, state);
+    expect(line.modifiers).toEqual([mod('mushroom')]);
+    expect(line.sections?.parts.map((p) => p.modifiers)).toEqual([[], []]);
+    expect(CartLineSchema.safeParse(line).success).toBe(true);
+  });
+
+  it('the long-press sheet moves it too (Extra in a half)', () => {
+    let state = reduce(view, halves(), { type: 'tap', modifierId: 'pepperoni' });
+    state = reduce(view, at(state, 'RIGHT'), {
+      type: 'set',
+      modifierId: 'pepperoni',
+      action: 'EXTRA',
+    });
+    expect(state.notices).toEqual(['Pepperoni was on the whole pizza; moved to the right half.']);
+    const line = toCartLine(view, state);
+    expect(line.modifiers).toEqual([]);
+    expect(line.sections?.parts[1]?.modifiers).toEqual([mod('pepperoni', 'EXTRA')]);
+  });
+
+  it('"no olives" on a specialty half still works, and says the whole pizza lost them too', () => {
+    // No conflict: exactly as before, no note.
+    let state = reduce(view, at(halves(), 'LEFT'), {
+      type: 'pizza',
+      itemId: 'pizza_combination',
+    });
+    state = reduce(view, state, { type: 'tap', modifierId: 'black_olives' });
+    expect(state.notices).toEqual([]);
+    state = reduce(view, state, { type: 'set', modifierId: 'mushroom', action: 'EXTRA' });
+    expect(state.notices).toEqual([]);
+    expect(toCartLine(view, state).sections?.parts[0]?.modifiers).toEqual([
+      mod('black_olives', 'REMOVE'),
+      mod('mushroom', 'EXTRA'),
+    ]);
+    // Olives on the whole pizza, then "no olives" on the Combination half: the last one wins.
+    state = reduce(view, at(state, 'LEFT'), {
+      type: 'tap',
+      modifierId: 'black_olives',
+    }); // olives back as included
+    state = reduce(view, at(state, 'WHOLE'), { type: 'tap', modifierId: 'black_olives' });
+    state = reduce(view, at(state, 'LEFT'), { type: 'tap', modifierId: 'black_olives' });
+    expect(state.notices).toEqual([
+      'No Black Olives on the left half; Black Olives taken off the whole pizza too.',
+    ]);
+    const line = toCartLine(view, state);
+    expect(line.modifiers).toEqual([]);
+    // Taken off and chosen again, the olives come after the mushrooms.
+    expect(line.sections?.parts[0]?.modifiers).toEqual([
+      mod('mushroom', 'EXTRA'),
+      mod('black_olives', 'REMOVE'),
+    ]);
+    expect(CartLineSchema.safeParse(line).success).toBe(true);
+  });
+
+  it('taking a topping off, or a pizza that is not split, moves nothing', () => {
+    let state = reduce(view, at(halves(), 'LEFT'), { type: 'tap', modifierId: 'pepperoni' });
+    state = reduce(view, state, { type: 'tap', modifierId: 'pepperoni' }); // off
+    expect(state.notices).toEqual([]);
+    let whole = initialState(view, undefined);
+    whole = reduce(view, whole, { type: 'tap', modifierId: 'pepperoni' });
+    whole = reduce(view, whole, { type: 'tap', modifierId: 'pepperoni' }); // LEFT
+    expect(whole.notices).toEqual([]);
+    expect(toCartLine(view, whole).modifiers).toEqual([mod('pepperoni', 'ADD', 'LEFT')]);
+  });
+});

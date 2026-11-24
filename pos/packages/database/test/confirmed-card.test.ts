@@ -20,6 +20,7 @@ import { ConfirmedCardStore } from '../src/accounting/confirmed-card';
 import { VerifiedCardInboxStore } from '../src/accounting/card-inbox';
 import { LedgerStore } from '../src/accounting/ledger';
 import { OutboxQueue } from '../src/outbox/queue';
+import { clockInDriver, readyDriver } from './helpers/ready-driver';
 const base = testDatabaseBaseUrl();
 describe.skipIf(!base)('internal confirmed card facts and successful delivery tips', () => {
   let db: Db,
@@ -54,7 +55,8 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
   });
   const run = (command: DispatchCommand, key: string = systemIdGen.next()) =>
     dispatch.execute(location, command, { actor, key, canManage: true });
-  async function driver() {
+  /** `ownBank`: the test issues the bank itself (it must, before the driver leaves). */
+  async function driver(ownBank = false) {
     const id = systemIdGen.next(),
       shiftId = systemIdGen.next();
     await db
@@ -77,6 +79,9 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
       { type: 'OPEN', shiftId, employeeId: id, bankCents: 2000 },
       { actor, key: systemIdGen.next(), canManage: true },
     );
+    // Q-82: a driver leaves only clocked in and with a bank ($0: no cash moves).
+    if (ownBank) await clockInDriver(db, { locationId: location, employeeId: id, clock });
+    else await readyDriver(db, { locationId: location, shiftId, employeeId: id, clock });
     return { id, shiftId };
   }
   async function fixture(totalCents = 10000, type: 'DELIVERY' | 'PICKUP' | 'DINE_IN' = 'DELIVERY') {
@@ -596,7 +601,7 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
   it('pays full captured tips separately, allocates partial retries once and settles the owner example to the cent', async () => {
     const card = await fixture(),
       sale = await fixture(18000),
-      d = await driver(),
+      d = await driver(true),
       runId = systemIdGen.next(),
       drawerId = systemIdGen.next(),
       emptyDrawer = systemIdGen.next();
@@ -912,7 +917,7 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
       }),
     ).rejects.toThrow('Payout must match its command and unpaid earned tips');
     expect(await cash.get(location, d.shiftId)).toMatchObject({
-      version: 1,
+      version: 2,
       projection: { cardTipsOwedCents: 3500 },
     });
     expect((await cash.drawers(location)).find((d) => d.id === drawerId)?.balanceCents).toBe(10000);
@@ -934,7 +939,7 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
     const balances = await new LedgerStore(db, clock, systemIdGen).balances(location);
     expect(balances.find((b) => b.kind === 'TIPS_HELD')?.balanceCents).toBe(-3500);
     expect(await cash.get(location, d.shiftId)).toMatchObject({
-      status: 'UNSTARTED',
+      status: 'OPEN',
       projection: { cardTipsOwedCents: 0 },
     });
     const runId = systemIdGen.next();
@@ -955,7 +960,7 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
     const saved = await run(deliver, 'deliver-tip');
     expect(await run(deliver, 'deliver-tip')).toEqual(saved);
     expect(await cash.get(location, d.shiftId)).toMatchObject({
-      version: 1,
+      version: 2,
       projection: { cashBalanceCents: 0, cardTipsOwedCents: 3500 },
     });
     expect(
@@ -970,7 +975,7 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
         {
           type: 'SETTLE',
           shiftId: d.shiftId,
-          expectedVersion: 1,
+          expectedVersion: 2,
           expectedBalanceCents: 0,
           receiptsReceived: true,
           allCashReceived: true,
@@ -1049,11 +1054,11 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
       expectedRevision: 6,
     });
     expect(await cash.get(location, a.shiftId)).toMatchObject({
-      version: 0,
+      version: 1,
       projection: { cardTipsOwedCents: 0 },
     });
     expect(await cash.get(location, b.shiftId)).toMatchObject({
-      version: 1,
+      version: 2,
       projection: { cardTipsOwedCents: 3500 },
     });
     expect((await cash.view(location, a.shiftId, a.id))!.orders).toEqual([]);
@@ -1089,7 +1094,7 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
       cards.record(location, { ...fact, tipCents: 3501 }, { actor }),
     ).rejects.toMatchObject({ kind: 'KEY_REUSED' });
     expect(await cash.get(location, d.shiftId)).toMatchObject({
-      version: 1,
+      version: 2,
       projection: { cardTipsOwedCents: 3500 },
     });
   });
@@ -1125,7 +1130,7 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
       expectedRevision: 4,
     });
     expect(await cash.get(location, d.shiftId)).toMatchObject({
-      version: 2,
+      version: 3,
       projection: { cardTipsOwedCents: 3500 },
     });
     expect((await cash.get(location, d.shiftId))?.projection.unpaidCardTips).toHaveLength(2);
@@ -1211,7 +1216,7 @@ describe.skipIf(!base)('internal confirmed card facts and successful delivery ti
     }
     expect(await orders.get(f.orderId)).toMatchObject({ revision: 3, paymentStatus: 'UNPAID' });
     expect(await cash.get(location, d.shiftId)).toMatchObject({
-      version: 0,
+      version: 1,
       projection: { cardTipsOwedCents: 0 },
     });
     expect(await new LedgerStore(db, clock, systemIdGen).balances(location)).toEqual(balances);

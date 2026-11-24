@@ -80,6 +80,7 @@ export async function cashSettlementLive({
     { cwd: root, encoding: 'utf8', shell: process.platform === 'win32', windowsHide: true },
   );
   const freshCard = await get(`/orders/${cardOrder.id}`);
+  // Q-82: the bank above is recorded and dispatch-live clocked the driver in, so they may leave.
   await post('/dispatch/commands', {
     type: 'DEPART',
     runId,
@@ -278,10 +279,10 @@ export async function cashSettlementLive({
     10000 + cashTotal - 3500 - 500,
   );
   await page.getByRole('button', { name: 'Back to driver shifts', exact: true }).click();
-  await page.getByText('Cash settled — clock out', { exact: true }).waitFor();
+  await page.getByText('Cash settled — end the driver shift', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Manage DEV Driver One', exact: true }).click();
-  await page.getByRole('button', { name: 'Clock out', exact: true }).click();
-  await page.getByRole('button', { name: 'Confirm clock out', exact: true }).click();
+  await page.getByRole('button', { name: 'End driver shift', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm end of shift', exact: true }).click();
   await page.getByRole('dialog').waitFor({ state: 'detached' });
   assert.equal((await get(`/driver-shifts/${shiftId}`)).status, 'CLOSED');
   assert.deepEqual(errors, []);

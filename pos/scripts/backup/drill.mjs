@@ -9,7 +9,16 @@
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { arg, assertLocal, detectRunner, parseDbUrl, psql, run } from './lib.mjs';
+import {
+  arg,
+  assertLocal,
+  assertScratchName,
+  detectRunner,
+  envDatabase,
+  parseDbUrl,
+  psql,
+  run,
+} from './lib.mjs';
 import { drillVerdict, newestBackup } from './policy.mjs';
 
 const url = arg('url', process.env.DATABASE_URL);
@@ -21,8 +30,7 @@ const source = parseDbUrl(url);
 assertLocal(source, 'drill');
 const dir = resolve(String(arg('out', 'backups')));
 const scratch = String(arg('scratch', `${source.database}_drill`));
-if (scratch === source.database || scratch === 'postgres')
-  throw new Error(`drill: the scratch database cannot be ${scratch}`);
+assertScratchName('drill', scratch, [source.database, envDatabase()]);
 const runner = detectRunner();
 const started = Date.now();
 

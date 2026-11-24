@@ -30,6 +30,41 @@ body {
   color: #fff;
   font-weight: 600;
 }
+/* D-1: one line and a Details button, where the warning took up to three lines. */
+.pos-printer-alert-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-sm, 8px);
+}
+.pos-printer-alert-line {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pos-printer-alert-details {
+  flex: none;
+  min-height: var(--ui-target);
+  min-width: 96px;
+  margin: -8px -16px -8px 0;
+  padding: 0 var(--ui-space-md, 16px);
+  border: 0;
+  border-left: 1px solid rgb(255 255 255 / 0.45);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.pos-printer-alert-details:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: -3px;
+}
+.pos-printer-alert-all {
+  margin: 8px 0 0;
+  font-weight: 500;
+}
 .pos-caller-notice {
   display: flex;
   align-items: center;
@@ -648,6 +683,23 @@ code {
   justify-content: space-between;
   gap: 12px;
 }
+/* R-76: a payment taken and not recorded. The words beside its two actions (56 px, 8 px apart). */
+.pos-taken-line > p {
+  margin: 0;
+  flex: 1 1 auto;
+}
+.pos-taken-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--ui-space-sm);
+}
+/* The Pay sheet while changes wait for the hub: "Cash taken" and "Credit taken". */
+.pos-pay-taken-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ui-space-sm);
+  margin-top: var(--ui-space-sm);
+}
 .pos-ticket-pending {
   font-weight: 400;
   color: var(--ui-warning);
@@ -1065,6 +1117,62 @@ code {
 }
 .pos-ticket-customer .ui-button {
   white-space: normal;
+}
+/* Q-94: the name and phone typed while the hub is away. */
+.pos-typed-customer {
+  display: grid;
+  gap: 12px;
+}
+.pos-typed-customer p,
+.pos-typed-customer-problems {
+  margin: 0;
+}
+.pos-typed-customer-problems {
+  padding-left: 20px;
+  color: var(--ui-danger);
+  font-weight: 700;
+}
+/* D-5: the name (it takes the room) and Order history side by side. */
+.pos-ticket-customer-row {
+  display: flex;
+  gap: 8px;
+}
+.pos-ticket-customer-row > .ui-button:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.pos-ticket-customer-row > .ui-button + .ui-button {
+  flex: 0 0 auto;
+  padding-inline: 12px;
+}
+.pos-ticket-customer-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+/* One line, cut with "…": the whole of it is in the customer sheet. */
+.pos-ticket-customer .pos-ticket-customer-line {
+  display: block;
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* D-5: "8 more below", at the foot of the ticket's list while it scrolls. */
+.pos-ticket-more {
+  position: sticky;
+  bottom: 0;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 3px 0;
+  border-top: 1px solid var(--ui-line);
+  background: var(--ui-surface-sunken, #f4f0ee);
+  font-size: var(--ui-text-sm);
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
 }
 .pos-history-comparison {
   display: grid;
@@ -1705,4 +1813,14 @@ code {
 }
 .pos-receipt-result.is-failed {
   color: var(--ui-danger, #b3261e);
+}
+/* Q-80: Items / Sizes / Toppings in the sold out sheet; big enough for a thumb. */
+.pos-soldout-tabs {
+  display: flex;
+  gap: var(--ui-space-sm);
+  margin: 0 0 var(--ui-space-md);
+}
+.pos-soldout-note {
+  display: block;
+  color: var(--ui-text-muted);
 }

@@ -206,12 +206,21 @@ describe('portions (M2-T04)', () => {
     );
   });
 
-  it('a whole and a half of the same topping both count', () => {
-    const r = ok(
-      pizza([{ modifierId: 'pepperoni' }, { modifierId: 'pepperoni', portion: 'LEFT' }]),
+  // Audit A1-03 / risk R-19: this pinned the double charge (300, count 1.5). A whole and a
+  // half of one topping now are refused; more of it is Extra (or Extra on that half).
+  it('a whole and a half of the same topping is refused (R-19; was charged 300, counted 1.5)', () => {
+    const r = pizza([{ modifierId: 'pepperoni' }, { modifierId: 'pepperoni', portion: 'LEFT' }]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.map((e) => e.code)).toEqual(['INVALID_ACTION']);
+    // Both halves, separately, still both count.
+    const halves = ok(
+      pizza([
+        { modifierId: 'pepperoni', portion: 'LEFT' },
+        { modifierId: 'pepperoni', portion: 'RIGHT' },
+      ]),
     );
-    expect(toppingsCents(r)).toBe(300);
-    expect(r.lines[0]?.toppingCount).toBe(1.5);
+    expect(toppingsCents(halves)).toBe(200);
+    expect(halves.lines[0]?.toppingCount).toBe(1);
   });
 });
 

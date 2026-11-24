@@ -30,7 +30,28 @@
   padding: var(--ui-space-md);
   background: var(--ui-surface-sunken);
   max-height: 70vh;
+  /* D-7: only the list of items scrolls. With a long order the whole box used to scroll,
+     and the total was off screen until it was scrolled to. */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pos-finish-pay-summary > * {
+  flex: none;
+}
+
+.pos-finish-pay-summary > .pos-finish-pay-lines {
+  flex: 0 1 auto;
+  min-height: 3.5em;
   overflow-y: auto;
+}
+
+.pos-finish-pay-why {
+  align-self: center;
+  margin-right: auto;
+  color: var(--ui-text-muted);
+  font-weight: 600;
 }
 
 .pos-finish-pay-type,

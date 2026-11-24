@@ -12,6 +12,7 @@ import {
 import { openDispatchFeed } from '../api/realtime';
 import { formatCents } from '../builder/format';
 import { CashPanel } from './CashPanel';
+import { CLOCK_IN_HINT, needsText, rosterNeeds } from '../dispatch/needs';
 import {
   driverPendingKey,
   readDriverPending,
@@ -227,8 +228,10 @@ export function DriverShifts({
   const blocked = busy || pending !== undefined || recovery.failed || loading || !!readError;
   const eligible =
     roster?.drivers.find((driver) => driver.employeeId === selected?.employeeId)?.eligible === true;
-  const onRun = !!roster?.drivers.find((driver) => driver.employeeId === selected?.employeeId)
-    ?.shift?.activeRunId;
+  const selectedRow = roster?.drivers.find((driver) => driver.employeeId === selected?.employeeId);
+  const onRun = !!selectedRow?.shift?.activeRunId;
+  // Q-82: what this driver still needs before leaving on a run.
+  const selectedNeeds = selectedRow?.shift && !onRun ? rosterNeeds(selectedRow) : [];
   if (cashTarget)
     return (
       <section className="pos-screen pos-driver-shifts">
@@ -274,8 +277,8 @@ export function DriverShifts({
         )}
       </header>
       <p>
-        Record the starting bank and delivery availability. Clocking out does not settle cash or
-        record payroll time.
+        Record the starting bank and delivery availability. Ending the driver shift does not settle
+        cash or record payroll time.
       </p>
       {!connected && (
         <p role="status">Live availability is reconnecting. Refresh before assigning deliveries.</p>
@@ -330,16 +333,18 @@ export function DriverShifts({
             </h2>
             <p>
               {driver.shift?.cashSettled
-                ? 'Cash settled — clock out'
+                ? 'Cash settled — end the driver shift'
                 : !driver.eligible
                   ? 'Inactive or no longer a driver — unavailable for dispatch'
                   : !driver.shift
-                    ? 'Not clocked in'
+                    ? 'No driver shift yet'
                     : driver.shift.activeRunId
                       ? 'On a delivery run'
-                      : driver.shift.availability === 'AVAILABLE'
-                        ? 'Available for dispatch'
-                        : 'Unavailable for dispatch'}
+                      : rosterNeeds(driver).length
+                        ? `Cannot leave on a run yet: ${needsText(rosterNeeds(driver)).toLowerCase()}`
+                        : driver.shift.availability === 'AVAILABLE'
+                          ? 'Available for dispatch'
+                          : 'Unavailable for dispatch'}
             </p>
             {(canManage || driver.employeeId === employeeId) && (
               <Button
@@ -353,7 +358,7 @@ export function DriverShifts({
                   });
                 }}
               >
-                {driver.shift ? 'Manage' : 'Clock in'} {driver.name}
+                {driver.shift ? 'Manage' : 'Start driver shift:'} {driver.name}
               </Button>
             )}
           </article>
@@ -362,7 +367,7 @@ export function DriverShifts({
       {selected && (
         <Sheet
           open
-          title={`${selected.shiftId ? 'Driver shift' : 'Clock in'} — ${selected.name}`}
+          title={`${selected.shiftId ? 'Driver shift' : 'Start driver shift'} — ${selected.name}`}
           onClose={close}
           actions={
             <Button variant="secondary" disabled={busy} onClick={close}>
@@ -410,6 +415,28 @@ export function DriverShifts({
             detail && (
               <>
                 <p>Declared starting bank: {formatCents(detail.bankCents)}</p>
+                {selectedNeeds.includes('CASH_BANK') && (
+                  <p role="status">
+                    {`No cash bank issued yet: ${selected.name} cannot leave on a run until it is.`}
+                    {cashAccess === 'MANAGE'
+                      ? ' Use Issue bank below.'
+                      : ' Ask a manager to issue it.'}
+                  </p>
+                )}
+                {selectedNeeds.includes('CLOCK_IN') && (
+                  <p role="status">{`${selected.name} is not clocked in. ${CLOCK_IN_HINT}`}</p>
+                )}
+                {selectedNeeds.includes('CASH_BANK') && cashAccess === 'MANAGE' && (
+                  <Button
+                    disabled={blocked}
+                    onClick={() => {
+                      setCashTarget(selected);
+                      close();
+                    }}
+                  >
+                    {`Issue bank for ${selected.name}`}
+                  </Button>
+                )}
                 {cashAccess !== 'NONE' &&
                   (cashAccess === 'MANAGE' || selected.employeeId === employeeId) && (
                     <Button
@@ -424,7 +451,7 @@ export function DriverShifts({
                   )}
                 {onRun && (
                   <p>
-                    Return the active delivery run before changing availability or clocking out.
+                    Return the active delivery run before changing availability or ending the shift.
                   </p>
                 )}
                 <p>
@@ -437,8 +464,8 @@ export function DriverShifts({
                   (confirmClose ? (
                     <>
                       <p>
-                        Clock out {selected.name}? This closes delivery availability and keeps the
-                        bank record for later settlement.
+                        End {selected.name}&apos;s driver shift? This closes delivery availability
+                        and keeps the bank record for later settlement.
                       </p>
                       <div className="pos-driver-actions">
                         <Button
@@ -451,7 +478,7 @@ export function DriverShifts({
                             });
                           }}
                         >
-                          Confirm clock out
+                          Confirm end of shift
                         </Button>
                         <Button
                           disabled={busy}
@@ -489,7 +516,7 @@ export function DriverShifts({
                           setConfirmClose(true);
                         }}
                       >
-                        Clock out
+                        End driver shift
                       </Button>
                     </div>
                   ))}

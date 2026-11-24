@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 
 /** Default: backups every 5 minutes, so one older than 10 minutes means a missed run. */
 export const MAX_AGE_MINUTES = 10;
+/** A newest backup dated further in the future than this means the clock moved (A8-10). */
+export const CLOCK_SLACK_MINUTES = 5;
 /** BLUEPRINT §15.3: the shop is back within 15 minutes of deciding to restore. */
 export const RTO_MINUTES = 15;
 
@@ -50,6 +52,14 @@ export function backupStatus(entries, database, nowMs, maxAgeMinutes = MAX_AGE_M
   if (newest === undefined)
     return { ok: false, message: `No backup of ${database} found`, ageMinutes: null };
   const ageMinutes = Math.floor((nowMs - newest.mtimeMs) / 60_000);
+  // A dump dated in the future means the clock was set back: its age says nothing.
+  if (-ageMinutes > CLOCK_SLACK_MINUTES)
+    return {
+      ok: false,
+      file: newest.name,
+      ageMinutes,
+      message: `Newest backup ${newest.name} is dated ${String(-ageMinutes)} min in the future: the clock moved. Check the PC's date and time`,
+    };
   const ok = ageMinutes <= maxAgeMinutes;
   return {
     ok,

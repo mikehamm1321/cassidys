@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { maskCardNumbers } from './card-numbers';
 import { LoyaltyExportSchema } from './loyalty';
 import { CustomerMessageExportEntrySchema } from './customer-message';
 
@@ -27,7 +28,7 @@ export const CustomerAddressSchema = z
     region: text(100).min(1),
     postalCode: text(20).min(1),
     country: z.string().regex(/^[A-Z]{2}$/),
-    instructions: text(1000).default(''),
+    instructions: text(1000).default('').transform(maskCardNumbers),
     primary: z.boolean().default(false),
   })
   .strict();

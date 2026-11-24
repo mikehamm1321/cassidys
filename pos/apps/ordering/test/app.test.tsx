@@ -30,6 +30,8 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
   let statusAnswer: (() => Response) | null;
   /** How many menu reads fail before one works (w87). */
   let menuFails: number;
+  /** The shop's hours are over: a quote without a chosen time is refused, as the engine does. */
+  let closedNow: boolean;
   const json = (body: unknown, code = 200) =>
     new Response(JSON.stringify(body), {
       status: code,
@@ -71,6 +73,7 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
     menu = MENU;
     statusAnswer = null;
     menuFails = 0;
+    closedNow = false;
     store = {
       name: "Cassidy's Pizza",
       phone: '555-0100',
@@ -121,7 +124,25 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
               }),
             );
           // A delivery adds its area's fee, as the shop's engine would.
-          const asked = body as { cart: { lines: CartLine[] }; deliveryZoneId?: string };
+          const asked = body as {
+            cart: { lines: CartLine[] };
+            deliveryZoneId?: string;
+            scheduledAt?: string;
+          };
+          if (closedNow && asked.scheduledAt === undefined)
+            return Promise.resolve(
+              json({
+                ok: false,
+                errors: [
+                  {
+                    code: 'STORE_CLOSED',
+                    message: 'The store is open 11:00–22:00; it is 23:00 now',
+                    path: 'context.at',
+                    suggestions: [],
+                  },
+                ],
+              }),
+            );
           const fee = menu.delivery.zones.find((z) => z.id === asked.deliveryZoneId)?.feeCents ?? 0;
           const answer = priced(asked.cart.lines);
           return Promise.resolve(
@@ -569,6 +590,16 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
   it('never shows the price of the choice before: the button waits for the shop', async () => {
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: /Combination/ }));
+    // D-9: no size is chosen for the customer, so nothing is priced or can be added yet.
+    const waiting = await within(sheet()).findByRole<HTMLButtonElement>('button', {
+      name: 'Choose a size',
+    });
+    expect(waiting.disabled).toBe(true);
+    for (const radio of within(sheet()).getAllByRole<HTMLInputElement>('radio', {
+      name: /Personal|Large/,
+    }))
+      expect(radio.checked).toBe(false);
+    fireEvent.click(within(sheet()).getByRole('radio', { name: /Personal/ }));
     await within(sheet()).findByRole('button', { name: 'Add to order · $10.00' });
     fireEvent.click(within(sheet()).getByRole('radio', { name: /Large/ }));
     expect(within(sheet()).queryByRole('button', { name: /\$10\.00/ })).toBeNull();
@@ -825,6 +856,63 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
     }
   });
 
+  it('a closed shop takes an order for later: it says to choose a time, and prices for that time (A6-04)', async () => {
+    const day = [{ open: '11:00', close: '22:00' }];
+    menu = {
+      ...MENU,
+      hours: { MON: day, TUE: day, WED: day, THU: day, FRI: day, SAT: day, SUN: day },
+    };
+    closedNow = true;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-11-11T07:00:00Z')); // Tuesday 23:00 at the shop
+      render(<App />);
+      // The item is priced for a time the shop is open, so it can be added tonight.
+      await addCombo();
+      const sheetQuote = calls.find((c) => c.path === '/v1/quote')?.body as {
+        scheduledAt?: string;
+      };
+      expect(sheetQuote.scheduledAt).toBe('2026-11-11T19:00:00.000Z'); // tomorrow 11:00
+      await checkout();
+      const notice = await screen.findByText(
+        'We are closed now. Choose a time to order for later.',
+      );
+      expect(notice.getAttribute('role')).toBe('status');
+      // Said once, in plain words: not the shop's engine wording as well.
+      expect(screen.queryByText(/it is 23:00 now/)).toBeNull();
+      const place = screen.getByRole<HTMLButtonElement>('button', { name: 'Place order' });
+      expect(place.disabled).toBe(true);
+
+      const when = screen.getByLabelText<HTMLSelectElement>('When do you want it?');
+      expect(when.options[1]?.textContent).toBe('Tomorrow 11:00 AM');
+      const wanted = when.options[2]?.value ?? '';
+      fireEvent.change(when, { target: { value: wanted } });
+      expect(screen.queryByText(/We are closed now/)).toBeNull();
+      await waitFor(() => {
+        const last = calls.filter((c) => c.path === '/v1/quote').at(-1)?.body as {
+          scheduledAt?: string;
+        };
+        expect(last.scheduledAt).toBe(wanted);
+      });
+      fireEvent.click(await screen.findByRole('button', { name: /^Place order · \$31\.00/ }));
+      await waitFor(() => {
+        expect(orderCalls()[0]?.body).toMatchObject({ fulfillment: { scheduledAt: wanted } });
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('an open shop asks for the price as soon as possible, with no time (A6-04)', async () => {
+    render(<App />);
+    await addCombo();
+    await checkout();
+    await screen.findByRole('button', { name: /^Place order · / });
+    const quotes = calls.filter((c) => c.path === '/v1/quote');
+    expect(quotes.every((c) => !('scheduledAt' in (c.body as object)))).toBe(true);
+    expect(screen.queryByText(/We are closed now/)).toBeNull();
+  });
+
   it('says nothing while it is still before the last-order time (w68)', async () => {
     menu = { ...MENU, lastOrder: { TUE: { allOrders: '21:50', delivery: '21:00' } } };
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -950,6 +1038,7 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
     quoteFails = 'Combination is sold out today';
     render(<App />);
     fireEvent.click(await screen.findByRole('button', { name: /Combination/ }));
+    fireEvent.click(await within(sheet()).findByRole('radio', { name: /Personal/ }));
     const add = await within(sheet()).findByRole<HTMLButtonElement>('button', {
       name: 'Combination is sold out today',
     });

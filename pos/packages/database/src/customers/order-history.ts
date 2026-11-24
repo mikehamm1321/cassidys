@@ -33,7 +33,10 @@ export class CustomerOrderHistoryStore {
       )
       .where('o.location_id', '=', locationId)
       .where('o.customer_id', '=', customerId)
-      .where('o.display_number', 'is not', null);
+      // Sent orders: an order taken ahead has no number until its day (Q-79) but is history.
+      .where(
+        sql<boolean>`(o.display_number IS NOT NULL OR r.snapshot->>'submittedAt' IS NOT NULL)`,
+      );
     if (before)
       query = query.where((eb) =>
         eb.or([
@@ -61,6 +64,7 @@ export class CustomerOrderHistoryStore {
           businessDate: order.businessDate,
           createdAt: order.createdAt,
           submittedAt: order.submittedAt,
+          scheduledAt: order.fulfillment.scheduledAt ?? null,
           fulfillmentType: order.fulfillment.type,
           fulfillmentStatus: order.fulfillmentStatus,
           totalCents: order.quote.totalCents,

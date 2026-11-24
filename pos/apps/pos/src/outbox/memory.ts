@@ -6,6 +6,8 @@ import type {
   OutboxError,
   OutboxStore,
   ServerFault,
+  RemovedReminder,
+  TakenPayment,
 } from './types';
 
 /**
@@ -19,6 +21,8 @@ export function memoryOutbox(): OutboxStore {
   let seq = 0;
   let openOrder: LocalOrder | undefined;
   let menu: MenuDocument | undefined;
+  let taken: TakenPayment[] = [];
+  let removed: RemovedReminder[] = [];
 
   const ordered = (): OutboxEntry[] => [...entries.values()].sort((a, b) => a.seq - b.seq);
 
@@ -91,6 +95,25 @@ export function memoryOutbox(): OutboxStore {
     },
     loadMenu(): Promise<MenuDocument | undefined> {
       return Promise.resolve(menu === undefined ? undefined : structuredClone(menu));
+    },
+    noteTakenPayment(payment: TakenPayment): Promise<void> {
+      taken = [...taken.filter((t) => t.orderId !== payment.orderId), structuredClone(payment)];
+      return Promise.resolve();
+    },
+    removeTakenPayment(reminder: RemovedReminder): Promise<void> {
+      taken = taken.filter((t) => t.orderId !== reminder.orderId);
+      removed = [...removed.filter((r) => r.id !== reminder.id), structuredClone(reminder)];
+      return Promise.resolve();
+    },
+    listRemovedReminders(): Promise<RemovedReminder[]> {
+      return Promise.resolve(structuredClone(removed));
+    },
+    clearRemovedReminder(id: string): Promise<void> {
+      removed = removed.filter((r) => r.id !== id);
+      return Promise.resolve();
+    },
+    listTakenPayments(): Promise<TakenPayment[]> {
+      return Promise.resolve(structuredClone(taken));
     },
     close(): void {
       // Nothing to release; the data lives as long as the closure does.

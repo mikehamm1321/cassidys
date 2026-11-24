@@ -1,5 +1,7 @@
 # Handoff: Cassidy's Pizza POS — where the build stands and how to continue
 
+> **Out of date since 2026-11-11.** Kept for its working method. For where the project stands, read "Current state" in `docs/PROGRESS.md` and `docs/OWNER_TODO.md`; where this file and those disagree, they are right.
+
 **Updated:** 2026-11-08 (Codex continuing Fable's work).
 **For:** the next lead engineer (human or model) continuing from the blueprint with
 access to this folder. Everything here is also in the repo; this page is the map.

@@ -66,6 +66,8 @@ export const devicesRoutes: FastifyPluginCallback = (app, _opts, done) => {
     async (request, reply) => {
       const { id } = parseWith(z.object({ id: z.uuid() }), request.params, 'params');
       await service().revokeDevice(requireStaff(request), id);
+      // A removed terminal stops hearing orders and money now, not at the next check (A6-05).
+      app.realtime.closeDevice(id);
       return reply.status(204).send();
     },
   );

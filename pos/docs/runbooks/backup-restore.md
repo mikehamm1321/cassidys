@@ -36,7 +36,13 @@ git-ignored.
 - `backup`, `restore` and `verify` refuse any host that is not local (`localhost`,
   `127.0.0.1`, `::1`, `*.localhost`, or the compose service names). The hub is never touched
   from a dev box.
-- `restore` wipes the **target** database first (`--clean --if-exists`). Always restore into a
+- `restore` never writes into the target directly: it restores into a fresh
+  `<target>_restoring`, runs the migrations and then the after-restore step there (skipped
+  with `--no-after-restore`), and only then swaps it in by renaming, in one transaction. The
+  replaced database is kept as `<target>_before_restore_<time>` in hub mode and dropped on a
+  dev PC. If any step fails before the swap the target is exactly as it was, and a dump taken
+  before an upgrade restores onto the newer schema. The user needs CREATEDB and must own the
+  target (checked first); without `--create` a missing target is refused. Always restore into a
   scratch database name unless you are deliberately replacing a dev database.
 - With `NODE_ENV=production` (the hub) `restore` refuses unless `--hub` is given, and the
   refusal names that mode. Hub mode (any `NODE_ENV`) goes on only when all of these hold:
@@ -45,7 +51,9 @@ git-ignored.
   (`--no-after-restore` is refused). It first saves the current database as
   `backups/pre-restore-<db>_<time>.dump`, unless the database does not exist yet or
   `--no-safety-dump` is given because it cannot be read (both are said loudly).
-- `verify` creates and drops `<db>_restore_check`; it never writes to the source.
+- `verify` creates and drops `<db>_restore_check`; it never writes to the source. `verify` and
+  the drill refuse a `--scratch` name that is the database being checked, the one in
+  `DATABASE_URL`, `postgres` or a template.
 
 ## Restoring on the hub
 
@@ -58,10 +66,11 @@ release folder:
 2. `Get-ChildItem backups\*.dump | Sort-Object LastWriteTime -Descending | Select-Object -First 10 Name, LastWriteTime, Length`
    and pick the backup.
 3. `pnpm db:restore -- --hub --file backups\<the file>.dump`, then type the database name it
-   shows. It saves the current database first, restores, runs the after-restore step and
-   prints the next steps.
-4. `pnpm db:migrate`
-5. `powershell -ExecutionPolicy Bypass -File scripts\hub\service.ps1 -Start` (waits until the
+   shows. It saves the current database first, restores into a separate copy, migrates it,
+   runs the after-restore step, swaps it in (the old database is kept as
+   `<db>_before_restore_<time>`) and prints the next steps. A failure leaves the database as
+   it was.
+4. `powershell -ExecutionPolicy Bypass -File scripts\hub\service.ps1 -Start` (waits until the
    hub answers "ok").
 
 ## Retention
@@ -75,6 +84,17 @@ release folder:
 - the newest backup is never deleted, whatever its age;
 - nothing at all is deleted while the newest regular backup is over **24 hours** old (backups
   have stopped: the old ones are the evidence and the only copies).
+- nothing is deleted while the clock looks wrong: the newest dump is dated over 24 hours in
+  the future, or the dumps jump by over 24 hours after a run of normal backups, for the first
+  **48 hours** after the jump. A clock set 40 days ahead would otherwise make every real dump
+  look 40 days old. `backup` prints why ("retention: ... check the PC's date and time"); a hub
+  that was off for over a day keeps its older dumps 48 hours longer for the same reason.
+  **After you put the clock right:** the dumps made while it was wrong carry dates in the
+  future, and clean-up stays on hold until the real date catches up with them (weeks, for a
+  clock that was 40 days ahead). Move those future-dated files out of the backups folder (keep
+  them somewhere until the next good backup is checked), and clean-up starts again;
+- an unfinished `*.dump.partial` (a dump cut off by a full disk or a power cut) not written to
+  for 15 minutes is deleted by the next `backup` or `prune`, held or not.
 
 **Disk use, honestly.** About 577 + 120 + 24 = 721 dumps are kept at any time. For a 200 MB
 dump that is about 115 GB for the 48 hours, 24 GB for the hourly week and 5 GB for the daily
@@ -159,8 +179,9 @@ step** on the restored database before anyone takes orders:
   run the step by hand, or only the database's register is used.
 
 The backup time comes from the dump's name (`<db>_<UTC start>Z.dump`); for a renamed file pass
-`--backup-time <ISO ending in Z or an offset>`. Both are checked before anything is wiped. Hub
-mode always runs it. To run the step by hand (if it failed after a restore):
+`--backup-time <ISO ending in Z or an offset>`. Both are checked before anything is changed. It
+runs after the migrations (its queries are written for this release's schema). Hub mode always
+runs it. To run the step by hand (if it failed after a restore):
 `pnpm --filter @cassidys/database exec tsx src/cli.ts after-restore --backup-time <ISO> [--gap N]`
 with `DATABASE_URL` pointing at the restored database. Running it twice only makes the
 numbers bigger. `--no-after-restore` is only for a scratch copy (the row-for-row `verify`) and

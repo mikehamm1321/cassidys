@@ -8,36 +8,64 @@ staff see, what to do, and how the terminals catch up.
 ## What staff see
 
 - The **Hub** light in the header turns red (no answer) or amber (answers, but
-  with errors).
-- A red banner under the header: **"Store server unreachable. Orders are saved
+  with errors). The **Internet** and **Printer** lights turn grey ("Unknown",
+  "Printer status unavailable; check the hub connection"): the terminal learns
+  both from the hub, so they say nothing about the internet or the printers.
+- A red banner under the header: **"The hub is not answering. Orders are saved
   on this terminal and sent when it is back."**
 - An amber line with the count: **"N changes on this terminal not yet sent to
   the kitchen."** Each tap that could not reach the hub is one change.
 - On the ticket, lines the hub has not priced show **—** instead of a price,
   and the totals block says the order is priced when the hub is back. Prices
   only ever come from the hub (ADR-0004); the terminal never guesses.
-- **Send to kitchen** still works: the order is saved on the terminal and the
-  toast says so. Nothing has reached the kitchen yet.
+- **Finish & pay** still works: pick **On hold**, or **Cash** or **Credit**
+  if the money is taken, and **Done**. A warning says **"Saved on this terminal,
+  not yet sent to the kitchen. The hub is not answering. The order goes out the
+  moment it is back."** Nothing has reached the kitchen yet. Cash or Credit taken
+  this way stays on every screen as "Payments taken, not recorded" until the hub
+  has recorded it.
+- **A customer cannot be looked up or saved while the hub is away**, and a pickup
+  or dine-in order needs one. So the customer sheet asks for two things instead:
+  **Name for the order** and **Phone**, then **Use for this order** (Q-94, owner
+  2026-11-23). The ticket shows the name as typed and "Customer change waiting for
+  the hub". When the hub is back it finds that customer's file (the phone is on a
+  file and the name fits it) or makes a new one, and the order goes out with it.
+  Walked in a browser on 2026-11-23: one order made the file, a second with the
+  same phone used it.
+- **A delivery cannot be finished while the hub is away**: its address has to be
+  checked by the hub. Take it as a pickup if the customer agrees, or write it on
+  paper until the hub answers.
 - The pizza builder still opens; its price panel says the hub is not answering
-  and **Done** still adds the pizza.
+  and **Next** still adds the pizza.
 
-What keeps working: starting orders, adding and changing lines, sending (into
-the queue), the saved menu. What does not: live prices and totals, cards
-(M6), printing (M4), the open orders board (M3-T14) for other terminals'
-orders.
+What keeps working: starting orders, adding and changing lines, finishing a
+pickup or dine-in order (into the queue) with its customer chosen earlier or
+typed now, the saved menu. What does not: looking up a customer or their
+address and history, finishing a delivery, live prices and totals, printing,
+the open orders board for other terminals' orders.
 
 ## What to do
 
-1. **Check the hub PC**: power, network cable, the hub service running (see
-   `dev-setup.md` for the service name while in development).
-2. **Restart the hub service, or the PC.** Nothing needs to be done on the
+1. **Check the hub PC**: power, network cable, the hub running. The hub is the Windows
+   scheduled task **"CassidysPOS Hub"** (the print service is **"CassidysPOS Printing"**):
+   Start menu, **Task Scheduler**, **Task Scheduler Library**; its log is
+   `C:\CassidysHub\logs\hub.log`.
+2. **Restart the hub, or the PC.** In PowerShell as an administrator, in the release folder
+   (for example `cd C:\CassidysPOS`):
+   `powershell -ExecutionPolicy Bypass -File scripts\hub\service.ps1 -Stop`, then
+   `powershell -ExecutionPolicy Bypass -File scripts\hub\service.ps1 -Start` (it waits until
+   the hub answers). Restarting the PC also works: both tasks start at boot. Nothing needs to be done on the
    terminals. Within 10 seconds of the hub answering a health probe each
    terminal replays its queue **in order**: start order, each change, submit,
    fire. A toast names each order as it reaches the kitchen
-   ("Order #N sent to the kitchen") and the banner count drops to zero.
-3. **Collect cash later.** Orders taken while the hub was away have no total
-   until the replay; take the customer's name and settle when the ticket shows
-   a price (M6 adds the proper flow).
+   ("Order #N sent to the kitchen") and the banner count drops to zero (seen on
+   2026-11-23: 16 seconds after the hub answered, the light was green, the
+   banner gone and the ticket in the print queue).
+3. **Money while the hub is away.** Lines added while the hub was away have no
+   price until the replay ("—" on the ticket). If you take the money anyway,
+   press **Cash taken** or **Credit taken** on the pay sheet: the terminal keeps
+   a reminder on every screen until the payment is recorded, and **Open the
+   order** on it takes you there once the hub is back.
 4. **If the hub cannot come back quickly** (disk failure), restore it from the
    latest backup on spare hardware (`disaster-recovery.md`, step by step). Terminals keep their
    queues until the hub answers again; a restored hub a few minutes old still

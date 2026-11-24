@@ -166,6 +166,16 @@ export class DriverShiftStore {
         if (!row) throw new DriverShiftError('NOT_FOUND');
         if (row.status === 'CLOSED') throw new DriverShiftError('CLOSED');
         if (row.version !== command.expectedVersion) throw new DriverShiftError('CONFLICT');
+        // A driver on the road is told to come back first; settlement can only follow that
+        // (and since Q-82 every driver who leaves has a bank, so settlement is always due).
+        const activeRun = await trx
+          .selectFrom('delivery_runs')
+          .select('id')
+          .where('location_id', '=', locationId)
+          .where('shift_id', '=', row.id)
+          .where('status', '=', 'DEPARTED')
+          .executeTakeFirst();
+        if (activeRun) throw new DriverShiftError('ACTIVE_RUN');
         if (command.type === 'CLOSE') {
           const cash = await trx
             .selectFrom('driver_cash_states')
@@ -177,14 +187,6 @@ export class DriverShiftStore {
           if (await hasUnpaidDeliveredOrders(trx, locationId, row.id))
             throw new DriverShiftError('SETTLEMENT_REQUIRED');
         }
-        const activeRun = await trx
-          .selectFrom('delivery_runs')
-          .select('id')
-          .where('location_id', '=', locationId)
-          .where('shift_id', '=', row.id)
-          .where('status', '=', 'DEPARTED')
-          .executeTakeFirst();
-        if (activeRun) throw new DriverShiftError('ACTIVE_RUN');
       }
       const employee = await trx
         .selectFrom('employees')

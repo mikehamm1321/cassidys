@@ -147,6 +147,22 @@ export const OrderTendersSchema = z
           /** A payment recorded at the counter that can still be undone. */
           canUndo: z.boolean(),
           /**
+           * Owner, 2026-11-22: the undo reasons the hub accepts for this payment now, from
+           * the checks the undo itself makes (driver cash: only MONEY_RETURNED). Empty when
+           * it cannot be undone. Absent from an older hub: every reason, as before.
+           */
+          undoReasons: z.array(TenderUndoReasonSchema).optional(),
+          /**
+           * Q-81: cash a driver collected whose driver is not cashed out yet, so nothing can
+           * be given back from the drawer until they are. Absent from an older hub.
+           */
+          driverNotCashedOut: z.boolean().optional(),
+          /**
+           * Q-89: a refund of this payment now comes off what its driver hands in (the driver
+           * still holds the cash): the drawer does not open. Absent from an older hub.
+           */
+          refundFromDriver: z.boolean().optional(),
+          /**
            * M6-T06c: money given back after the order was completed, recorded only (the
            * money moves from the register or on the card terminal). Oldest first.
            */
@@ -181,6 +197,13 @@ export const OrderTendersSchema = z
      * in its next record, so it never pairs a new balance with an old revision.
      */
     orderRevision: z.number().int().positive(),
+    /**
+     * Q-83, Q-88: whether the counter may take cash for this order now, by the same check
+     * the payment makes (a delivery whose driver has left with it: no, the driver collects;
+     * one only planned for a driver: yes). Absent from an older hub: a delivery is offered
+     * Credit only, as before.
+     */
+    counterCashAllowed: z.boolean().optional(),
   })
   .strict();
 export type OrderTenders = z.infer<typeof OrderTendersSchema>;

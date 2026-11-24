@@ -3,10 +3,11 @@ import type { OrderActor, PrintManagerSnapshot } from '@cassidys/contracts';
 import { appendText, validateDocument, type TicketDocument } from '@cassidys/printing';
 import { sql } from 'kysely';
 import type { Db } from '../db';
-import { PrintJobStore } from './print-jobs';
+import { PrintJobStore, releaseUncertainHold } from './print-jobs';
 import { PrintManagementError } from './errors';
 import { PrinterHealthStore } from './health';
 import { rebuildDriverSlip } from './driver-slip';
+import { reprintByLine } from './reprint-by';
 export { PrintManagementError } from './errors';
 export * from './receipt-print';
 interface ActionInput {
@@ -185,6 +186,8 @@ export class PrintManagerStore {
             available_at: now,
             updated_at: now,
             last_error: null,
+            // A3-06: a retried job gets its full retries, not one more try.
+            attempts: 0,
             checked_at: null,
             checked_outcome: null,
             checked_by_employee_id: null,
@@ -237,6 +240,7 @@ export class PrintManagerStore {
               .execute();
           appendText(doc, '** REPRINT **', { bold: true, invert: true });
           appendText(doc, `REASON: ${input.reason}`);
+          appendText(doc, await reprintByLine(trx, input.locationId, input.actor.employeeId, now));
           doc.lines.push(...original.lines);
         } else {
           appendText(doc, 'TEST PRINT', { bold: true, invert: true });
@@ -267,6 +271,8 @@ export class PrintManagerStore {
           trx,
         );
       }
+      // A3-05a: a person has looked at this printer; end its pause after an uncertain send.
+      await releaseUncertainHold(trx, printer.id, now);
       await trx
         .insertInto('audit_logs')
         .values({

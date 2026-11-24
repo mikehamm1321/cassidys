@@ -49,7 +49,7 @@ describe('print manager', () => {
     printer.checkedAt = '2026-11-07T18:00:00Z';
     vi.mocked(getPrintManager).mockResolvedValue(fault);
     mount();
-    expect(await screen.findByText('Out of paper')).toBeTruthy();
+    expect(await screen.findByText('Out of paper or cover open')).toBeTruthy();
     expect(screen.getByText(/Last checked:/)).toBeTruthy();
   });
   it('shows honest status and only legal actions', async () => {
@@ -210,6 +210,22 @@ describe('print manager', () => {
       fireEvent.click(screen.getByRole('button', { name: "Remove this terminal's cash drawer" }));
       await screen.findByRole('button', { name: "Set as this terminal's cash drawer" });
       expect(vi.mocked(setRegisterDrawer)).toHaveBeenLastCalledWith(null);
+    });
+    it('set on a printer that cannot open it: does not say to press a No sale that is not there', async () => {
+      // Walked on 2026-11-23: the drawer set on a turned-off printer said "Press No sale on
+      // the start screen to try it" while the start screen showed no such button.
+      vi.mocked(setRegisterDrawer).mockResolvedValueOnce({
+        drawer: { printerId: 'printer', printerName: 'Kitchen', usable: false },
+      });
+      mount();
+      fireEvent.click(
+        await screen.findByRole('button', { name: "Set as this terminal's cash drawer" }),
+      );
+      await screen.findByText(/cash drawer opens through this printer/);
+      const said = screen.getByRole('status').textContent;
+      expect(said).toMatch(/opens through Kitchen/);
+      expect(said).toMatch(/No sale stays hidden until it can/);
+      expect(said).not.toMatch(/Press No sale/);
     });
     it('shows where the drawer already is', async () => {
       vi.mocked(getRegister).mockResolvedValue(onKitchen);

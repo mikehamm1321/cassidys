@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { useLayoutEffect } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { PinPad } from '../src/pinpad/PinPad';
 
@@ -63,6 +64,32 @@ describe('PinPad', () => {
     fireEvent.keyDown(pad, { key: '1' });
     fireEvent.keyDown(pad, { key: 'Enter' });
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('clears the entry in the same paint the error appears in, so the next digit is never eaten', () => {
+    // The entry used to be cleared a moment after the error showed. A digit pressed in that
+    // moment was wiped with the old ones, the PIN came up one short and Approve did nothing:
+    // how "edits a sent order" in the terminal's tests hung on a busy machine (R-84).
+    const seen: (string | null)[] = [];
+    function Probe({ error }: { error: string | null }) {
+      // Runs when the error is on the page, before anything a later moment would do.
+      useLayoutEffect(() => {
+        if (error !== null) seen.push(entered());
+      }, [error]);
+      return <PinPad onSubmit={() => undefined} error={error} clearOnSubmit={false} />;
+    }
+    const { rerender } = render(<Probe error={null} />);
+    press('1', '2');
+    rerender(<Probe error="Wrong PIN. Try again." />);
+    expect(seen).toEqual(['0 of 6 digits entered']);
+    // A second wrong PIN, same message: the entry is cleared again.
+    rerender(<Probe error={null} />);
+    press('3');
+    rerender(<Probe error="Wrong PIN. Try again." />);
+    expect(seen).toEqual(['0 of 6 digits entered', '0 of 6 digits entered']);
+    // Typed after the error: kept.
+    press('9', '9', '9', '9');
+    expect(entered()).toBe('4 of 6 digits entered');
   });
 
   it('shows the error as an alert and clears the entry', () => {

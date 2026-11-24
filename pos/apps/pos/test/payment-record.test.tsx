@@ -130,6 +130,91 @@ describe('the payment record of an order (M6-T06b)', () => {
     expect(within(sheet()).getByText(/undone/)).toBeTruthy();
   });
 
+  it('cash a driver collected, on a cancelled order: only "Money given back", as the hub takes (Q-81)', async () => {
+    hub
+      .on(
+        'GET',
+        LIST,
+        ok({
+          payments: [
+            payment({
+              tender: 'DRIVER_CASH',
+              undoReasons: ['MONEY_RETURNED'],
+              driverNotCashedOut: false,
+            }),
+          ],
+        }),
+      )
+      .on('POST', UNDO, undone)
+      .install();
+    renderSheet();
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo this payment' }));
+    const reasons = within(screen.getByRole('group', { name: 'Why is this payment undone?' }));
+    expect(reasons.queryByRole('button', { name: 'Wrong button' })).toBeNull();
+    expect(reasons.queryByRole('button', { name: 'Not paid yet' })).toBeNull();
+    fireEvent.click(button('Money given back'));
+    fireEvent.click(button('Yes, undo it'));
+    await waitFor(() => {
+      expect(hub.callsTo('POST', UNDO)[0]?.body).toMatchObject({ reason: 'MONEY_RETURNED' });
+    });
+  });
+
+  it('a hub that does not list the reasons: driver cash still offers only "Money given back"', async () => {
+    hub.on('GET', LIST, ok({ payments: [payment({ tender: 'DRIVER_CASH' })] })).install();
+    renderSheet();
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo this payment' }));
+    const reasons = within(screen.getByRole('group', { name: 'Why is this payment undone?' }));
+    expect(reasons.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Money given back',
+      'Yes, undo it',
+      'Keep it',
+    ]);
+  });
+
+  it('counter cash keeps every reason the hub lists', async () => {
+    hub
+      .on(
+        'GET',
+        LIST,
+        ok({
+          payments: [payment({ undoReasons: ['WRONG_BUTTON', 'NOT_PAID', 'MONEY_RETURNED'] })],
+        }),
+      )
+      .install();
+    renderSheet();
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo this payment' }));
+    for (const name of ['Wrong button', 'Not paid yet', 'Money given back'])
+      expect(button(name)).toBeTruthy();
+  });
+
+  it('the driver is not cashed out yet: the row says what to do first, and offers nothing', async () => {
+    hub
+      .on(
+        'GET',
+        LIST,
+        ok({
+          payments: [
+            payment({
+              tender: 'DRIVER_CASH',
+              canUndo: false,
+              canRefund: false,
+              undoReasons: [],
+              driverNotCashedOut: true,
+            }),
+          ],
+        }),
+      )
+      .install();
+    renderSheet();
+    const list = await screen.findByRole('list', { name: 'Payments recorded on this order' });
+    expect(
+      within(list).getByText(
+        'Cash this driver out first; then the money can be given back from the drawer.',
+      ),
+    ).toBeTruthy();
+    expect(within(list).queryByRole('button')).toBeNull();
+  });
+
   it('Keep it changes nothing', async () => {
     hub.on('GET', LIST, ok({ payments: [payment()] })).install();
     renderSheet();

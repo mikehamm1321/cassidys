@@ -64,7 +64,7 @@ it('labels a settled driver correctly and exposes cash review while leaving cloc
       cashAccess="MANAGE"
     />,
   );
-  expect(await screen.findByText('Cash settled — clock out')).toBeTruthy();
+  expect(await screen.findByText('Cash settled — end the driver shift')).toBeTruthy();
   expect(
     screen.queryByText('Inactive or no longer a driver — unavailable for dispatch'),
   ).toBeNull();
@@ -72,7 +72,7 @@ it('labels a settled driver correctly and exposes cash review while leaving cloc
   expect(
     await screen.findByRole('button', { name: 'Cash collection and settlement' }),
   ).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Clock out' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'End driver shift' })).toBeTruthy();
 });
 beforeEach(() => {
   localStorage.clear();
@@ -84,7 +84,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 const clockIn = async () => {
-  fireEvent.click(await screen.findByRole('button', { name: 'Clock in Driver One' }));
+  // D-4 (owner, 2026-11-23): no driver shift is not "not clocked in"; that is the time clock.
+  await screen.findByRole('button', { name: 'Start driver shift: Driver One' });
+  expect(screen.getAllByText('No driver shift yet').length).toBeGreaterThan(0);
+  expect(screen.queryByText('Not clocked in')).toBeNull();
+  fireEvent.click(await screen.findByRole('button', { name: 'Start driver shift: Driver One' }));
   await waitFor(() => {
     expect(screen.getByLabelText<HTMLInputElement>('Starting bank (USD)').disabled).toBe(false);
   });
@@ -110,7 +114,7 @@ it('shows on-run status and keeps bank visible while withholding shift-change co
   await screen.findByText('On a delivery run');
   fireEvent.click(screen.getByRole('button', { name: 'Manage Driver One' }));
   await screen.findByText('Declared starting bank: $20.00');
-  expect(screen.queryByRole('button', { name: 'Clock out' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'End driver shift' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Mark unavailable' })).toBeNull();
   expect(sendDriverCommand).not.toHaveBeenCalled();
 });
@@ -158,7 +162,7 @@ it('purges a late denied roster read after its paired bank request failed and a 
 it('offers self-service only, requires an explicit bank and parses cents exactly', async () => {
   mount();
   await clockIn();
-  expect(screen.queryByRole('button', { name: 'Clock in Driver Two' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Start driver shift: Driver Two' })).toBeNull();
   expect(screen.getByLabelText<HTMLInputElement>('Starting bank (USD)').value).toBe('');
   fireEvent.click(screen.getByRole('button', { name: 'Start driver shift' }));
   expect(sendDriverCommand).not.toHaveBeenCalled();
@@ -268,9 +272,9 @@ it('requires explicit clock-out confirmation and preserves the expected revision
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Manage Driver One' }));
   await screen.findByText('Declared starting bank: $20.00');
-  fireEvent.click(screen.getByRole('button', { name: 'Clock out' }));
+  fireEvent.click(screen.getByRole('button', { name: 'End driver shift' }));
   expect(sendDriverCommand).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm clock out' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm end of shift' }));
   await waitFor(() => {
     expect(sendDriverCommand).toHaveBeenCalledOnce();
   });

@@ -1,7 +1,9 @@
 // M10-T03c: the hub installer and the terminal trust script stay parseable, and the installer's
-// default is a dry run that changes nothing (it never reaches a "DO:" step). Windows only.
+// default is a dry run that changes nothing (it never reaches a "DO:" step). Windows only,
+// except the reading of the settings it writes, which runs anywhere.
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
@@ -30,6 +32,40 @@ test('the hub scripts parse', { skip: !windows }, () => {
     ]);
     assert.equal(r.stdout.trim(), '0', `${file}: ${r.stdout}${r.stderr}`);
   }
+});
+
+// The settings the installer writes to .env, read from its text (runs on any PC): the
+// `$settings = [ordered]@{ ... }` block, one `KEY = value` line each, comments skipped.
+function installerSettings() {
+  const text = readFileSync(here('install.ps1'), 'utf8');
+  const block = /^\$settings = \[ordered\]@\{\r?\n([\s\S]*?)^\}/m.exec(text);
+  assert.ok(block, 'install.ps1 has no $settings = [ordered]@{ ... } block');
+  const settings = new Map();
+  for (const line of block[1].split(/\r?\n/)) {
+    if (/^\s*(#|$)/.test(line)) continue;
+    const m = /^\s+([A-Z][A-Z0-9_]*) = (.+)$/.exec(line);
+    assert.ok(m, `not a setting line: ${line}`);
+    settings.set(m[1], m[2].trim());
+  }
+  return { text, settings };
+}
+
+// Support S0: pnpm hub:diagnose reads HUB_DATA_DIR (services/worker/src/diagnose/main.ts). An
+// install with another -DataDir must tell it, or it would look in C:\CassidysHub.
+test('the installer writes HUB_DATA_DIR from -DataDir into .env', () => {
+  const { text, settings } = installerSettings();
+  assert.ok(settings.has('PG_BIN') && settings.has('APPS_ROOT'), [...settings.keys()].join(' '));
+  assert.equal(settings.get('HUB_DATA_DIR'), '$DataDir');
+  // -DataDir is a parameter, defaulting to the folder hub:diagnose assumes in production.
+  assert.match(text, /^\s*\[string\]\$DataDir = 'C:\\CassidysHub',$/m);
+  const diagnose = readFileSync(here('../../services/worker/src/diagnose/main.ts'), 'utf8');
+  assert.match(diagnose, /env\['HUB_DATA_DIR'\]/);
+  assert.match(diagnose, /'C:\\\\CassidysHub'/);
+  // Every key in $settings is written to .env, so HUB_DATA_DIR is too.
+  assert.match(
+    text,
+    /foreach \(\$k in \$settings\.Keys\) \{ Set-EnvValue \$k \$settings\[\$k\] \}/,
+  );
 });
 
 test('the installer without -Apply only plans', { skip: !windows }, () => {
@@ -103,7 +139,11 @@ test(
         '-Once',
       ]);
       assert.equal(r.status, 0, r.stderr);
-      assert.equal(readFileSync(log, 'utf8').trim(), `stop file: ${stop} exists: false`);
+      // Node may also log that the repo has no .env; only the program's own line is compared.
+      const lines = readFileSync(log, 'utf8')
+        .split(/\r?\n/)
+        .filter((l) => l.startsWith('stop file:'));
+      assert.deepEqual(lines, [`stop file: ${stop} exists: false`]);
       assert.equal(existsSync(join(dir, 'hub.hold')), false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -161,4 +201,54 @@ test('release.ps1 asks the hub to stop and waits for it', { skip: !windows }, as
   } finally {
     rmSync(data, { recursive: true, force: true });
   }
+});
+
+// A8-06, read from the script (it cannot run off Windows): a re-install backs the database up
+// before it stops anything or migrates, and whatever fails after the schedules were paused,
+// they are resumed (as upgrade.ps1 does), so backups and the monitor never stay off silently.
+test('a re-install backs up first and always resumes the schedules it paused', async () => {
+  const { readFileSync } = await import('node:fs');
+  const text = readFileSync(here('install.ps1'), 'utf8');
+  const code = text
+    .split('\n')
+    .filter((l) => !/^\s*#/.test(l))
+    .join('\n');
+  const at = (re) => {
+    const m = re.exec(code);
+    assert.ok(m, `missing ${String(re)}`);
+    return m.index;
+  };
+  const backup = at(/scripts\\backup\\backup\.mjs --label pre-upgrade --if-exists/);
+  const pause = at(/Stop-HubServices \$Repo -DataDir \$DataDir -PauseSchedules/);
+  const install = at(/pnpm install --frozen-lockfile \}/);
+  const migrate = at(/\{ pnpm db:migrate \}/);
+  const tryAt = at(/\btry \{\s*\n\s*Step 'stop the hub/);
+  const finallyAt = at(/\} finally \{\s*\n\s*if \(\$paused -and -not \$installed\)/);
+  const done = at(/\$installed = \$true/);
+  assert.ok(
+    backup < pause && pause < install && install < migrate,
+    'backup, stop, install, migrate',
+  );
+  assert.ok(tryAt < pause && migrate < done && done < finallyAt, 'the try covers every later step');
+  // Everything up to the last step is inside the try: the schedules come back on any failure.
+  assert.ok(at(/install-schedule\.ps1/) < done);
+  assert.ok(at(/Start-ScheduledTask -TaskName 'CassidysPOS Printing'/) < done);
+  const resume = code.slice(finallyAt, finallyAt + 1200);
+  assert.match(resume, /Enable-ScheduledTask/);
+  assert.match(resume, /\$PausedTasks/);
+  assert.match(resume, /Start-ScheduledTask/);
+  // The flag is set just before stopping: a stop that fails after pausing still resumes.
+  const flag = at(/\$script:paused = \$true/);
+  assert.ok(tryAt < flag && flag < pause);
+});
+
+test('install.ps1 stays Windows PowerShell 5.1 syntax', async () => {
+  const { readFileSync } = await import('node:fs');
+  const code = readFileSync(here('install.ps1'), 'utf8')
+    .split('\n')
+    .filter((l) => !/^\s*#/.test(l))
+    .join('\n');
+  // PowerShell 7 only: null-coalescing, null-conditional, ternary, pipeline chains.
+  for (const re of [/\?\?/, /\?\./, /\)\s*\?\s*\S[^\n]*\s:\s/, /\s(&&|\|\|)\s/])
+    assert.doesNotMatch(code, re);
 });

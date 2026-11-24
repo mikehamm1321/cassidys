@@ -107,10 +107,17 @@ export interface HubFacts {
   journal: { transactions: number; unbalanced: number; totalCents: number };
   tickets: PrintTicket[];
   firedOrderIds: string[];
+  /** Orders with something for the kitchen to make now (Q-78: not only drinks, salads, sides). */
+  kitchenOrderIds: string[];
   stationsPerFire: number;
   duplicateNumbers: number;
   shifts: ShiftState[];
   webResults: { id: string; outcome: string; totalCents?: number }[];
+  /** Q-79: the review's "taken ahead" and "paid earlier" lines, when the runner read them. */
+  otherDays?: {
+    takenAhead: { orders: number; cents: number; cashCents: number };
+    paidEarlier: { orders: number; cents: number; cashCents: number };
+  };
 }
 
 export interface RunnerFacts {
@@ -409,16 +416,37 @@ export function checkBooks(h: HubFacts, r: RunnerFacts): Check[] {
   checks.push(eq('Daily close: voided orders', s.voidedOrders, voided.length));
 
   // The books balance: what was sold is what was paid, less what was given back, plus what is owed.
+  // Q-79: money taken today for an order made on a later day (no business date yet, or a
+  // later one) is in today's tenders but not in today's sales: "taken ahead".
+  const ahead = (orderId: string | undefined) => {
+    const o = orderId === undefined ? undefined : byId.get(orderId);
+    return o !== undefined && (o.businessDate === null || o.businessDate > h.businessDate);
+  };
+  const orderOfPayment = new Map(h.payments.map((p) => [p.id, p.orderId]));
+  const refundedAhead = sum(
+    r.refunds.filter((x) => ahead(orderOfPayment.get(x.paymentId))).map((x) => x.amountCents),
+  );
+  const takenAhead =
+    sum(h.payments.filter((p) => ahead(p.orderId)).map((p) => p.amountCents)) - refundedAhead;
   const owed = sum(sold.map((o) => o.dueCents));
-  const refunded = sum(r.refunds.map((x) => x.amountCents));
+  const refunded = sum(r.refunds.map((x) => x.amountCents)) - refundedAhead;
   checks.push(
     eq(
       'Books balance: sum of order totals = sum of tenders + refunds given back + open balances',
       s.totalCents,
-      close.tenders.shopNetCents + refunded + owed,
-      `tenders ${String(close.tenders.shopNetCents)} + refunds ${String(refunded)} + owed ${String(owed)}`,
+      close.tenders.shopNetCents - takenAhead + refunded + owed,
+      `tenders ${String(close.tenders.shopNetCents)} - taken ahead ${String(takenAhead)} + refunds ${String(refunded)} + owed ${String(owed)}`,
     ),
   );
+  if (h.otherDays !== undefined)
+    checks.push(
+      eq(
+        'Daily close: taken ahead for later days = payments on orders not sold today',
+        h.otherDays.takenAhead.cents,
+        takenAhead,
+        'cents',
+      ),
+    );
   const mine = runnerTenderNet(r);
   checks.push(
     eq(
@@ -582,11 +610,15 @@ export function checkBooks(h: HubFacts, r: RunnerFacts): Check[] {
   for (const t of h.tickets)
     if (t.purpose === 'PRODUCTION')
       ticketsByOrder.set(t.orderId, (ticketsByOrder.get(t.orderId) ?? 0) + 1);
+  // Q-78: an order of drinks, salads and sides only is ready as soon as it is sent and has no
+  // ticket. One that has kitchen food, whenever it was added, must have reached every station.
+  const withFood = new Set(h.kitchenOrderIds);
+  const sentWithFood = h.firedOrderIds.filter((id) => withFood.has(id));
   checks.push(
     list(
-      'Every order sent to the kitchen has a ticket at every station',
-      h.firedOrderIds.filter((id) => (ticketsByOrder.get(id) ?? 0) < h.stationsPerFire),
-      `${String(h.firedOrderIds.length)} orders`,
+      'Every order sent with something for the kitchen to make has a ticket at every station',
+      sentWithFood.filter((id) => (ticketsByOrder.get(id) ?? 0) < h.stationsPerFire),
+      `${String(sentWithFood.length)} orders with kitchen food; ${String(h.firedOrderIds.length - sentWithFood.length)} with nothing to make (drinks, salads, sides)`,
     ),
   );
 

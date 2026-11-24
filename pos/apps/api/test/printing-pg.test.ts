@@ -114,7 +114,10 @@ describe.skipIf(!base)('print manager against PostgreSQL', () => {
       headers: staff.cashier.headers,
     });
     expect(reply.statusCode).toBe(200);
-    expect(reply.json()).toMatchObject({ state: 'down', message: 'Fake printer: Out of paper' });
+    expect(reply.json()).toMatchObject({
+      state: 'down',
+      message: 'Fake printer: Out of paper or cover open',
+    });
     expect(reply.body).not.toContain('127.0.0.1');
     expect(reply.body).not.toContain(foreignPrinter);
     const manager = await app.inject({
@@ -177,7 +180,9 @@ describe.skipIf(!base)('print manager against PostgreSQL', () => {
       .selectAll()
       .where('id', '=', id)
       .executeTakeFirstOrThrow();
-    expect(row).toMatchObject({ status: 'QUEUED', attempts: 5, last_error: null });
+    // A manager's Retry starts the count again (audit 2026-11-19, A3-06). It used to keep
+    // the five tries already spent, so the retried ticket got exactly one more try.
+    expect(row).toMatchObject({ status: 'QUEUED', attempts: 0, last_error: null });
     expect(
       await db
         .selectFrom('audit_logs')

@@ -1,7 +1,9 @@
 import {
   NoSaleResultSchema,
+  PaymentReminderRemovedResultSchema,
   RegisterStateSchema,
   type NoSaleRequest,
+  type PaymentReminderRemoved,
   type NoSaleResult,
   type RegisterState,
 } from '@cassidys/contracts';
@@ -28,5 +30,21 @@ export async function setRegisterDrawer(printerId: string | null): Promise<Regis
 export async function noSale(body: NoSaleRequest, key: string): Promise<NoSaleResult> {
   return NoSaleResultSchema.parse(
     await request('POST', '/v1/register/no-sale', { body, headers: { 'idempotency-key': key } }),
+  );
+}
+
+/**
+ * Q-93: tells the hub a person removed a "payment taken, not recorded" reminder, for the
+ * activity log. `key` is the removal's own id: told again with it, it is written once.
+ */
+export async function tellReminderRemoved(
+  report: PaymentReminderRemoved,
+  key: string,
+): Promise<void> {
+  PaymentReminderRemovedResultSchema.parse(
+    await request('POST', '/v1/payment-reminders/removed', {
+      body: report,
+      headers: { 'idempotency-key': key },
+    }),
   );
 }

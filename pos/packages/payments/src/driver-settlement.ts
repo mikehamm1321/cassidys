@@ -26,6 +26,16 @@ type Movement =
       readonly drawerId: string;
       readonly allocations: readonly TipAllocation[];
     }
+  | {
+      /**
+       * Q-89: money given back to a customer out of the cash this driver still holds, for one
+       * payment the driver collected. It lowers what the driver hands in.
+       */
+      readonly type: 'CASH_RETURNED';
+      readonly paymentId: string;
+      readonly orderId: string;
+      readonly amountCents: number;
+    }
   | { readonly type: 'CASH_TIPS_DECLARED'; readonly amountCents: number }
   | { readonly type: 'VARIANCE_ACCEPTED'; readonly deltaCents: number; readonly reason: string }
   | { readonly type: 'REVERSAL'; readonly entryId: string; readonly reason: string };
@@ -60,6 +70,12 @@ function positive(value: number): Cents {
   if (amount <= 0) fail('POSITIVE_CENTS_REQUIRED');
   return amount;
 }
+/** Q-82: a bank may be $0 (sent out with no cash); still a recorded bank. */
+function nonNegative(value: number): Cents {
+  const amount = cents(value);
+  if (amount < 0) fail('POSITIVE_CENTS_REQUIRED');
+  return amount;
+}
 
 /**
  * Pure projection of a single driver's ordered, committed ledger facts. It neither
@@ -78,6 +94,8 @@ export function projectDriverSettlement(
   const seen = new Map<string, DriverSettlementEntry>(),
     keys = new Set<string>(),
     payments = new Set<string>(),
+    /** Cash each payment brought in and has not given back: the room left for a return. */
+    held = new Map<string, Cents>(),
     reversed = new Set<string>(),
     drawers = new Map<string, Cents>(),
     tips = new Map<string, { earned: Cents; paid: Cents }>();
@@ -97,14 +115,30 @@ export function projectDriverSettlement(
         break;
       }
       case 'BANK_ISSUED': {
-        const amount = signed(positive(move.amountCents));
+        const amount = signed(nonNegative(move.amountCents));
         cash = add(cash, amount);
         drawer(move.drawerId, subtract(ZERO, amount));
         break;
       }
-      case 'CASH_CAPTURED':
-        cash = add(cash, signed(positive(move.amountCents)));
+      case 'CASH_CAPTURED': {
+        const amount = signed(positive(move.amountCents));
+        const left = add(held.get(move.paymentId) ?? ZERO, amount);
+        // A capture taken back after part of it was returned would leave less than nothing.
+        if (left < 0) fail('RETURN_EXCEEDS_CAPTURE');
+        cash = add(cash, amount);
+        held.set(move.paymentId, left);
         break;
+      }
+      case 'CASH_RETURNED': {
+        const amount = positive(move.amountCents);
+        const room = held.get(move.paymentId);
+        if (room === undefined) fail('RETURN_WITHOUT_CAPTURE');
+        const left = subtract(room, signed(amount));
+        if (left < 0) fail('RETURN_EXCEEDS_CAPTURE');
+        held.set(move.paymentId, left);
+        cash = subtract(cash, signed(amount));
+        break;
+      }
       case 'CASH_HANDED_IN': {
         const amount = signed(positive(move.amountCents));
         cash = subtract(cash, amount);

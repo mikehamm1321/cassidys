@@ -79,6 +79,21 @@ const reply = () =>
   page.waitForResponse(
     (response) => response.request().method() === 'POST' && response.url() === commandPath,
   );
+// The bench's synthetic driver PINs (packages/database/seed/dispatch-bench.ts).
+const BENCH_PINS = { 'DEV Driver One': '6789', 'DEV Driver Two': '6790' };
+/** Q-82: a driver leaves only clocked in. A punch is device-authenticated with the PIN. */
+const punch = async (driver, action) => {
+  const res = await context.request.post(`${origin}/v1/time-clock/punch`, {
+    headers: {
+      'x-device-token': (await headers())['x-device-token'],
+      'idempotency-key': randomUUID(),
+    },
+    data: { pin: BENCH_PINS[driver.name], employeeId: driver.id, action },
+  });
+  const text = await res.text();
+  const already = action === 'CLOCK_IN' ? 'TIME_ALREADY_CLOCKED_IN' : 'TIME_NOT_CLOCKED_IN';
+  assert.ok(res.status() === 200 || text.includes(already), `${action}: ${text}`);
+};
 const confirm = async (name) => {
   const response = reply();
   await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
@@ -115,6 +130,27 @@ try {
       bankCents: 2005,
     });
     shiftIds.push(id);
+    // Q-82: clocked in, and (outside the cash scenario, which issues a real $20 bank itself)
+    // a $0 bank: no cash moves, so the operational scenarios keep their cash as before.
+    await punch(driver, 'CLOCK_IN');
+  }
+  if (!cashMode) {
+    const drawerId = randomUUID();
+    await post('/cash/commands', {
+      type: 'CREATE_DRAWER',
+      drawerId,
+      name: `DEV no-cash banks ${drawerId.slice(0, 8)}`,
+      openingCents: 0,
+    });
+    for (const shiftId of shiftIds)
+      await post('/cash/commands', {
+        type: 'ISSUE_BANK',
+        shiftId,
+        expectedVersion: 0,
+        drawerId,
+        amountCents: 0,
+        reason: 'Synthetic driver sent out with no cash bank',
+      });
   }
   const ready = [];
   for (let i = 0; i < 3; i++) {
@@ -473,6 +509,9 @@ try {
           reason: 'Synthetic dispatch browser cleanup',
         });
     }
+    // Drivers clock out once their runs are back (a driver out on a run cannot).
+    for (const driver of manifest.employees.filter((e) => e.roleId === 'DRIVER'))
+      await punch(driver, 'CLOCK_OUT');
     report.cleanupShifts = [];
     for (const id of shiftIds)
       report.cleanupShifts.push(

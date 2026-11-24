@@ -44,6 +44,8 @@ export class RealtimeHub {
   private readonly topicsBySubscriber = new Map<string, Set<Topic>>();
   /** Recently published outbox event ids (R-15), oldest first, bounded like the buffers. */
   private readonly published = new Map<string, WsEvent>();
+  /** Set by the socket layer: closes a device's open connections (A6-05). */
+  private deviceCloser: ((deviceId: string) => number) | undefined;
 
   constructor(options: RealtimeHubOptions) {
     this.clock = options.clock;
@@ -147,6 +149,22 @@ export class RealtimeHub {
       for (const t of topics) this.subscribers.get(t)?.delete(subscriber.id);
     }
     this.topicsBySubscriber.delete(subscriber.id);
+  }
+
+  /** The socket layer says how to close a device's connections; returns an unregister. */
+  setDeviceCloser(closer: (deviceId: string) => number): () => void {
+    this.deviceCloser = closer;
+    return () => {
+      if (this.deviceCloser === closer) this.deviceCloser = undefined;
+    };
+  }
+
+  /**
+   * A revoked device must stop hearing orders and money at once, not at the next periodic
+   * check (A6-05). Returns how many connections were closed.
+   */
+  closeDevice(deviceId: string): number {
+    return this.deviceCloser?.(deviceId) ?? 0;
   }
 
   stats(): { topics: number; subscribers: number; buffered: number } {

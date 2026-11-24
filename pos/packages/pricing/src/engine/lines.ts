@@ -41,7 +41,16 @@ interface LineAccumulator {
   components: PriceComponent[];
   kitchen: PricedLine['kitchen']['modifiers'];
   toppingTwelfths: number;
+  /** Names of toppings left off because they are sold out today (Q-80), in order, once. */
+  soldOut: string[];
 }
+
+const newAcc = (): LineAccumulator => ({
+  components: [],
+  kitchen: [],
+  toppingTwelfths: 0,
+  soldOut: [],
+});
 
 /**
  * Stages 2–4 of BLUEPRINT §9.2 for one line: base price, modifier prices
@@ -54,9 +63,13 @@ export function priceLine(
   resolved: ResolvedLine,
   index: MenuIndex,
   overrides: PriceOverrides = new Map(),
+  /** Receives one plain sentence per sold-out topping left off this line (Q-80). */
+  warnings?: string[],
 ): PricedLine {
   const { item, variant, line, lineId } = resolved;
-  const acc: LineAccumulator = { components: [], kitchen: [], toppingTwelfths: 0 };
+  const acc = newAcc();
+  // Toppings the line itself takes off or swaps away: never also left off as sold out.
+  const lineHandled = handledIds(resolved.selectionsByGroup);
 
   let itemName = item.name;
   // "2 Liter Soda", not "Regular 2 Liter Soda": the size word says nothing when the item
@@ -87,6 +100,7 @@ export function priceLine(
       },
       index,
       acc,
+      lineHandled,
     );
   } else {
     const { style, parts } = resolved.sections;
@@ -115,6 +129,7 @@ export function priceLine(
         },
         index,
         acc,
+        lineHandled,
       );
     };
     const toppingGroupsOf = (it: MenuItem): MenuModifierGroup[] =>
@@ -145,6 +160,7 @@ export function priceLine(
         },
         index,
         into,
+        lineHandled,
       );
     };
 
@@ -153,7 +169,7 @@ export function priceLine(
       // own toppings at the partial price; the pizza costs the dearest section.
       // Toppings on the whole pizza add the full price on top.
       const sectionAccs = parts.map((part) => {
-        const a: LineAccumulator = { components: [], kitchen: [], toppingTwelfths: 0 };
+        const a = newAcc();
         priceScope(
           {
             item: part.item,
@@ -166,6 +182,7 @@ export function priceLine(
           },
           index,
           a,
+          lineHandled,
         );
         priceOwnGroups(part, a);
         return a;
@@ -205,6 +222,7 @@ export function priceLine(
         }
         acc.kitchen.push(...a.kitchen);
         acc.toppingTwelfths += a.toppingTwelfths;
+        for (const name of a.soldOut) if (!acc.soldOut.includes(name)) acc.soldOut.push(name);
       });
       const toppingGroups = toppingGroupsOf(item).filter((g) => shared.has(g.id));
       priceScope(
@@ -219,6 +237,7 @@ export function priceLine(
         },
         index,
         acc,
+        lineHandled,
       );
     } else {
       // Earlier options (HIGHER_HALF / AVERAGE / SUM_OF_HALVES), kept for other
@@ -250,12 +269,15 @@ export function priceLine(
           },
           index,
           acc,
+          lineHandled,
         );
         priceOwnGroups(part, acc);
       }
     }
   }
 
+  for (const name of acc.soldOut)
+    warnings?.push(`No ${name} today: it is sold out, so it is left off the ${kitchenName}`);
   const unit: Cents = sum(acc.components.map((c) => cents(c.cents)));
   const extended = multiplyByQuantity(unit, line.quantity);
   return {
@@ -375,9 +397,15 @@ interface PriceScope {
 }
 
 /** Price the selections (and defaults) of one scope into the accumulator. */
-function priceScope(scope: PriceScope, index: MenuIndex, acc: LineAccumulator): void {
+function priceScope(
+  scope: PriceScope,
+  index: MenuIndex,
+  acc: LineAccumulator,
+  lineHandled: ReadonlySet<string> = new Set(),
+): void {
   const policies = index.menu.policies;
   const { sizeKey, included } = scope;
+  const handled = new Set([...lineHandled, ...handledIds(scope.selectionsByGroup)]);
   const priceOf = (modifier: Parameters<MenuIndex['modifierPrice']>[0]): number =>
     index.modifierPrice(modifier, sizeKey);
 
@@ -395,6 +423,10 @@ function priceScope(scope: PriceScope, index: MenuIndex, acc: LineAccumulator): 
         if (removed.has(modifierId)) continue;
         const modifier = index.modifiers.get(modifierId);
         if (modifier === undefined) continue;
+        if (!modifier.available) {
+          leaveOff(acc, modifier, portion, cents(0));
+          continue;
+        }
         acc.components.push({
           kind: 'INCLUDED',
           label: `${modifier.name} (default)${portionSuffix(portion)}`,
@@ -505,7 +537,58 @@ function priceScope(scope: PriceScope, index: MenuIndex, acc: LineAccumulator): 
         action: 'REMOVE',
       });
     }
+
+    // Q-80: a recipe topping sold out today comes off as if the customer had said "no"
+    // (the same removal credit), and the ticket and quote say so.
+    for (const modifierId of included) {
+      if (handled.has(modifierId)) continue;
+      if (index.groupOfModifierForItem(scope.item, modifierId)?.id !== group.id) continue;
+      const modifier = index.modifiers.get(modifierId);
+      if (modifier === undefined || modifier.available) continue;
+      const portion: Portion = scope.forcePortion ?? 'WHOLE';
+      leaveOff(
+        acc,
+        modifier,
+        portion,
+        portionPrice(policies.removalCreditCents, portion, policies),
+      );
+    }
   }
+}
+
+/** Modifier ids a scope takes off or swaps away. */
+function handledIds(selections: SelectionsByGroup): Set<string> {
+  const ids = new Set<string>();
+  for (const list of selections.values())
+    for (const { modifier: sel } of list) {
+      if (sel.action === 'REMOVE') ids.add(sel.modifierId);
+      if (sel.action === 'SUBSTITUTE' && sel.replacesModifierId !== undefined)
+        ids.add(sel.replacesModifierId);
+    }
+  return ids;
+}
+
+/** A topping the pizza would have had, left off because it is sold out today (Q-80). */
+function leaveOff(
+  acc: LineAccumulator,
+  modifier: Parameters<MenuIndex['modifierPrice']>[0],
+  portion: Portion,
+  credit: Cents,
+): void {
+  acc.components.push({
+    kind: 'MODIFIER',
+    label: `No ${modifier.name} (sold out)${portionSuffix(portion)}`,
+    cents: negate(credit),
+    modifierId: modifier.id,
+    portion,
+    action: 'REMOVE',
+  });
+  acc.kitchen.push({
+    label: `NO ${(modifier.printLabel ?? modifier.name).toUpperCase()}`,
+    portion,
+    action: 'REMOVE',
+  });
+  if (!acc.soldOut.includes(modifier.name)) acc.soldOut.push(modifier.name);
 }
 
 /** One explicit non-substitute selection: action semantics × portion price × quantity. */

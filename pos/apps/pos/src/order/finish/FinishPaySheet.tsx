@@ -7,6 +7,7 @@ import { isConfirmed } from '../../sync/localOrder';
 import { money } from '../menuView';
 import { cashSuggestions } from '../PaySheet';
 import type { TicketLineView } from '../ticketView';
+import { useCounterCash } from './useCounterCash';
 import './finish-pay.css';
 
 /** How the order is paid, as chosen on the sheet. Amounts are what the cashier entered. */
@@ -136,8 +137,19 @@ export function FinishPaySheet({
   const delivery = order.fulfillment.type === 'DELIVERY';
   /** Cash and Credit need the hub's total and an order the hub has in full. */
   const canPay = total !== null && total > 0 && order.queued === 0;
-  const cashOffered = offers.cash && !delivery;
+  // Q-83: a delivery's cash is the driver's while a driver has it; the hub says whether the
+  // counter may take it now (the payment's own check). Only a delivery can be refused.
+  const hubCash = useCounterCash(
+    order.id,
+    order.snapshot?.revision ?? null,
+    delivery && offers.cash && canPay,
+  );
+  const cashOffered = offers.cash && (!delivery || hubCash === true);
   const [method, setMethod] = useState<Method | null>(null);
+  // Cash chosen, then the hub's answer changed: the choice goes.
+  useEffect(() => {
+    if (method === 'CASH' && !cashOffered) setMethod(null);
+  }, [method, cashOffered]);
   const [digits, setDigits] = useState('');
   const working = stage.kind === 'working';
   const choosing = stage.kind === 'choosing';
@@ -155,7 +167,7 @@ export function FinishPaySheet({
   const ready =
     method === 'HOLD' ||
     method === 'CARD' ||
-    (method === 'CASH' && amount !== null && total !== null && amount >= total) ||
+    (method === 'CASH' && cashOffered && amount !== null && total !== null && amount >= total) ||
     (method === 'CREDIT' && amount !== null && total !== null && amount >= 1 && amount <= total);
   const done = () => {
     if (!choosing || !ready) return;
@@ -271,6 +283,12 @@ export function FinishPaySheet({
           </>
         ) : (
           <>
+            {/* D-7: a grey Done with no word of why. Said until a way to pay is chosen. */}
+            {method === null && !working && (
+              <span key="why" className="pos-finish-pay-why" role="status">
+                Choose how it is paid
+              </span>
+            )}
             <Button key="back" size="lg" variant="secondary" disabled={working} onClick={onClose}>
               Back to the order
             </Button>
@@ -389,6 +407,11 @@ export function FinishPaySheet({
                   On hold
                 </Button>
               </div>
+              {delivery && offers.cash && canPay && hubCash === false && (
+                <p className="pos-pay-hint">
+                  This delivery has left with its driver, who collects its cash.
+                </p>
+              )}
               {(offers.cash || offers.credit) && !canPay && (
                 <p className="pos-pay-hint" role="status">
                   {order.queued > 0 || total === null

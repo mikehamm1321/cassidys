@@ -1,6 +1,6 @@
 import type { ClaimedDrawerOpen, RegisterStore } from '@cassidys/database';
 import type { Clock } from '@cassidys/domain';
-import { encodeDrawerKick } from '@cassidys/printing';
+import { encodeDrawerKick, readPrinterSettings } from '@cassidys/printing';
 import { DeliveryError, type PrintSender } from './transport';
 
 export interface DrawerKickerOptions {
@@ -38,7 +38,7 @@ export class DrawerKicker {
     }
     let bytes: Uint8Array;
     try {
-      bytes = encodeDrawerKick(open.printer.profile);
+      bytes = encodeDrawerKick(open.printer.profile, readPrinterSettings(open.printer.settings));
     } catch {
       if (await o.store.settle(open, 'FAILED', o.clock.now(), 'UNSUPPORTED_PROFILE'))
         o.onAttention?.(open, 'FAILED');

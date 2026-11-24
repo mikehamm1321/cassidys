@@ -127,14 +127,22 @@ export function newTicketIds(
  */
 export function ticketSound(
   states: ReadonlyMap<string, string> | null,
-  tickets: readonly { id: string; status: string; kind: string; version: number }[],
+  tickets: readonly {
+    id: string;
+    status: string;
+    kind: string;
+    version: number;
+    acknowledgedAt?: string | null | undefined;
+  }[],
   recalled: ReadonlySet<string>,
 ): ChimeKind | null {
   if (states === null) return null;
   const alarming = tickets.some(
     (t) =>
       !recalled.has(t.id) &&
-      ((t.kind === 'MODIFIED' && t.status === 'QUEUED') || t.status === 'CANCELLED') &&
+      // A cancelled ticket a cook just acknowledged is not news.
+      ((t.kind === 'MODIFIED' && t.status === 'QUEUED') ||
+        (t.status === 'CANCELLED' && !t.acknowledgedAt)) &&
       states.get(t.id) !== ticketState(t),
   );
   if (alarming) return 'changed';

@@ -1,5 +1,6 @@
 import type { LocalOrder } from '../outbox/types';
 import type { StatusFilter } from '../board/OrdersBoard';
+import { snapshotOrderLabel } from '../board/orderName';
 
 /**
  * The POS shell is a small state machine, not a router (BLUEPRINT §13.1 #2:
@@ -20,7 +21,8 @@ export type Screen =
   | { kind: 'dispatch' }
   /** The signed-in person's own published shifts; Back returns to where it was opened. */
   | { kind: 'myShifts' }
-  | { kind: 'order'; order: LocalOrder };
+  /** `pay`: opened from the board's Pay button, so the pay sheet opens with it (D-6). */
+  | { kind: 'order'; order: LocalOrder; pay?: true };
 
 /** Where leaving an order goes back to. */
 export type ReturnScreen = Extract<Screen, { kind: 'home' } | { kind: 'board' }>;
@@ -52,11 +54,12 @@ export function screenTitle(screen: Screen): string {
     case 'order': {
       const { snapshot, queued } = screen.order;
       const waiting = queued > 0 ? ' · waiting for hub' : '';
-      // No number yet (a new order the hub has not numbered): no filler, just "New order".
-      if (snapshot?.displayNumber === undefined || snapshot.displayNumber === null)
+      // A draft the hub has not numbered: no filler, just "New order". A sent order for a
+      // later day has no number until its day (Q-79): its day, time and customer instead.
+      if (snapshot === undefined || (snapshot.displayNumber === null && !snapshot.submittedAt))
         return `New order${waiting}`;
       const status = snapshot.fulfillmentStatus.toLowerCase().replaceAll('_', ' ');
-      return `Order #${String(snapshot.displayNumber)} · ${status}${waiting}`;
+      return `Order ${snapshotOrderLabel(snapshot)} · ${status}${waiting}`;
     }
   }
 }

@@ -149,7 +149,12 @@ export function ItemOptionsPanel({
       <Tile
         key={`size:${v.id}`}
         label={v.name}
-        detail={money(v.priceCents)}
+        // Q-80: a size sold out today shows, labelled, and cannot be chosen.
+        detail={v.available === false ? 'Sold out' : money(v.priceCents)}
+        badge={v.available === false ? '86' : undefined}
+        badgeTone="danger"
+        badgeLabel={v.available === false ? 'sold out' : undefined}
+        disabled={v.available === false && v.id !== variant.id}
         selected={v.id === variant.id}
         onPress={() => {
           setVariant(v);

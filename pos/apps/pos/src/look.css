@@ -645,6 +645,40 @@
   height: clamp(32px, min(100cqh, 32cqw), var(--food-photo));
   aspect-ratio: 1;
 }
+/* D-8: at 1024 wide an items tile is 149 x 60 px. A 16 px name beside a 42 px photo ran to
+   three lines there, so its top and the price under it were cut ("uffalo Wings, 5 pc", half
+   of "$8.99"). On these narrow tiles the photo is a quarter of the tile (36 px), the name is
+   14 px and held to two lines, and the price keeps one line. */
+@media (max-width: 1150px) {
+  .pos-app .pos-items-band .ui-tile-pictured {
+    gap: 0 6px;
+    padding: 3px 6px;
+  }
+  .pos-app .pos-items-band.ui-paged-grid > .ui-tile-pictured .food-photo {
+    height: clamp(32px, min(100cqh, 25cqw), 40px);
+  }
+  .pos-app .pos-items-band .ui-tile-pictured .ui-tile-label {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    font-size: 14px;
+    line-height: 1.12;
+  }
+  .pos-app .pos-items-band .ui-tile-pictured .ui-tile-detail {
+    padding-top: 1px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  /* A name too long for two lines: three smaller ones, still whole. */
+  .pos-app .pos-items-band .ui-tile-pictured.pos-item-long .ui-tile-label {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    font-size: 12px;
+    line-height: 1.08;
+  }
+}
 .pos-app .pb-band-ingredients .ui-tile-pictured .ui-tile-label {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -668,6 +702,42 @@
   .pos-app .pb-band-ingredients.ui-paged-grid > .pb-topping > .ui-tile-pictured .food-photo {
     --food-photo-name: 24px;
   }
+  /* D-3: the pizza's ingredients are two rows now (a 76 px tile at 1024 x 768, where three
+     rows left 48), so a name there keeps a readable size and the photo still has its room. */
+  .pos-app .pb-band-two-rows .ui-tile-pictured .ui-tile-label {
+    font-size: 13px;
+    line-height: 1.08;
+    letter-spacing: 0;
+  }
+  .pos-app .pb-band-two-rows.ui-paged-grid > .ui-tile-pictured .food-photo,
+  .pos-app .pb-band-two-rows.ui-paged-grid > .pb-topping > .ui-tile-pictured .food-photo {
+    --food-photo-name: 30px;
+  }
+  /* D-3: a name with a long word is set smaller on these narrow tiles (about 75 px of
+     words), so "Combination" and "Pepperoncini" stay whole. */
+  .pos-app .pb-band .ui-tile-pictured.pb-word-10 .ui-tile-label {
+    font-size: 12px;
+    letter-spacing: -0.02em;
+  }
+  .pos-app .pb-band .ui-tile-pictured.pb-word-11 .ui-tile-label {
+    font-size: 11px;
+    letter-spacing: -0.03em;
+  }
+  /* D-3: in the one-row bands a one-line name let the photo grow over the price beside it
+     ("$34.29" read "4.29"). On these narrow tiles the photo is 32 px, as over two lines. */
+  .pos-app .pb-band-row .ui-tile-pictured .food-photo {
+    --food-photo: 32px;
+  }
+}
+/* D-3: a chosen tile's name stays readable: dark words on a light strip under the picture,
+   clear of the gold bar at the foot of the tile. */
+.pos-app .pb-band .ui-tile-selected.ui-tile-pictured .ui-tile-label {
+  justify-self: stretch;
+  margin-bottom: 4px;
+  padding: 1px 2px;
+  border-radius: 4px;
+  background: var(--pos-white);
+  color: var(--pos-maroon-edge);
 }
 
 /* One question's answers (cheese, side, dressing): a few big picture tiles that fill the band,
@@ -794,4 +864,122 @@
 .pos-app .pos-comes-with .pos-comes-with-grid {
   flex: 0 0 auto;
   height: clamp(72px, 16vh, 150px);
+}
+
+/* ---- UI review, 2026-11 (docs/audits/UI_REVIEW_2026-11.md). Each rule fixes something a
+   real browser showed at the terminal's 1024 by 768; `pnpm --filter @cassidys/test-e2e
+   capture` checks the three that cut a button off. No colour, component or shortcut is new. */
+
+/* U-01: the Sign in button under the PIN pad ended 32 px below the screen (and with thirty
+   names it would be a screen further down). Names on the left, the pad on the right; the
+   names scroll on their own if there are many, the pad and its button never move. */
+@media (min-width: 900px) {
+  .pos-app .pos-login {
+    max-width: 960px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-areas:
+      'head head'
+      'note note'
+      'who pad'
+      'version version';
+    align-items: start;
+    column-gap: var(--ui-space-lg);
+    row-gap: var(--ui-space-sm);
+  }
+  .pos-app .pos-login > .pos-login-head {
+    grid-area: head;
+  }
+  .pos-app .pos-login > .pos-banner {
+    grid-area: note;
+  }
+  .pos-app .pos-login > .pos-picker {
+    grid-area: who;
+    max-height: calc(100dvh - 190px);
+    overflow-y: auto;
+    margin-bottom: 0;
+  }
+  .pos-app .pos-login > .ui-pinpad,
+  .pos-app .pos-login > .pos-timeclock {
+    grid-area: pad;
+  }
+  .pos-app .pos-login > .ui-version-tag {
+    grid-area: version;
+  }
+  /* Four rows of keys, the dots and the button in 768: the pad's own gaps tighten a little. */
+  .pos-app .pos-login > .ui-pinpad {
+    gap: var(--ui-space-sm);
+  }
+  .pos-app .pos-login > .ui-pinpad .ui-pinpad-dots {
+    min-height: 40px;
+  }
+}
+
+/* U-08: with the quantity stepper showing, the row under the work area needed 661 px of the
+   632 it has at 1024 wide, and Finish & pay was off the right edge. While the stepper is
+   there the order's buttons use slightly smaller words and the count a narrower box; no
+   button may become narrower than its longest word, so labels never run into each other. */
+.pos-app .pos-corner:has(.pos-corner-items) .pos-corner-order > .ui-button {
+  min-width: min-content;
+  padding-left: var(--ui-space-xs);
+  padding-right: var(--ui-space-xs);
+  font-size: 17px;
+}
+/* The stepper's two buttons and "86" at the target size (56 px), not wider. */
+.pos-app .pos-corner:has(.pos-corner-items) .pos-corner-items .ui-button,
+.pos-app .pos-corner:has(.pos-corner-items) > .ui-button {
+  flex: none;
+  width: var(--ui-target);
+  min-width: var(--ui-target);
+  padding-left: 0;
+  padding-right: 0;
+}
+.pos-app .pos-corner:has(.pos-corner-items) .pos-corner-order > .pos-corner-main {
+  min-width: 96px;
+}
+.pos-app .pos-corner:has(.pos-corner-items) .pos-corner-qty {
+  min-width: 2ch;
+}
+.pos-app .pos-entry-sp1 > .pos-corner {
+  min-width: 0;
+}
+
+/* U-07: the shortcut hint sat on top of the first word of a two-line label ("Finish &",
+   "Cancel"). A button in these rows that carries a hint starts its words under it. */
+.pos-app .pos-corner .ui-button:has(> .ui-button-kbd),
+.pos-app .pb-corner .ui-button:has(> .ui-button-kbd) {
+  padding-top: 15px;
+}
+
+/* U-03, U-17: at 1024 the band could not hold the screen's title as well: it was cut to
+   "Or…" and, for a manager (Orders and My shifts both showing), pushed Sign out off the
+   edge. Below 1200 px the title is kept for screen readers only (each screen has its own
+   heading just under the band), and the shop's name gives way before a button does. */
+@media (max-width: 1199px) {
+  .pos-app .ui-status-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+.pos-app .ui-status-identity {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.pos-app .ui-status-location,
+.pos-app .ui-status-employee {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pos-app .ui-status-right {
+  flex: none;
+}
+
+/* U-20: "1 change waiting for the hub" was dark orange on the ticket's maroon heading. */
+.pos-app .pos-entry .pos-ticket-head .pos-ticket-pending {
+  color: var(--ui-gold);
+  font-weight: 600;
 }

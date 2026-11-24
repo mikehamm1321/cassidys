@@ -118,7 +118,31 @@ export const VariantSchema = z.object({
   sortOrder: z.number().int().default(0),
   /** False for sizes sold whole only (Cassidy's Personal pizzas; ADR-0011). */
   allowsSections: z.boolean().default(true),
+  /**
+   * Day-level 86 of this size (Q-80: "no more Large dough"). Absent = in stock: optional
+   * rather than defaulted so every stored version parses to exactly what it was.
+   */
+  available: z.boolean().optional(),
+  /**
+   * Set with `available: false` by the one-tap "size sold out" (R-89), and removed with it by
+   * "back in stock". A size turned off for one item in the back office has no mark, so
+   * bringing the size back leaves it off: that was done on purpose.
+   */
+  soldOutByTap: z.literal(true).optional(),
 });
+
+/** Whether a size can be ordered right now (absent flag = in stock). */
+export function variantAvailable(variant: { readonly available?: boolean | undefined }): boolean {
+  return variant.available !== false;
+}
+
+/** Out because of the one-tap "size sold out": what "back in stock" brings back. */
+export function variantTappedOut(variant: {
+  readonly available?: boolean | undefined;
+  readonly soldOutByTap?: true | undefined;
+}): boolean {
+  return variant.available === false && variant.soldOutByTap === true;
+}
 
 export const ItemKindSchema = z.enum(['PIZZA', 'STANDARD']);
 
@@ -334,7 +358,10 @@ export const PriceRuleSchema = z.object({
 });
 
 export const HoursRangeSchema = z.object({ open: TimeOfDaySchema, close: TimeOfDaySchema });
-/** Per day, zero or more open ranges; `close` before `open` means past midnight. */
+/**
+ * Per day, zero or more open ranges; `close` before `open` means past midnight. Outside them
+ * the website and the phone agent are refused; the counter never is (a banner warns instead).
+ */
 export const HoursSchema = z.partialRecord(DayOfWeekSchema, z.array(HoursRangeSchema));
 
 /**
@@ -342,7 +369,8 @@ export const HoursSchema = z.partialRecord(DayOfWeekSchema, z.array(HoursRangeSc
  * started: a time before the 04:00 business-day cut-off counts as the night before. An
  * order is taken until the time, not at it. A day with no entry has no limit. Online orders
  * and the phone agent are refused after it; the counter never is (a banner warns instead).
- * Kept apart from `hours`: those refuse on every channel, this one never blocks the counter.
+ * Kept apart from `hours`, which are when the shop is open: both refuse the website and the
+ * phone agent only, and neither blocks the counter (Q-27, owner 2026-11-23).
  */
 export const LastOrderDaySchema = z
   .object({
@@ -582,6 +610,14 @@ export const MenuDocumentSchema = z
       });
       if (g.maxSelect !== null && g.minSelect > g.maxSelect)
         issue(['modifierGroups', i, 'minSelect'], 'minSelect exceeds maxSelect');
+      // A9-06: the engine counts distinct choices, so this group could never be satisfied and
+      // every item asking it would show as available but never go through.
+      const offered = new Set(g.modifierIds).size;
+      if (g.minSelect > offered)
+        issue(
+          ['modifierGroups', i, 'minSelect'],
+          `${g.name} needs ${String(g.minSelect)} choices but offers only ${String(offered)}, so nothing with it could be ordered`,
+        );
       // A condition names choices of some other group: one of the group's own could never be
       // picked before the group is asked, and a loose modifier could never be picked at all.
       const listed = new Set<string>();
@@ -749,6 +785,11 @@ export const MenuDocumentSchema = z
         if (!sizeKeys.has(key))
           issue(['modifiers', i, 'pricesBySize', key], `no variant uses size key "${key}"`);
       }
+      // A9-06: a mistyped size would quietly hide the topping on that size.
+      m.sizeKeys?.forEach((key, j) => {
+        if (!sizeKeys.has(key))
+          issue(['modifiers', i, 'sizeKeys', j], `no variant uses size key "${key}"`);
+      });
     });
 
     const checkSelector = (
@@ -781,6 +822,10 @@ export const MenuDocumentSchema = z
           j,
           'eligible',
         ]);
+        s.sizeKeys?.forEach((key, k) => {
+          if (!sizeKeys.has(key))
+            issue(['combos', i, 'slots', j, 'sizeKeys', k], `no variant uses size key "${key}"`);
+        });
         s.upgrades.forEach((u, k) => {
           if (u.itemId !== undefined && !itemIds.has(u.itemId))
             issue(['combos', i, 'slots', j, 'upgrades', k, 'itemId'], `unknown item "${u.itemId}"`);
@@ -795,6 +840,15 @@ export const MenuDocumentSchema = z
               `unknown size key "${u.sizeKey}"`,
             );
         });
+      });
+    });
+
+    // A9-06: a free-item rule naming something the menu no longer has would never be given.
+    doc.complimentary.forEach((r, i) => {
+      if (r.itemId !== undefined && !itemIds.has(r.itemId))
+        issue(['complimentary', i, 'itemId'], `unknown item "${r.itemId}"`);
+      r.grants.forEach((g, k) => {
+        checkSelector(g.selector, ['complimentary', i, 'grants', k, 'selector']);
       });
     });
 
@@ -826,6 +880,13 @@ export const MenuDocumentSchema = z
           break;
         case 'BOGO':
           need(c.bogo !== undefined, 'bogo');
+          // More than 100% off "the ones you get" took money off the rest of the order
+          // (audit 2026-11-19, A9-01); the engine caps it too.
+          if (c.bogo !== undefined && (c.bogo.discountBps <= 0 || c.bogo.discountBps > 10_000))
+            issue(
+              ['coupons', i, 'bogo', 'discountBps'],
+              'BOGO discount must be more than 0% and at most 100% (100 = free)',
+            );
           break;
         case 'FREE_DELIVERY':
           break;

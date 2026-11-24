@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { maskCardNumbers } from './card-numbers';
 import { CartLineSchema, CartSchema, PricingContextSchema } from './cart';
 import { MenuIdSchema } from './menu';
 import { QuoteResultSchema, type QuoteOk } from './quote';
@@ -57,7 +58,7 @@ export const FulfillmentSchema = z.object({
   deliveryZoneId: MenuIdSchema.optional(),
   tableNumber: z.string().min(1).max(16).optional(),
   /** Order-level note for the kitchen or the counter ("call on arrival"). */
-  note: z.string().max(500).optional(),
+  note: z.string().max(500).transform(maskCardNumbers).optional(),
 });
 export type Fulfillment = z.infer<typeof FulfillmentSchema>;
 
@@ -85,6 +86,19 @@ export const CustomerSelectionSchema = z
 export type CustomerSelection = z.infer<typeof CustomerSelectionSchema>;
 export const CustomerSelectedSchema = z
   .object({ type: z.literal('CustomerSelected'), selection: CustomerSelectionSchema })
+  .strict();
+/**
+ * Q-94 (owner, 2026-11-23): with the hub away a customer can be neither looked up nor saved,
+ * so the cashier types a name and a phone and carries on. The terminal sends this with the
+ * order when the hub is back; the hub finds the customer on file (the phone belongs to one
+ * customer and the name fits) or makes a new one, and stores the resolved `CustomerAssigned`.
+ */
+export const CustomerTypedSchema = z
+  .object({
+    type: z.literal('CustomerTyped'),
+    name: z.string().trim().min(1).max(200),
+    phone: z.string().trim().min(1).max(40),
+  })
   .strict();
 /** Internal only: the hub resolves and validates references before storing this event. */
 export const CustomerAssignedSchema = z
@@ -186,6 +200,12 @@ export const ScheduledFireCommandSchema = z
   .strict();
 export type ScheduledFireCommand = z.infer<typeof ScheduledFireCommandSchema>;
 export const OrderReadySchema = z.object({ type: z.literal('OrderReady') });
+/**
+ * Q-91 (owner, 2026-11-23): a cook recalled a bumped ticket of an order that was Ready, so
+ * the order is being made again. Written by the hub when the kitchen screen recalls; no
+ * screen sends it.
+ */
+export const OrderKitchenRecalledSchema = z.object({ type: z.literal('OrderKitchenRecalled') });
 export const OrderPickedUpSchema = z.object({ type: z.literal('OrderPickedUp') });
 export const OrderServedSchema = z.object({ type: z.literal('OrderServed') });
 export const OrderOutForDeliverySchema = z.object({ type: z.literal('OrderOutForDelivery') });
@@ -204,12 +224,34 @@ export const OrderDeliveryCancelledSchema = z.object({
   ...DeliveryExceptionFields,
 });
 export const OrderCompletedSchema = z.object({ type: z.literal('OrderCompleted') });
+/** Statuses an order has once its food left the shop (or the sale is done): Q-81. */
+export const AFTER_SALE_STATUSES = [
+  'PICKED_UP',
+  'SERVED',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'COMPLETED',
+] as const;
+/**
+ * Q-81 (owner, 2026-11-22): a manager re-opens and cancels an order that has left or is
+ * completed. Its own event, so reports tell a void after the sale from a cancel before the
+ * food was made, and the kitchen is not sent a "cancelled" ticket for finished food.
+ */
+export const OrderCancelledAfterSaleSchema = z.object({
+  type: z.literal('OrderCancelledAfterSale'),
+  reason: z.string().trim().min(1).max(200),
+  /** The status the order was in when it was cancelled. */
+  from: z.enum(AFTER_SALE_STATUSES),
+  /** Who approved it: the manager's own session, or the manager whose PIN approved it. */
+  approvedBy: z.string().min(1),
+});
 
 /** Fulfillment steps (§8.3); the hub's lifecycle table decides which are legal (M3-T03). */
 export const OrderLifecycleEventSchema = z.discriminatedUnion('type', [
   OrderSubmittedSchema,
   OrderFiredSchema,
   OrderReadySchema,
+  OrderKitchenRecalledSchema,
   OrderPickedUpSchema,
   OrderServedSchema,
   OrderOutForDeliverySchema,
@@ -219,6 +261,7 @@ export const OrderLifecycleEventSchema = z.discriminatedUnion('type', [
   OrderDeliveryCancelledSchema,
   OrderCompletedSchema,
   OrderCancelledSchema,
+  OrderCancelledAfterSaleSchema,
 ]);
 export type OrderLifecycleEvent = z.infer<typeof OrderLifecycleEventSchema>;
 
@@ -244,6 +287,7 @@ export const OrderEditEventSchema = z.discriminatedUnion('type', [
   ComplimentaryChangedSchema,
   FulfillmentSetSchema,
   CustomerSelectedSchema,
+  CustomerTypedSchema,
   PreviousOrderRepeatedSchema,
 ]);
 export type OrderEditEvent = z.infer<typeof OrderEditEventSchema>;
@@ -383,7 +427,11 @@ const OrderSnapshotBaseSchema = z.object({
   fulfillmentStatus: FulfillmentStatusSchema,
   /** Derived from payments (§8.4); UNPAID until M6. */
   paymentStatus: PaymentStatusSchema,
-  /** Allocated by the hub per business day (M3-T04); null until then. */
+  /**
+   * Allocated by the hub per business day (M3-T04); null until then. Q-79: null on a sent
+   * order taken for a later business day until its day's first release (morning paper or
+   * kitchen send); the business date is the day it is made on, null until then too.
+   */
   displayNumber: z.number().int().min(1).nullable(),
   businessDate: z.iso.date().nullable(),
   cart: CartSchema,
@@ -435,8 +483,31 @@ export const OrderSummarySchema = OrderSnapshotBaseSchema.pick({
   scheduleIssue: z.string().nullable().optional(),
   totalCents: z.number().int().nullable(),
   lineCount: z.number().int().min(0),
+  /**
+   * Q-78 (owner 2026-11-22): what the counter adds to the bag for an order not yet finished:
+   * the lines no kitchen station makes (salads, sides, drinks) and every free item. The hub
+   * works it out from its own routing; absent when there is nothing.
+   */
+  counterItems: z
+    .array(
+      z.object({
+        quantity: z.number().int().min(1),
+        name: z.string().min(1),
+        /** The line's choices as printed ("Ranch dressing", "NO CROUTONS"). */
+        details: z.array(z.string()).optional(),
+        free: z.boolean().optional(),
+      }),
+    )
+    .optional(),
+  /**
+   * The customer's name, if any. Q-79: an order taken for a later day has no number until
+   * its day, so staff name it by its day, time and customer ("Sat 6:00 PM · Dana").
+   */
+  customerName: z.string().nullable().optional(),
 });
 export type OrderSummary = z.infer<typeof OrderSummarySchema>;
+/** One entry of `OrderSummary.counterItems`. */
+export type CounterItem = NonNullable<OrderSummary['counterItems']>[number];
 
 // ---- API bodies -----------------------------------------------------------------
 
@@ -453,8 +524,12 @@ export const CreateOrderRequestSchema = z.object({
   cart: CartSchema.default({ lines: [], couponCodes: [], declinedComplimentary: [] }),
   /** Device time of the action; the hub records its own time as well. */
   occurredAt: IsoDateTime.optional(),
-  /** Pin a menu version (re-keying an order from another system); default: latest published. */
+  /** A menu version; from staff only the latest published is accepted (A2-03). Default: latest. */
   menuVersionId: z.uuid().optional(),
+  /**
+   * Accepted and ignored, kept for older clients: the hub decides "first order" from the
+   * customer's history (audit 2026-11-19, A1-08).
+   */
   isFirstOrder: z.boolean().default(false),
   /**
    * Who the order is for, attached in the same write (staff with CUSTOMER_VIEW only). The

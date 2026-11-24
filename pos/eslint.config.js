@@ -51,8 +51,30 @@ export default tseslint.config(
   // Dependency boundaries (BLUEPRINT §7.1). See eslint.boundaries.js and scripts/check-boundaries.mjs.
   ...boundaries,
   {
-    files: ['**/*.js', '**/*.mjs', '**/*.cjs'],
+    files: ['**/*.js', '**/*.mjs', '**/*.cjs', 'scripts/**/*.d.mts'],
     ...tseslint.configs.disableTypeChecked,
+  },
+  // The repo's own tools: plain Node programs, linted by `pnpm lint` (R-83).
+  {
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        AbortController: 'readonly',
+        AbortSignal: 'readonly',
+        Buffer: 'readonly',
+        URL: 'readonly',
+        clearTimeout: 'readonly',
+        console: 'readonly',
+        fetch: 'readonly',
+        process: 'readonly',
+        setTimeout: 'readonly',
+      },
+    },
+    rules: {
+      // They strip terminal colour codes and refuse control characters: matching them is
+      // the point.
+      'no-control-regex': 'off',
+    },
   },
   prettier,
 );

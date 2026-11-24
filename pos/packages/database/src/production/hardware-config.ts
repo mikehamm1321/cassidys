@@ -1,4 +1,5 @@
 import type { IdGen } from '@cassidys/domain';
+import { parsePrinterSettings } from '@cassidys/printing';
 import type { Db } from '../db';
 import { isDriversStation, stationKey } from './shop-stations';
 
@@ -27,6 +28,11 @@ export interface PrinterConfig {
   columns?: number;
   widthDots?: number;
   enabled?: boolean;
+  /** Per-printer settings (packages/printing `PrinterSettings`); absent: the usual values. */
+  drawer?: { pin: 2 | 5; onMs: number; offMs: number };
+  cut?: 'partial' | 'full' | 'none';
+  feedLines?: number;
+  statusCheck?: boolean;
 }
 export interface StationConfig {
   name: string;
@@ -106,6 +112,16 @@ export function parseHardwareConfig(raw: unknown): HardwareConfig {
       problems.push(`${label}: widthDots is 128 to 2048`);
     if (p['enabled'] !== undefined && typeof p['enabled'] !== 'boolean')
       problems.push(`${label}: enabled is true or false`);
+    // What the printer's own manual decides (2026-11-23). Each is refused where the code
+    // could not honour it, so a setting in the file is never silently ignored.
+    const mine = parsePrinterSettings(p);
+    for (const problem of mine.problems) problems.push(`${label}: ${problem}`);
+    if (mine.settings.drawer !== undefined && profile !== 'escpos')
+      problems.push(
+        `${label}: drawer is for an escpos printer; a Star printer's pulse is set in the printer`,
+      );
+    if (mine.settings.statusCheck === true && (profile !== 'escpos' || transport !== 'TCP'))
+      problems.push(`${label}: statusCheck is for an escpos printer on the network (TCP)`);
     outPrinters.push(p as unknown as PrinterConfig);
   });
 
@@ -218,6 +234,10 @@ export async function applyHardwareConfig(
         queue_name: p.transport === 'WINDOWS' ? (p.queueName ?? null) : null,
         columns: p.columns ?? 48,
         width_dots: p.widthDots ?? 576,
+        // The whole of it each time: a setting taken out of the file is taken off the printer.
+        settings: JSON.stringify(
+          parsePrinterSettings(p as unknown as Record<string, unknown>).settings,
+        ),
         enabled: p.enabled ?? true,
         updated_at: now,
       };

@@ -173,6 +173,17 @@ export class ScheduledPaperStore {
           .executeTakeFirst();
         if (!opened) return;
       }
+      // Q-81: cancelled after the sale, the food is gone: no "CANCELLED" paper for it.
+      if (snapshot.fulfillmentStatus === 'CANCELLED') {
+        const afterSale = await trx
+          .selectFrom('order_events')
+          .select('id')
+          .where('order_id', '=', orderId)
+          .where('type', '=', 'OrderCancelledAfterSale')
+          .limit(1)
+          .executeTakeFirst();
+        if (afterSale) return;
+      }
       // Read the latest locked revision so delayed commands cannot print stale items or revive a cancellation.
       await routeProduction(
         trx,

@@ -9,7 +9,11 @@ import type {
 import { appendText, printable, validateColumns, type TicketDocument } from './document';
 
 export interface KitchenOrder {
-  displayNumber: number;
+  /**
+   * Q-79: null only on the wall ticket of an order taken for a later day, which has no number
+   * until its day. Every other ticket needs one.
+   */
+  displayNumber: number | null;
   fulfillment: Fulfillment;
   /**
    * `amounts` (Q-67, recipe ounces) is optional: the hub looks the recipes up when it builds
@@ -194,7 +198,13 @@ const sameLine = (a: KitchenOrder['lines'][number], b: KitchenOrder['lines'][num
  */
 export function kitchenTicket(order: KitchenOrder, options: KitchenTicketOptions): TicketDocument {
   validateColumns(options.columns);
-  if (!Number.isSafeInteger(order.displayNumber) || order.displayNumber < 1)
+  if (options.advance === true && order.displayNumber === null)
+    return advanceTicket(order, options);
+  if (
+    order.displayNumber === null ||
+    !Number.isSafeInteger(order.displayNumber) ||
+    order.displayNumber < 1
+  )
     throw new RangeError('A submitted order number is required');
   if (options.advance === true) return advanceTicket(order, options);
   if (options.reprintReason !== undefined && !printable(options.reprintReason))
@@ -408,7 +418,14 @@ function advanceTicket(order: KitchenOrder, options: KitchenTicketOptions): Tick
     order.fulfillment.type === 'DINE_IN' && order.fulfillment.tableNumber
       ? ` T${order.fulfillment.tableNumber}`
       : '';
-  add(`${labels[order.fulfillment.type]}${table} #${String(order.displayNumber)}`, true);
+  // Q-79: taken ahead, it is numbered on its day; the day and time above name it until then
+  // (never the customer's name: the ticket hangs on a wall).
+  add(
+    order.displayNumber === null
+      ? `${labels[order.fulfillment.type]}${table} - NUMBER GIVEN ON THE DAY`
+      : `${labels[order.fulfillment.type]}${table} #${String(order.displayNumber)}`,
+    true,
+  );
   add(options.station, true);
   const items = order.lines.reduce((n, l) => n + l.quantity, 0);
   add(`${String(items)} ITEMS`, true);

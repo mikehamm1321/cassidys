@@ -68,6 +68,8 @@ export function sectionOf(path: string): EditorSection {
     case 'hours':
     case 'delivery':
       return head;
+    case 'lastOrder':
+      return 'hours';
     default:
       return 'details';
   }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  asksStatus,
   hardwareConfig,
   createHardwareSender,
   runWorkerLoop,
@@ -117,6 +118,43 @@ describe('hardware runtime', () => {
     await send(printer, new Uint8Array([1]), 'job');
     expect(sends).toBe(1);
   });
+  it('a printer whose own entry says statusCheck is asked first, with no id on the list', async () => {
+    const mine = {
+      ...printer,
+      settings: { statusCheck: true },
+    } as unknown as ClaimedPrintJob['printer'];
+    let state: 'PAPER_OUT' | 'READY' = 'PAPER_OUT';
+    let asked = 0;
+    let sends = 0;
+    const send = createHardwareSender({
+      escposStatusIds: new Set(),
+      probe: () => {
+        asked++;
+        return Promise.resolve(state);
+      },
+      tcp: () => {
+        sends++;
+        return Promise.resolve();
+      },
+    });
+    await expect(send(mine, new Uint8Array([1]), 'job')).rejects.toMatchObject({
+      phase: 'before-write',
+      code: 'PRINTER_PAPER_OUT',
+    });
+    expect(sends).toBe(0);
+    state = 'READY';
+    await send(mine, new Uint8Array([1]), 'job');
+    expect([asked, sends]).toEqual([2, 1]);
+    // Without the setting (and off the list) the same printer is sent to unasked, as before.
+    asked = 0;
+    await send(printer, new Uint8Array([1]), 'job');
+    expect(asked).toBe(0);
+    expect(asksStatus(mine, new Set())).toBe(true);
+    expect(asksStatus(printer, new Set())).toBe(false);
+    expect(asksStatus(printer, new Set(['p1']))).toBe(true);
+    expect(asksStatus({ id: 'x', settings: { statusCheck: 'yes' } }, new Set())).toBe(false);
+  });
+
   it('does not send unconfirmed status commands to Star printers', async () => {
     let probes = 0,
       sends = 0;

@@ -166,6 +166,74 @@ describe('recording how an order was paid (M6-T06)', () => {
     expect(within(sheet).getByText(/Cash for a delivery is collected by the driver/)).toBeTruthy();
   });
 
+  it('a delivery on no run: the hub says the counter may take its cash, so Cash is offered (Q-83)', async () => {
+    hub
+      .on('GET', LIST, {
+        status: 200,
+        body: { payments: [], dueCents: 2189, orderRevision: 3, counterCashAllowed: true },
+      })
+      .on('POST', TENDERS, saved('CASH', 0))
+      .install();
+    const { sheet } = await renderSheet({ delivery: true });
+    expect(names(sheet)).toEqual([
+      '✕Close',
+      'Exact $21.89',
+      '$22.00',
+      '$25.00',
+      '$30.00',
+      '$40.00',
+      'Other amount',
+      'Credit',
+      'Split',
+      'Close',
+    ]);
+    expect(within(sheet).queryByText(/driver/)).toBeNull();
+    fireEvent.click(button(sheet, 'Exact $21.89'));
+    expect(await within(sheet).findByText('Paid in cash. Recorded.')).toBeTruthy();
+    expect(hub.callsTo('POST', TENDERS)[0]?.body).toMatchObject({ tender: 'CASH' });
+  });
+
+  it('a delivery a driver has: the hub says no, so Credit only, with one plain line why', async () => {
+    hub
+      .on('GET', LIST, {
+        status: 200,
+        body: { payments: [], dueCents: 2189, orderRevision: 3, counterCashAllowed: false },
+      })
+      .install();
+    const { sheet } = await renderSheet({ delivery: true });
+    expect(names(sheet)).toEqual(['✕Close', 'Credit', 'Split', 'Close']);
+    expect(
+      within(sheet).getByText('This delivery has left with its driver, who collects its cash.'),
+    ).toBeTruthy();
+  });
+
+  it('the driver left with the delivery meanwhile: the hub`s refusal is shown and Cash goes away', async () => {
+    const refusal =
+      "This delivery is out with a driver or planned for one, so the driver collects its cash. Take Credit here, or record the cash on the driver's stop";
+    hub
+      .on('GET', LIST, {
+        status: 200,
+        body: { payments: [], dueCents: 2189, orderRevision: 3, counterCashAllowed: true },
+      })
+      .on('POST', TENDERS, envelope(409, 'TENDER_DRIVER_COLLECTS', refusal))
+      .install();
+    const { sheet } = await renderSheet({ delivery: true });
+    hub.on('GET', LIST, {
+      status: 200,
+      body: { payments: [], dueCents: 2189, orderRevision: 3, counterCashAllowed: false },
+    });
+    fireEvent.click(button(sheet, 'Exact $21.89'));
+    expect(await within(sheet).findByText(refusal)).toBeTruthy();
+    await waitFor(() => {
+      expect(within(sheet).queryByRole('button', { name: 'Exact $21.89' })).toBeNull();
+    });
+    expect(hub.callsTo('GET', LIST)).toHaveLength(2);
+    expect(
+      within(sheet).getByText('This delivery has left with its driver, who collects its cash.'),
+    ).toBeTruthy();
+    expect(button(sheet, 'Credit').disabled).toBe(false);
+  });
+
   it('after a lost reply only the same press can be sent again, and it records once', async () => {
     hub.on('POST', TENDERS, DOWN).install();
     const { onPaid, onClose, sheet } = await renderSheet();
@@ -291,5 +359,44 @@ describe('recording how an order was paid (M6-T06)', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: 'Exact $21.89' }));
     fireEvent.click(within(sheet).getByRole('button', { name: 'Credit' }));
     expect(hub.callsTo('POST', TENDERS)).toHaveLength(0);
+    // Nobody to tell: no "taken" buttons without somewhere to keep the reminder.
+    expect(within(sheet).queryByRole('button', { name: 'Cash taken' })).toBeNull();
+  });
+
+  // R-76 (independent review, 2026-11-23): this is the common outage case. The sheet tells
+  // the cashier to take the payment and record it later; it now also lets them say so, so
+  // the terminal keeps a reminder. Nothing is recorded and no amount is made up.
+  it.each([
+    ['Cash taken', 'CASH'],
+    ['Credit taken', 'CREDIT'],
+  ] as const)(
+    'while changes wait for the hub, "%s" tells the terminal and closes the sheet',
+    async (button, method) => {
+      hub.install();
+      const onTaken = vi.fn();
+      const { sheet, onClose, onPaid } = await renderSheet({
+        blocked:
+          'This order has changes still waiting for the hub. Take the payment, and record it here once they are sent.',
+        onTaken,
+      });
+      expect(
+        within(sheet).getByText(
+          'If you take the payment now, press what you took. This terminal keeps a reminder until it is recorded.',
+        ),
+      ).toBeTruthy();
+      fireEvent.click(within(sheet).getByRole('button', { name: button }));
+      expect(onTaken).toHaveBeenCalledTimes(1);
+      expect(onTaken).toHaveBeenCalledWith(method);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(onPaid).not.toHaveBeenCalled();
+      expect(hub.callsTo('POST', TENDERS)).toHaveLength(0);
+    },
+  );
+
+  it('offers no "taken" buttons when payments can be recorded', async () => {
+    hub.install();
+    const { sheet } = await renderSheet({ onTaken: vi.fn() });
+    expect(within(sheet).queryByRole('button', { name: 'Cash taken' })).toBeNull();
+    expect(within(sheet).queryByRole('button', { name: 'Credit taken' })).toBeNull();
   });
 });

@@ -26,6 +26,15 @@ cards: docs/training/quick-cards.md.
    publish. Switch it back the same way.
 3. Change a price, then go to **Changes** to publish it. A red number beside a section is a
    problem to fix before publishing.
+4. **Store hours**: a row for each day, Sunday first. Switch a day to **Closed**, or set
+   **Opens** and **Closes**; **Add another opening** is for a day with a break (lunch, then
+   dinner). **Last order** and **Last delivery order** are the last times an order is taken
+   that night. Outside the opening hours, and after the last order, the website and the phone
+   agent take no orders; the counter still does, with a warning line on the order screen.
+   The section points out a last order after closing, or on a closed day. Publish in
+   **Changes** as for a price.
+5. **Pricing policies** has "delivery fee is taxable": yes (the owner, 2026-11-23). A first
+   delivery area starts with the $7.00 fee and the $25.00 order minimum.
 
 **Drawing the delivery area.** Editor → **Delivery**. The map shows the shop and the area
 in use; the 2-mile circle is a dashed line.
@@ -317,6 +326,32 @@ Staff, PIN and role entries are shown to the owner only. A manager does not see 
 the **What** list leaves them out.
 
 **Cannot be undone:** nothing. The tab only reads the log; it changes nothing.
+
+## Support
+
+**What it is for:** what went wrong on the shop's screens (a crash, a freeze, a screen gone
+quiet) and what the hub's monitor found. Managers and the owner see this tab (under Shop). At
+the top it says how many problems are new ("2 new"). Added with support step S0 (2026-11-16).
+
+1. **Open** shows what still needs someone, **All** the fixed ones too. Each line says what
+   happened ("The order screen crashed"), how often and where ("3 times today on Counter 1"),
+   and its state: **New**, **Seen by …**, **Fixed by …** or **Cleared by itself**. With nothing
+   wrong: "Nothing needs attention. The screens and the hub have reported no problems."
+2. Do what [support-tab.md](support-tab.md) says for that kind of line. A crash: press
+   **Reload** on that screen, the order is kept. "A screen has stopped checking in": go and
+   look at it.
+3. Press the line, then **Mark as seen** when you have dealt with it but it could come back,
+   or **Mark as fixed** when the cause is gone. "Note (optional): what was done": a few words
+   ("reloaded the terminal"), never a customer's name or number. Your name and the note are
+   kept in the problem's own history.
+4. **For the developer** (folded) is the technical detail: leave it for the developer.
+
+Look at it at opening and at closing. A fixed problem that happens again comes back as **New**
+by itself. Lines from the hub's monitor go to **Cleared by itself** when the problem goes
+away. The tab holds no customer data.
+
+**Cannot be undone:** nothing to undo. The tab only records and shows: it cannot restart,
+reload or change anything at the shop.
 
 ---
 

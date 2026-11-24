@@ -13,6 +13,7 @@ import {
   type DispatchPlanResponse,
   type DispatchPlanSaved,
   type DriverAssignment,
+  type DriverNeed,
   type OrderEventBody,
   type OrderSnapshot,
   type PlanDriver as PlanDriverView,
@@ -33,7 +34,7 @@ import type { Db } from '../db';
 import type { Database } from '../schema';
 import { OrderStore } from '../orders/store';
 import { OutboxQueue } from '../outbox/queue';
-import { DispatchStore } from './dispatch';
+import { DispatchStore, assertReady, driverReadiness } from './dispatch';
 import { orderCard } from './dispatch-queries';
 
 /**
@@ -237,6 +238,8 @@ interface ShiftState {
   name: string;
   version: number;
   state: 'AT_SHOP' | 'OUT' | 'UNAVAILABLE';
+  /** Q-82: why a driver on shift is not in line although available (empty when nothing). */
+  needs: DriverNeed[];
   freeSince: Date;
 }
 /** Every open driver shift, with whether the driver stands in line at the shop. */
@@ -266,6 +269,20 @@ async function loadShifts(db: Executor, locationId: string): Promise<ShiftState[
       sql<Date | null>`(select max(v.recorded_at) from driver_shift_events v where v.location_id = s.location_id and v.shift_id = s.id and v.event_type = 'AVAILABILITY' and v.snapshot->>'availability' = 'AVAILABLE')`.as(
         'available',
       ),
+      // Q-82: the same facts DEPART checks (driverReadiness), for every shift at once.
+      sql<boolean>`exists(select 1 from time_entries t where t.location_id = s.location_id and t.employee_id = s.employee_id and t.clock_out_at is null)`.as(
+        'clocked_in',
+      ),
+      sql<boolean>`exists(select 1 from driver_cash_movements m where m.location_id = s.location_id and m.shift_id = s.id and m.payload->>'type' = 'BANK_ISSUED')`.as(
+        'banked',
+      ),
+      // Joining the line once ready: a driver given the bank late does not jump the line.
+      sql<Date | null>`(select max(t.clock_in_at) from time_entries t where t.location_id = s.location_id and t.employee_id = s.employee_id and t.clock_out_at is null)`.as(
+        'clocked_at',
+      ),
+      sql<Date | null>`(select min(m.recorded_at) from driver_cash_movements m where m.location_id = s.location_id and m.shift_id = s.id and m.payload->>'type' = 'BANK_ISSUED')`.as(
+        'banked_at',
+      ),
     ])
     .where('s.location_id', '=', locationId)
     .where('s.status', '=', 'OPEN')
@@ -274,22 +291,30 @@ async function loadShifts(db: Executor, locationId: string): Promise<ShiftState[
     .limit(100)
     .execute();
   return rows.map((row) => {
-    const times = [row.opened_at, row.returned, row.available]
+    const times = [row.opened_at, row.returned, row.available, row.clocked_at, row.banked_at]
       .filter((t): t is Date => t !== null)
       .map((t) => new Date(t).getTime());
+    // Only a driver who could otherwise stand in line is told what is missing.
+    const could =
+      !row.out &&
+      row.availability === 'AVAILABLE' &&
+      row.active &&
+      row.role_id === 'DRIVER' &&
+      !row.settled_at;
+    const needs: DriverNeed[] = could
+      ? [
+          ...(row.clocked_in ? [] : ['CLOCK_IN' as const]),
+          ...(row.banked ? [] : ['CASH_BANK' as const]),
+        ]
+      : [];
     return {
       shiftId: row.id,
       employeeId: row.employee_id,
       name: row.display_name,
       version: row.version,
-      state: row.out
-        ? 'OUT'
-        : row.availability === 'AVAILABLE' &&
-            row.active &&
-            row.role_id === 'DRIVER' &&
-            !row.settled_at
-          ? 'AT_SHOP'
-          : 'UNAVAILABLE',
+      // A driver who cannot leave is not in line: no run is planned for them (Q-82).
+      state: row.out ? 'OUT' : could && !needs.length ? 'AT_SHOP' : 'UNAVAILABLE',
+      needs,
       freeSince: new Date(Math.max(...times)),
     };
   });
@@ -919,6 +944,7 @@ export class DispatchPlanStore {
             name: s.name,
             state: s.state,
             lineNumber: lineNumber.get(s.shiftId) ?? null,
+            ...(s.needs.length ? { needs: s.needs } : {}),
           }));
         return {
           status: 'OK' as const,
@@ -927,6 +953,7 @@ export class DispatchPlanStore {
           waiting,
           drivers,
           line,
+          shifts,
         };
       });
   }
@@ -951,12 +978,16 @@ export class DispatchPlanStore {
   async assignment(
     locationId: string,
     employeeId: string,
-  ): Promise<Pick<DriverAssignment, 'next' | 'line'>> {
+  ): Promise<Pick<DriverAssignment, 'next' | 'line' | 'needs'>> {
     const view = await this.view(locationId);
     if (view.status !== 'OK') return { next: null, line: null };
     const index = view.line.findIndex((d) => d.employeeId === employeeId);
     const me = view.line[index];
-    if (!me) return { next: null, line: null };
+    if (!me) {
+      // Q-82: on shift but not in line for want of a clock-in or a bank: the phone says which.
+      const needs = view.shifts.find((s) => s.employeeId === employeeId)?.needs ?? [];
+      return { next: null, line: null, ...(needs.length ? { needs } : {}) };
+    }
     const run = view.runs.find((r) => r.shiftId === me.shiftId);
     const answer = run
       ? { active: null, next: run, line: null }
@@ -1032,10 +1063,14 @@ export class DispatchPlanStore {
         case 'ASSIGN': {
           ({ orderId, shiftId } = command);
           await eligible(command.orderId);
-          const driver = lineOf(await loadShifts(trx, locationId)).find(
-            (d) => d.shiftId === command.shiftId,
-          );
-          if (!driver) throw new DispatchPlanError('DRIVER_NOT_IN_LINE');
+          const all = await loadShifts(trx, locationId);
+          const driver = lineOf(all).find((d) => d.shiftId === command.shiftId);
+          if (!driver) {
+            // Q-82: name what is missing, not just "not in line".
+            const shift = all.find((d) => d.shiftId === command.shiftId);
+            if (shift?.needs.length) assertReady({ needs: shift.needs }, shift.name);
+            throw new DispatchPlanError('DRIVER_NOT_IN_LINE');
+          }
           const target = (await loadPlans(trx, locationId, command.shiftId)).get(command.shiftId);
           // Stops whose order already left do not count against the three.
           const still = new Set(
@@ -1273,6 +1308,22 @@ export class DispatchPlanStore {
         return { kind: 'departed' as const, runId: departed.run_id, version: departed.version };
       if (resolved.status !== 'OK') throw new DispatchPlanError('OFF');
       if (!shift) throw changed();
+      // Q-82, before any food is marked Ready: say what is missing rather than "your run
+      // changed" (the plan went when the driver left the line). DEPART checks again under
+      // its locks; this one only gives the driver the real reason early.
+      const name = await trx
+        .selectFrom('employees')
+        .select('display_name')
+        .where('location_id', '=', locationId)
+        .where('id', '=', shift.employee_id)
+        .executeTakeFirst();
+      assertReady(
+        await driverReadiness(trx, locationId, {
+          id: command.shiftId,
+          employeeId: shift.employee_id,
+        }),
+        name?.display_name ?? 'This driver',
+      );
       const plan = (await loadPlans(trx, locationId, command.shiftId)).get(command.shiftId);
       if (!plan?.orderIds.length || plan.version !== command.expectedVersion) throw changed();
       if (!plan.orderIds.every((id) => preIds.includes(id))) throw changed();

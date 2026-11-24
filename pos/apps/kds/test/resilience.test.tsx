@@ -277,6 +277,25 @@ it('plays the same three notes for a cancelled ticket', async () => {
   expect(pitches.every((hz) => hz > 880)).toBe(true);
 });
 
+it('is silent when a cook acknowledges a cancelled ticket', async () => {
+  await open();
+  replace(1, changed(1, { kind: 'CANCELLED', status: 'CANCELLED', acknowledgedAt: null }));
+  await refresh();
+  expect(notes).toBe(3);
+  await settle(2000);
+  replace(
+    1,
+    changed(1, {
+      kind: 'CANCELLED',
+      status: 'CANCELLED',
+      version: 3,
+      acknowledgedAt: NOON.toISOString(),
+    }),
+  );
+  await refresh();
+  expect(notes).toBe(3);
+});
+
 it('plays only the changed sound when a new ticket and a changed one arrive together', async () => {
   await open();
   replace(1, changed(1));

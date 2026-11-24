@@ -131,7 +131,19 @@ body {
 }
 .kds-ticket h3 {
   font-size: 20px;
-  margin: 12px 0 6px;
+  margin: 8px 0 2px;
+}
+/* D-11: the food is what a cook reads from across the kitchen: as large as the order number. */
+.kds-ticket h3.kds-food {
+  font-size: 30px;
+  line-height: 1.2;
+  margin: 6px 0 4px;
+}
+/* D-11: the lines above the food (Pickup, Promised 8:38 PM) sit close together, so on a
+   720-line screen a ticket of two items shows whole: with the larger food and the browser's
+   own paragraph spacing even one item had to be scrolled to. */
+.kds-details > p {
+  margin: 2px 0;
 }
 .kds-ticket ul {
   padding-left: 20px;
@@ -182,7 +194,7 @@ body {
 }
 .kds-ticket section {
   border-top: 1px solid var(--ui-line);
-  margin-top: 12px;
+  margin-top: 8px;
 }
 .kds-actions {
   margin-top: 16px;
@@ -214,4 +226,16 @@ body {
   .ui-status-header {
     flex-wrap: wrap;
   }
+}
+/* A3-07: a cancelled order nobody has acknowledged yet: unmistakable from across the room. */
+.kds-cancelled {
+  border-color: var(--ui-danger);
+  border-width: 6px;
+}
+.kds-badge-stop {
+  background: var(--ui-danger);
+  border-color: var(--ui-danger);
+  color: var(--ui-danger-text);
+  font-size: 26px;
+  font-weight: 800;
 }

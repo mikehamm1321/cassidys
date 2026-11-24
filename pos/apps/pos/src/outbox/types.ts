@@ -66,6 +66,11 @@ export type NewOutboxEntry = Omit<OutboxEntry, 'seq' | 'attempts' | 'lastError' 
 export interface LocalOrder {
   /** A queued selection is not yet a confirmed customer/address snapshot. */
   customerSelectionPending?: boolean;
+  /**
+   * Q-94: who the cashier typed while the hub was away, as typed. Shown on the ticket while
+   * the change waits; the hub finds or makes the customer's file when it has the order.
+   */
+  typedCustomer?: { name: string; phone: string };
   id: string;
   fulfillment: Fulfillment;
   /** Cart after every change the cashier made, delivered or queued. */
@@ -78,6 +83,42 @@ export interface LocalOrder {
   queued: number;
   /** ISO time the order was started on the device. */
   startedAt: string;
+}
+
+/**
+ * R-76: a payment the cashier took at Finish & pay while the order could not reach the hub
+ * (so nothing could be recorded). A reminder kept on this terminal until the payment is
+ * recorded or a person says it was not taken; never money. The note itself is never sent to
+ * the hub; its removal by a person is (Q-93, `RemovedReminder`).
+ */
+export interface TakenPayment {
+  orderId: string;
+  method: 'CASH' | 'CREDIT';
+  /**
+   * What was taken, as entered on the sheet against the hub's total: the total for Cash (the
+   * change went back), the amount charged for Credit. Null when no amount was on the sheet.
+   */
+  amountCents: number | null;
+  /** ISO time on the device clock when it was taken. */
+  takenAt: string;
+  /** Who was signed in ('' when not known). */
+  takenBy: string;
+  /** The ticket's items as the ticket names them: an order waiting has no number yet. */
+  items: string[];
+}
+
+/**
+ * Q-93 (owner, 2026-11-23): a reminder a person removed, with who and when. Kept on the
+ * terminal until the hub has written the removal in its activity log, then forgotten.
+ */
+export interface RemovedReminder extends TakenPayment {
+  /** UUID made at the removal: the key the hub is told with, so it is written once. */
+  id: string;
+  /** ISO time on the device clock. */
+  removedAt: string;
+  /** Who was signed in at this terminal ('' when not known). */
+  removedBy: string;
+  removedByEmployeeId: string | null;
 }
 
 /** Durable storage behind the queue: IndexedDB on a terminal, memory in tests. */
@@ -104,6 +145,24 @@ export interface OutboxStore {
   /** The last published menu, so a reload while the hub is away still has one. */
   saveMenu(menu: MenuDocument): Promise<void>;
   loadMenu(): Promise<MenuDocument | undefined>;
+  /**
+   * Q-93: a person removed an order's reminder. In one step the note leaves the reminders
+   * and is kept as a removal the hub has still to be told of, so neither a reload nor a hub
+   * that is away loses who removed it. With no note for the order, only the removal is kept.
+   */
+  removeTakenPayment(removed: RemovedReminder): Promise<void>;
+  /** Removals the hub has not confirmed yet, oldest first. */
+  listRemovedReminders(): Promise<RemovedReminder[]>;
+  /** The hub wrote this removal down: forget it. A no-op when there is none. */
+  clearRemovedReminder(id: string): Promise<void>;
+  /**
+   * R-76: notes a payment taken and not recorded (one per order: a second one for the same
+   * order replaces the first). Kept apart from the queue, so removing an order's waiting
+   * changes does not forget that money was taken for it.
+   */
+  noteTakenPayment(taken: TakenPayment): Promise<void>;
+  /** Every note, in the order they were last noted. */
+  listTakenPayments(): Promise<TakenPayment[]>;
   close(): void;
 }
 
@@ -131,4 +190,11 @@ export interface DrainReport {
   hubAway: boolean;
   /** Set when the drain stopped at a call waiting to be tried again after a hub fault. */
   retryAt?: string;
+  /**
+   * Set when the drain stopped because the hub would not take the call from this session
+   * (401, or a 403 about permissions): nothing is marked stuck, the next sign-in sends it.
+   */
+  signInNeeded?: true;
+  /** Orders whose next change the person signed in may not send, with the hub's reason. */
+  waiting?: { orderId: string; message: string }[];
 }

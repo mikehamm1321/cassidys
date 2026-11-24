@@ -347,12 +347,15 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
         kitchenStation: 'make_line',
       },
       { id: 'appetizers', name: 'Appetizers', sortOrder: 3, kitchenStation: 'fryer' },
-      { id: 'salads', name: 'Salads', sortOrder: 4, kitchenStation: 'cold' },
+      // Owner 2026-11-22 (Q-78): salads, sides and drinks are added up front, never on a
+      // kitchen ticket. `none` is that marker (shop-stations.ts FRONT_OF_HOUSE_STATION).
+      { id: 'salads', name: 'Salads', sortOrder: 4, kitchenStation: 'none' },
       { id: 'sandwiches', name: 'Sandwiches', sortOrder: 5, kitchenStation: 'make_line' },
       { id: 'drinks', name: 'Beverages', sortOrder: 6 },
       // Owner, 2026-11-14: ranch, chips, jalapeños, BBQ sauce and anchovies by themselves.
-      // Cold items, like the salads; last, where the menu update appends it on a running hub.
-      { id: 'sides', name: 'Sides', sortOrder: 7, kitchenStation: 'cold' },
+      // Added up front like the salads (Q-78); last, where the menu update appends it on a
+      // running hub.
+      { id: 'sides', name: 'Sides', sortOrder: 7, kitchenStation: 'none' },
     ],
 
     items: [
@@ -923,11 +926,22 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
     ],
 
     priceRules: [],
-    // Q-27: store hours are not in the document; empty means "always open" to the engine.
-    hours: {},
+    // Q-27 (owner, 2026-11-23): "Opening hours are 11 am-10 pm Sunday-Thurs, then 11-11
+    // Fri-Sat." Outside them the website and the phone agent are refused; the counter is
+    // never blocked (the order screen warns).
+    hours: {
+      SUN: [{ open: '11:00', close: '22:00' }],
+      MON: [{ open: '11:00', close: '22:00' }],
+      TUE: [{ open: '11:00', close: '22:00' }],
+      WED: [{ open: '11:00', close: '22:00' }],
+      THU: [{ open: '11:00', close: '22:00' }],
+      FRI: [{ open: '11:00', close: '23:00' }],
+      SAT: [{ open: '11:00', close: '23:00' }],
+    },
     // Owner, 2026-11-14: weekdays stop delivery at 9:00 pm and everything at 9:50 pm; Friday and
-    // Saturday nights (our reading of "weekends") 10:00 pm and 10:50 pm. Online and the phone
-    // agent only; the counter is never blocked. Separate from `hours` (Q-27 opening times unknown).
+    // Saturday nights 10:00 pm and 10:50 pm ("weekends": his hours of 2026-11-23 close an hour
+    // later on the same two nights). Online and the phone agent only; the counter is never
+    // blocked. Ten minutes before each night's closing time in `hours`.
     lastOrder: {
       SUN: { allOrders: '21:50', delivery: '21:00' },
       MON: { allOrders: '21:50', delivery: '21:00' },
@@ -937,8 +951,28 @@ export function cassidysMenuInput(locationId = 'loc_cassidys'): MenuDocumentInpu
       FRI: { allOrders: '22:50', delivery: '22:00' },
       SAT: { allOrders: '22:50', delivery: '22:00' },
     },
-    // Q-06: delivery fee, area and minimum TO CONFIRM; no zones means delivery is refused.
-    delivery: { zones: [], feeTaxable: false },
+    // Q-06 (owner, 2026-11-23): "Minimum delivery is $25. Fee is taxed." The fee is $7.00
+    // (2026-11-14). Q-69 (owner, 2026-11-12 and again 2026-11-23: "for now use a 2 mile radius
+    // we will adjust later"): one circle of 2 miles around the shop, 1400 Freedom Blvd,
+    // Watsonville (the address he confirmed), straight-line distance. Its id is the back
+    // office's radius tool's, so he changes or replaces it there.
+    delivery: {
+      zones: [
+        {
+          id: 'delivery_radius',
+          name: 'Within 2 miles of the shop',
+          feeCents: 700,
+          minimumSubtotalCents: 2500,
+          shape: {
+            kind: 'RADIUS_MILES',
+            miles: 2,
+            center: { latitude: 36.925226, longitude: -121.763197 },
+          },
+          active: true,
+        },
+      ],
+      feeTaxable: true,
+    },
 
     policies: {
       // §3.6 (ADR-0011): sections priced as whole pizzas, the dearest wins; section toppings at half.

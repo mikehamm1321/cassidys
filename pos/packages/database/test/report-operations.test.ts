@@ -591,4 +591,40 @@ describe.skipIf(!base)('operations report (wave 10)', () => {
     expect(r.noSaleCount).toBe(0);
     expect(await counts()).toEqual(before);
   });
+
+  it('counts an order cancelled after the sale under its own label, by who cancelled it (Q-81)', async () => {
+    const f = await shop();
+    const afterSale = async (cents: number, reason: string) => {
+      const o = await f.sentOrder(f.ana, cents);
+      await f.complete(o.id, f.ana);
+      await f.revise(o.id, f.ben, { fulfillmentStatus: 'CANCELLED' }, [
+        {
+          type: 'OrderCancelledAfterSale',
+          reason,
+          from: 'COMPLETED',
+          approvedBy: f.ben.employeeId,
+        },
+      ]);
+    };
+    await afterSale(1500, 'Customer complaint');
+    // A typed reason is never shown: Other, still marked as after the sale.
+    await afterSale(900, 'Synthetic typed reason');
+    const before = await f.sentOrder(f.ana, 500);
+    await f.cancel(before.id, f.ana, 'Duplicate order');
+    const r = await f.report('2026-11-10');
+    expect(r.cancellations).toEqual({
+      count: 3,
+      cents: 2900,
+      sentOrders: 3,
+      shareBps: 10_000,
+      byReason: [
+        { label: 'After the sale: Customer complaint', count: 1, cents: 1500 },
+        { label: 'After the sale: Other', count: 1, cents: 900 },
+        { label: 'Duplicate order', count: 1, cents: 500 },
+      ],
+    });
+    const row = (id: string) => r.employees.find((e) => e.id === id);
+    expect(row(f.ben.employeeId)).toMatchObject({ cancelledCount: 2, cancelledCents: 2400 });
+    expect(row(f.ana.employeeId)).toMatchObject({ cancelledCount: 1, cancelledCents: 500 });
+  });
 });

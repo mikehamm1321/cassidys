@@ -98,6 +98,7 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   PAIRING_CODE_ISSUED: 'Pairing code made',
   DEVICE_REVOKED: 'Device removed',
   DEVICE_LOCKED: 'Terminal locked after wrong PINs',
+  TIME_PUNCH_CLAMPED: 'Time clock punch held at its start (the hub clock was behind)',
   PIN_REJECTED: 'Wrong PIN entered',
   // Manager approvals
   MANAGER_OVERRIDE: 'Manager approved',
@@ -115,6 +116,8 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   MENU_PUBLISHED: 'Menu published',
   RECIPE_AMOUNTS_SAVED: 'Recipe amounts saved',
   MENU_ITEM_AVAILABILITY: 'Item availability changed',
+  MENU_MODIFIER_AVAILABILITY: 'Topping availability changed',
+  MENU_SIZE_AVAILABILITY: 'Size availability changed',
   // Customers and privacy
   CUSTOMER_SAVE: 'Customer saved',
   CUSTOMER_EXPORT: 'Customer data exported',
@@ -123,6 +126,8 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   AI_TRANSCRIPT_SETTINGS_CHANGED: 'Call transcript setting changed',
   LOYALTY_SETTINGS_CHANGED: 'Loyalty settings changed',
   LOYALTY_ADJUSTED: 'Loyalty points adjusted',
+  // Orders
+  ORDER_CANCELLED_AFTER_SALE: 'Order cancelled after it left or was finished',
   // Payments and the register
   TENDER_UNDONE: 'Payment undone',
   TENDER_CORRECTED: 'Payment corrected',
@@ -131,10 +136,12 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   CARD_PAYMENT_CHECKED: 'Card payment checked',
   CARD_READER_CANCEL_STOPPED: 'Card reader cancel stopped',
   CARD_READER_RELEASED: 'Card reader released',
+  PAYMENT_REMINDER_REMOVED: 'Reminder of a payment taken, not recorded: removed at a terminal',
   NO_SALE: 'No sale (drawer opened)',
   REGISTER_DRAWER_SET: 'Cash drawer printer set',
   // End of day
   BUSINESS_DAY_CLOSED: 'Business day closed',
+  HELD_MONEY_KEPT: 'Money on a cancelled order marked kept by the shop',
   CARD_SETTLEMENT_ENTERED: 'Card settlement entered',
   CARD_SETTLEMENT_CORRECTED: 'Card settlement corrected',
   // Printing
@@ -143,6 +150,7 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   PRINT_REPRINT: 'Ticket reprinted',
   PRINT_CHECK: 'Printout checked',
   PRINT_REROUTED: 'Print sent to the backup printer',
+  RECEIPT_REPRINT: 'Receipt printed again',
   // Shop settings
   ONLINE_ORDERING_PAUSED: 'Online ordering paused',
   ONLINE_ORDERING_RESUMED: 'Online ordering resumed',

@@ -72,6 +72,36 @@ describe('order client (M3-T13): hub first, queue when it is away', () => {
     ).toEqual(entries.map((entry) => entry.idempotencyKey));
     expect(await store.count()).toBe(0);
   });
+  // Q-94: the hub is away, so the cashier types who the order is for.
+  it('queues a typed customer with the order: shown as typed, nothing invented, cleared by the hub`s answer', async () => {
+    hub.on('POST', REVISE, DOWN).install();
+    const original = localFromSnapshot(snapshotAt(1));
+    const event: OrderEditEvent = {
+      type: 'CustomerTyped',
+      name: 'Riley Example',
+      phone: '(831) 555-0177',
+    };
+    const result = await createOrderClient(store).apply(original, [event]);
+    expect(result.kind).toBe('queued');
+    expect(result.order.customerSelectionPending).toBe(true);
+    expect(result.order.typedCustomer).toEqual({ name: 'Riley Example', phone: '(831) 555-0177' });
+    // No customer file, id or version is made up on the terminal.
+    expect(result.order.snapshot?.customer).toBeUndefined();
+    expect(result.order.cart).toEqual(original.cart);
+    expect((await store.list())[0]?.body).toMatchObject({ expectedRevision: 1, events: [event] });
+    // A customer chosen after all (the hub came back for a moment) replaces the typed one.
+    const chosen = await createOrderClient(store).apply(result.order, [
+      {
+        type: 'CustomerSelected',
+        selection: { customerId: '11111111-1111-4111-8111-111111111111', customerVersion: 2 },
+      },
+    ]);
+    expect(chosen.order.customerSelectionPending).toBe(true);
+    expect(chosen.order.typedCustomer).toBeUndefined();
+    const answered = localFromSnapshot(snapshotAt(2), result.order);
+    expect(answered.typedCustomer).toBeUndefined();
+    expect(answered.customerSelectionPending).toBeUndefined();
+  });
   it('queues customer selection without inventing profile data and clears pending state only on hub confirmation', async () => {
     hub.on('POST', REVISE, DOWN).install();
     const original = localFromSnapshot(snapshotAt(1));

@@ -265,6 +265,7 @@ export function applyOrderEvent(state: OrderState, event: OrderEventBody): Order
     case 'CustomerAssigned':
       return { ...state, customer: event.customer };
     case 'CustomerSelected':
+    case 'CustomerTyped':
       throw new OrderEventError(
         'CUSTOMER_SELECTION_UNRESOLVED',
         'Customer selection must be resolved by the hub',

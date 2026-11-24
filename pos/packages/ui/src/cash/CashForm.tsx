@@ -11,6 +11,7 @@ import {
   formatCents,
   parseDecimalToCents,
   subtract,
+  type Cents,
 } from '@cassidys/domain';
 import { Button } from '../button/Button';
 
@@ -40,6 +41,7 @@ export function CashForm({
   blocked,
   onConfirm,
   makeId,
+  driverName,
 }: {
   selection: CashSelection;
   view: DriverCashView | null;
@@ -47,6 +49,8 @@ export function CashForm({
   blocked: boolean;
   onConfirm: (command: CashCommand) => void;
   makeId: () => string;
+  /** Named in the $0 bank question. */
+  driverName?: string | undefined;
 }) {
   const type = selection.type,
     cash = view?.cash;
@@ -67,6 +71,8 @@ export function CashForm({
   const [receipts, setReceipts] = useState(false),
     [allCash, setAllCash] = useState(false),
     [error, setError] = useState('');
+  // Q-82: a $0 bank is a real answer (a driver sent out with no cash), asked once in words.
+  const [noCash, setNoCash] = useState<CashCommand>();
   const needsDrawer = ['ISSUE_BANK', 'HAND_IN', 'PAY_CARD_TIPS'].includes(type);
   const moneyLabel =
     type === 'CREATE_DRAWER'
@@ -80,6 +86,21 @@ export function CashForm({
             : type === 'DECLARE_CASH_TIPS'
               ? 'Additional cash tips kept by driver'
               : 'Amount applied to order';
+  /** A typed amount in cents, or a sentence a cashier can act on: never the parser's own. */
+  const typed = (text: string, label: string): Cents => {
+    let amountCents: Cents;
+    try {
+      amountCents = parseDecimalToCents(text);
+    } catch {
+      throw new Error(
+        text.trim() === ''
+          ? `Enter an amount in "${label}".`
+          : `"${text.trim()}" in "${label}" is not an amount. Use dollars and cents, like 20.00.`,
+      );
+    }
+    if (amountCents < 0) throw new Error(`"${label}" cannot be less than zero.`);
+    return amountCents;
+  };
   const submit = () => {
     try {
       const common = { shiftId: selection.shiftId, expectedVersion: selection.version };
@@ -94,7 +115,7 @@ export function CashForm({
           ...(reason.trim() ? { varianceReason: reason } : {}),
         };
       else {
-        const amountCents = parseDecimalToCents(amount);
+        const amountCents = typed(amount, moneyLabel);
         if (type === 'CREATE_DRAWER')
           raw = { type, drawerId: makeId(), name, openingCents: amountCents };
         else if (type === 'CAPTURE_CASH') {
@@ -106,7 +127,7 @@ export function CashForm({
             orderId: selection.orderId,
             expectedRevision: selection.revision,
             amountCents,
-            tenderedCents: parseDecimalToCents(tender),
+            tenderedCents: typed(tender, 'Cash received from customer'),
           };
         } else if (type === 'PAY_CARD_TIPS') {
           let remaining = amountCents;
@@ -131,6 +152,10 @@ export function CashForm({
           'Check the amounts, drawer and required confirmations. Use dollars and cents, with no more than two decimal places.',
         );
       setError('');
+      if (result.data.type === 'ISSUE_BANK' && result.data.amountCents === 0) {
+        setNoCash(result.data);
+        return;
+      }
       onConfirm(result.data);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Check this cash action.');
@@ -192,6 +217,7 @@ export function CashForm({
             value={amount}
             onChange={(e) => {
               setAmount(e.target.value);
+              setNoCash(undefined);
             }}
           />
         </label>
@@ -283,6 +309,29 @@ export function CashForm({
         </>
       )}
       {error && <p role="alert">{error}</p>}
+      {noCash && (
+        <div role="alertdialog" aria-label="No cash bank">
+          <p>{`Send ${driverName ?? 'this driver'} out with no cash bank?`}</p>
+          <Button
+            variant="primary"
+            disabled={blocked}
+            onClick={() => {
+              setNoCash(undefined);
+              onConfirm(noCash);
+            }}
+          >
+            Yes, no cash bank
+          </Button>
+          <Button
+            disabled={blocked}
+            onClick={() => {
+              setNoCash(undefined);
+            }}
+          >
+            Change the amount
+          </Button>
+        </div>
+      )}
       <Button
         type="submit"
         variant="primary"

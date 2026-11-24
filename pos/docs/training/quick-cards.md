@@ -11,6 +11,11 @@ screen (checked against the code 2026-11-11, after wave 5).
 **Sign in:** tap your name (or nobody), type your PIN. The POS signs you out after 2 minutes
 without a tap.
 
+**Before opening or after closing** (the shop is open 11 am to 10 pm Sunday to Thursday, 11 am
+to 11 pm Friday and Saturday) the order screen shows a warning line, "Outside opening hours:
+Monday 11:00 am to 10:00 pm". You can still take the order. The website and the phone agent
+take none then.
+
 **Take an order**
 1. On the start screen pick **Delivery** (F5), **Pickup** (F6), **Dine-in** (F7, asks for a
    table) or **Future** (F8, asks for a time). A pickup order can change to delivery with
@@ -32,8 +37,8 @@ without a tap.
   The screen shows the **Change due**. Then **Done** (Enter).
 - **Credit**: charge the amount on the card terminal first, then tap **Credit**. Put the slip
   in the register.
-- **Delivery orders** show **Credit** only: cash is collected by the driver. A card given over
-  the phone is keyed into the card terminal, then **Credit**.
+- **Delivery orders** whose driver has already left show **Credit** only: the driver collects
+  the cash. A card given over the phone is keyed into the card terminal, then **Credit**.
 - **Two or more people paying (a split check)**: on the payment screen tap **Split**, then
   **2 ways**, **3 ways** or **4 ways**, or **An amount** (type what this person pays, then
   **Use this amount**), or **By item** (tap the guest number beside each line, then **Use this
@@ -47,6 +52,10 @@ without a tap.
   - "Not recorded. The order changed …": someone took a payment on this order at another
     screen. Nothing was recorded for your press. Read the new amount on the screen before
     you take any more money.
+- **A delivery paid at the counter** (the customer walks in, or pays ahead): **Cash** or
+  **Credit** like any order, until its driver has left with it. The driver's phone then says
+  **Paid** for that stop. Once the driver has left, the screen says **"This delivery has left
+  with its driver, who collects its cash"** and offers Credit only.
 - The payment screen first asks the hub what is due (a moment). If it says **"… cannot show
   what is still due"**, the hub is not answering: tap **Ask again**, or **Close** and check
   the Hub light. Do not charge a card until the screen shows the amount.
@@ -168,6 +177,8 @@ Too busy for web orders?
 
 - Each new order appears as a ticket. **Start** when you begin, **Bump** when it is done.
 - **Recall** brings back a bumped ticket.
+- When every kitchen screen has bumped an order, the order turns **Ready** on the Orders
+  board by itself. A recall turns it back to "In the kitchen" while the food is still here.
 - A **changed** order shows what changed (added, removed) in its own colour: make the change,
   then **Got it**.
 - A cancelled order says **Stop making**.
@@ -183,6 +194,9 @@ Too busy for web orders?
 
 - Sign in on the driver phone with your PIN. **My run** shows your deliveries in order, each with
   **Navigate in Google Maps**.
+- Each stop says **Collect $…** or **Paid**. A customer may have paid at the shop after your
+  run was planned: look at the stop again at the door, and collect nothing on one that says
+  **Paid** (the POS will not record cash for it).
 - At the shop, **My run** shows **Your next run** as soon as the system gives you one (the
   phone buzzes), or your place in line (**You are next**, **You are number 2 of 3 in line**).
   Bag the orders listed, then press **Start run**. If an order says **Not marked ready: check
@@ -212,12 +226,15 @@ Too busy for web orders?
   (**Wrong button**), a payment recorded by mistake (**Not paid yet**), or money given back after
   a cancel (**Money given back**). Your PIN approves a cashier's undo. It moves no money: it makes
   the POS say what happened.
-- **Drivers**: start screen → **Driver shifts** (F4): **Clock in** (driver's name), type the
+- **Drivers**: start screen → **Driver shifts** (F4): **Start driver shift: (driver's name)**, type the
   starting bank, **Start driver shift**; **Cash collection and settlement** for the hand-in and settlement. The screen shows the
   cash the driver owes and, beside it, the **Credit card orders** (not owed).
 - **Back office** (`https://<hub>/admin/`): see the manager guide (docs/runbooks/manager-guide.md).
   **Daily close** also shows **Tips by employee**, with **Download CSV**.
 - **Closing**: end-of-day.md. **Hub down / restore**: hub-failure.md, disaster-recovery.md.
+- **Support** (back office tab): at opening and closing, read what is new, then **Mark as
+  seen** or **Mark as fixed** (support-tab.md). A screen that says "Something went wrong":
+  press **Reload**, the order is kept.
 
 ## Manager: assigned delivery runs
 
@@ -266,6 +283,15 @@ records it.
 
 The sale stays sold; the daily close shows the refund. Only a manager's sign-in shows the
 button.
+
+**Cash a driver collected and has not handed in yet** (the driver is not cashed out): the
+payment says **"The driver still holds this cash. A refund now comes off what the driver
+hands in; the register does not open."** The driver gives the customer the money (or it is
+left with the customer at the door); you record the refund the same way. The driver's cash
+page then shows that much less to hand in, with a line "Given back to customers out of this
+cash". Once the driver is cashed out, a refund of that payment is from the register as
+above. Cancelling such an order after the sale, and undoing the payment, still wait for the
+driver's cash-out: before it, refund the whole amount instead.
 
 ## Manager: website delivery on or off
 

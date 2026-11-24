@@ -27,7 +27,7 @@ export const dispatchRoutes: FastifyPluginCallback = (app, _options, done) => {
               : error.kind === 'KEY_REUSED'
                 ? 422
                 : 409,
-          `DISPATCH_${error.kind}`,
+          error.apiCode,
           error.message,
         );
       if ((error as { code?: string }).code === '23505')
