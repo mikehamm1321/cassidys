@@ -1108,6 +1108,23 @@ code {
   color: var(--ui-warning);
   font-weight: 700;
 }
+/* V-3: the profile form's phone box names a number already on file and lists matches. */
+.pos-customer-phone-notice p {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-left: 4px solid var(--ui-warning);
+  font-weight: 700;
+}
+.pos-customer-phone-matches {
+  gap: 8px;
+  margin-top: 8px;
+}
+.pos-customer-phone-matches .ui-button {
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .pos-ticket-customer {
   display: flex;
   flex-direction: column;

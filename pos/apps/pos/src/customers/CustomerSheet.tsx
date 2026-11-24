@@ -612,6 +612,13 @@ export function CustomerSheet({
                         [...problems].reverse().map((p) => [p.key, p.message]),
                       )}
                       prefill={shopArea}
+                      // V-3: a number already on file is named while typing; choosing it takes
+                      // the lookup's own path (review step when needed, then use). A new
+                      // customer's id is not on the hub yet, so only a saved one is excluded.
+                      customerId={version > 0 ? editingId : undefined}
+                      onUseCustomer={(id) => {
+                        void choose(id);
+                      }}
                     />
                     {conflict && editingId && (
                       <Button
