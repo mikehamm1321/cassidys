@@ -289,10 +289,16 @@ describe('ordering online (M8-T03b, M8-T04b)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'View order · 1 item' }));
     expect(await screen.findByText('1 × Large Combination')).toBeTruthy();
     expect(screen.getByText('left half: Black Olives, no Mushroom')).toBeTruthy();
-    expect(await screen.findByText('Free: 1 × Ranch')).toBeTruthy();
-    expect(screen.getByText('Total, paid at pickup').nextElementSibling?.textContent).toBe(
+    // The hub's quote here says the order earns 1 free Ranch. Owner 2026-11-24: "Remove from
+    // everything except the delivery receipts": the cart shows the money and no free item.
+    expect((await screen.findByText('Total, paid at pickup')).nextElementSibling?.textContent).toBe(
       '$31.00',
     );
+    const totals = screen.getByText('Subtotal').closest('dl');
+    expect(totals?.textContent).not.toMatch(/Free|Ranch|\$0\.00/);
+    expect(totals?.firstElementChild?.textContent).toBe('Subtotal$30.00');
+    expect(screen.queryByText(/Free:/)).toBeNull();
+    expect(screen.queryByText(/Ranch/)).toBeNull();
   });
 
   it('places the order with the total the customer saw, then shows the shop`s answer', async () => {

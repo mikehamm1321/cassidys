@@ -53,7 +53,7 @@ export const PlannedRunSchema = z.object({
   locked: z.boolean(),
   /** Minutes until every stop is expected up: 0 when all are. */
   waitMinutes: z.number().int().nonnegative(),
-  /** One short line for staff, e.g. "same direction, 0.8 km apart". */
+  /** One short line for staff, e.g. "same direction, 0.5 miles apart". */
   reason: z.string().min(1).max(200),
   /** In drop order. */
   stops: z.array(PlannedStopSchema).min(1).max(3),

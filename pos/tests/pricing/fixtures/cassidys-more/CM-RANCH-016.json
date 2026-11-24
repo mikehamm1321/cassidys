@@ -6,7 +6,8 @@
   "notes": [
     "Any pizza: 1 for the whole order; only a delivery lost it (owner, 2026-11-23)",
     "Subtotal: Extra Large cheese 2669; no fee",
-    "Tax 9.75%: 2669 × 0.0975 = 260.2275 → 260; total 2929"
+    "Tax 9.75%: 2669 × 0.0975 = 260.2275 → 260; total 2929",
+    "By line: the order's one is on p, the pizza line"
   ],
   "menu": {
     "kind": "cassidys"
@@ -35,7 +36,8 @@
       {
         "ruleId": "ranch",
         "quantity": 1,
-        "declined": false
+        "declined": false,
+        "sources": [{ "lineId": "p", "quantity": 1 }]
       }
     ]
   }

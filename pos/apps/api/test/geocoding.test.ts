@@ -2,7 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import type { GeocodeCache, Geocoder } from '@cassidys/domain';
 import type { CachedGeocode, GeocoderResult } from '@cassidys/contracts';
 import { fakeClock } from '@cassidys/testing';
-import { GeocodingService } from '../src/customers/geocoding';
+import { GeocodingService, sharedDeliveryLocator } from '../src/customers/geocoding';
 
 const address = {
   line1: '100 Synthetic Street',
@@ -85,7 +85,9 @@ describe('geocoding cache and offline behavior', () => {
   it('never guesses coordinates for an uncached or changed address when offline', async () => {
     await service().locate(address);
     vi.mocked(provider.locate).mockRejectedValue(new Error('offline'));
-    expect(await service().locate({ ...address, line2: 'Apt 3' })).toEqual({
+    // N-9: another unit of the building is the same street address (review B2), so the
+    // changed address here is another house number.
+    expect(await service().locate({ ...address, line1: '102 Synthetic Street' })).toEqual({
       status: 'UNRESOLVED',
       reason: 'UNAVAILABLE',
     });
@@ -116,6 +118,100 @@ describe('geocoding cache and offline behavior', () => {
       expect(await service().locate(address)).toEqual({ status: 'UNRESOLVED', reason: kind });
     },
   );
+  describe('N-9: a no-match is asked again after a day, a located address is not', () => {
+    const yearLong = (): Geocoder => ({ ...provider, freshForSeconds: 31_536_000 });
+    it.each(['NO_MATCH', 'AMBIGUOUS'] as const)(
+      'asks the provider again a day and a second after a %s',
+      async (kind) => {
+        const source = yearLong();
+        vi.mocked(source.locate).mockResolvedValue({ kind });
+        expect(await service(source).locate(address)).toEqual({
+          status: 'UNRESOLVED',
+          reason: kind,
+        });
+        // Still the stored answer a second before the day is over.
+        clock.advance(86_399_000);
+        expect(await service(source).locate(address)).toEqual({
+          status: 'UNRESOLVED',
+          reason: kind,
+        });
+        expect(source.locate).toHaveBeenCalledOnce();
+        // A day and a second after the answer; the provider has learned the street meanwhile.
+        clock.advance(2000);
+        vi.mocked(source.locate).mockResolvedValue(match);
+        expect(await service(source).locate(address)).toMatchObject({
+          status: 'MATCH',
+          source: 'PROVIDER',
+          stale: false,
+        });
+        expect(source.locate).toHaveBeenCalledTimes(2);
+      },
+    );
+    it('does not ask again for a located address a day and a second later', async () => {
+      const source = yearLong();
+      await service(source).locate(address);
+      clock.advance(86_401_000);
+      expect(await service(source).locate(address)).toMatchObject({
+        status: 'MATCH',
+        source: 'CACHE',
+        stale: false,
+      });
+      expect(source.locate).toHaveBeenCalledOnce();
+      expect([...records.values()][0]?.freshUntil).toBe('2027-11-08T08:00:00.000Z');
+    });
+  });
+  describe('N-9: one lookup per street address and per hub', () => {
+    it('looks up two units of one building once', async () => {
+      await service().locate({ ...address, line2: 'Apt 2' });
+      expect(await service().locate({ ...address, line2: 'Apt 7' })).toMatchObject({
+        status: 'MATCH',
+        source: 'CACHE',
+      });
+      expect(await service().locate({ ...address, line2: '' })).toMatchObject({
+        source: 'CACHE',
+      });
+      expect(provider.locate).toHaveBeenCalledOnce();
+      expect(records.size).toBe(1);
+    });
+    it('the hub locator shares one lookup between two order saves at the same moment', async () => {
+      let finish: (value: GeocoderResult) => void = () => undefined;
+      provider.locate = vi.fn<Geocoder['locate']>(
+        () =>
+          new Promise<GeocoderResult>((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const cacheFor = vi.fn(() => cache);
+      // What the hub's order service is handed (app.ts): one locator for every save.
+      const locate = sharedDeliveryLocator({
+        clock,
+        provider,
+        locationId: () => 'loc-1',
+        cacheFor,
+      });
+      const first = locate(address);
+      const second = locate({ ...address, line2: 'Apt 9' });
+      await vi.waitFor(() => {
+        expect(provider.locate).toHaveBeenCalled();
+      });
+      finish(match);
+      const [a, b] = await Promise.all([first, second]);
+      expect(a).toEqual(b);
+      expect(a).toMatchObject({ status: 'MATCH', source: 'PROVIDER' });
+      expect(provider.locate).toHaveBeenCalledOnce();
+      expect(cacheFor).toHaveBeenCalledOnce();
+      expect(cacheFor).toHaveBeenCalledWith('loc-1');
+    });
+    it('the hub locator follows the location the hub resolved on start-up', async () => {
+      let id = 'slug';
+      const cacheFor = vi.fn(() => cache);
+      const locate = sharedDeliveryLocator({ clock, provider, locationId: () => id, cacheFor });
+      await locate(address);
+      id = 'row-id';
+      await locate(address);
+      expect(cacheFor.mock.calls).toEqual([['slug'], ['row-id']]);
+    });
+  });
   it.each([91, Number.POSITIVE_INFINITY, Number.NaN])(
     'rejects invalid latitude %s without caching it',
     async (latitude) => {

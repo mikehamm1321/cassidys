@@ -322,7 +322,9 @@ describe("driver's receipt", () => {
     expect(sameDriverReceipt(reprint, first)).toBe(true);
   });
 
-  // Q-78 (owner 2026-11-22): salads, sides, drinks and free items are put in the bag up front.
+  // Q-78 (owner 2026-11-22): salads, sides and drinks are put in the bag up front. The quote
+  // here is one stored before 2026-11-24 (its free ranch names no line): the ranch prints in
+  // the block as it did. A quote that names the lines is in free-items.test.ts.
   it('lists what to grab at the counter under ADD AT COUNTER, with the discount and total as before', () => {
     const discounted: DriverReceiptOrder = {
       ...order,
@@ -348,10 +350,10 @@ describe("driver's receipt", () => {
     const doc = driverReceipt(discounted, {
       ...options,
       payments: { payments: [], paidCents: 0, dueCents: 3142 },
+      // The hub's counter list no longer carries free items; the slip reads the quote.
       counter: [
         { quantity: 1, name: '2L COKE' },
         { quantity: 2, name: 'SALAD', details: ['Ranch dressing'] },
-        { quantity: 1, name: 'Ranch', free: true },
       ],
     });
     expect(textPreview(doc).split('\n').slice(12)).toEqual([

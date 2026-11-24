@@ -112,7 +112,7 @@ describe('automatic assignment fixtures (hand-worked)', () => {
       drivers: [driver('a', '19:50'), driver('b', '19:55')],
     });
     expect(brief(result)).toEqual({ runs: { a: [2, 1] }, waiting: [] });
-    expect(result.runs[0]?.reason).toBe('same direction, 1.0 km apart');
+    expect(result.runs[0]?.reason).toBe('same direction, 0.6 miles apart');
     expect(result.runs[0]?.locked).toBe(false);
   });
 
@@ -288,7 +288,7 @@ describe('automatic assignment fixtures (hand-worked)', () => {
     expect(brief(result)).toEqual({ runs: { a: [2, 1] }, waiting: [] });
     expect(result.runs[0]).toMatchObject({
       waitMinutes: 4,
-      reason: 'same direction, 1.0 km apart, wait about 4 min',
+      reason: 'same direction, 0.6 miles apart, wait about 4 min',
     });
   });
 

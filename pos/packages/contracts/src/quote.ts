@@ -154,6 +154,13 @@ export const PricingErrorSchema = z.object({
 });
 export type PricingError = z.infer<typeof PricingErrorSchema>;
 
+/** How many of a free item one line of the quote earned (`PricedLine.lineId`). */
+export const ComplimentarySourceSchema = z.object({
+  lineId: z.string().min(1),
+  quantity: z.number().int().min(1),
+});
+export type ComplimentarySource = z.infer<typeof ComplimentarySourceSchema>;
+
 export const ComplimentaryLineSchema = z.object({
   ruleId: MenuIdSchema,
   label: z.string(),
@@ -163,6 +170,13 @@ export const ComplimentaryLineSchema = z.object({
   declined: z.boolean(),
   /** Plain-language reasons ("1 with the pizza", "2 with 10 pc wings"). */
   reasons: z.array(z.string()),
+  /**
+   * Which lines earned it (owner, 2026-11-24: the driver's receipt prints free ranch under
+   * the wings or twists that earned it). One entry per earning line, in the quote's line
+   * order; the quantities add up to `quantity`. Empty when declined. Optional: a quote stored
+   * before the field has none, and a reader must then fall back to `quantity` alone.
+   */
+  sources: z.array(ComplimentarySourceSchema).optional(),
 });
 export type ComplimentaryLine = z.infer<typeof ComplimentaryLineSchema>;
 

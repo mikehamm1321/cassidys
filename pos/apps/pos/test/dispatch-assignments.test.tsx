@@ -82,7 +82,7 @@ function plan(): DispatchPlanResponse {
         version: 3,
         locked: false,
         waitMinutes: 4,
-        reason: 'same direction, 0.8 km apart',
+        reason: 'same direction, 0.5 miles apart',
         stops: [
           { order: order(101, '2026-11-08T19:55:00Z'), ready: true },
           { order: order(102), ready: false },
@@ -266,7 +266,7 @@ describe('the line and the runs', () => {
         }) +
         ' · Not marked ready',
     ]);
-    expect(within(one).getByText('Same direction, 0.8 km apart')).toBeTruthy();
+    expect(within(one).getByText('Same direction, 0.5 miles apart')).toBeTruthy();
     expect(within(one).getByText('Food up in about 4 min')).toBeTruthy();
     expect(within(one).queryByText('Set by a manager')).toBeNull();
     // Driver Two's run is locked and has nothing to wait for.

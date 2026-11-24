@@ -8,7 +8,8 @@
   "notes": [
     "1 for the pizza + 2 for each large garlic twist = 3",
     "Subtotal: Medium cheese 1679 + large twists 899 = 2578",
-    "Tax 9.75%: 2578 × 0.0975 = 251.3550 → 251; total 2829"
+    "Tax 9.75%: 2578 × 0.0975 = 251.3550 → 251; total 2829",
+    "By line: 1 on p (the order's one, the pizza line); 2 on t (large twists)"
   ],
   "menu": {
     "kind": "cassidys"
@@ -41,7 +42,11 @@
       {
         "ruleId": "ranch",
         "quantity": 3,
-        "declined": false
+        "declined": false,
+        "sources": [
+          { "lineId": "p", "quantity": 1 },
+          { "lineId": "t", "quantity": 2 }
+        ]
       }
     ]
   }

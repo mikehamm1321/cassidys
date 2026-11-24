@@ -36,6 +36,26 @@ never in an email or a chat). Restart the hub after changing it.
    its own public token as `MAPBOX_PUBLIC_TOKEN=pk...`. The hub never gives a secret token to
    a terminal; the map simply stays off until a public one is set.
 
+### The hub warns you when delivery cannot work
+
+Your delivery area is a circle (or a drawn shape, or has a "we do not deliver here" pocket).
+The hub can only tell whether an address is inside it once it knows where the address is,
+and for that it needs the token and step 3. If either is missing, **every delivery order is
+refused**. So each time the hub starts it checks, and if it finds the problem:
+
+- the back office **Support** tab shows a warning, "A check on the hub is failing", that
+  begins "Delivery orders will be refused" and says which line is missing;
+- the same sentence is written to the hub's log.
+
+Add the missing line, restart the hub, and the warning clears by itself at that start.
+
+A second warning, in the log only: "The Mapbox key the hub uses for paid stored lookups
+(MAPBOX_TOKEN) is also the key sent to screens for the map". It means the one `pk.` token
+does both jobs, so anyone who opens the POS map could copy it and run paid lookups on the
+shop's card. The fix is two tokens in the Mapbox account: a secret `sk.` token as
+`MAPBOX_TOKEN`, and a public token restricted to the shop's addresses as
+`MAPBOX_PUBLIC_TOKEN` (step 4). The hub never writes a token itself in the log.
+
 To switch everything off: remove the `MAPBOX_TOKEN` line and restart the hub. The POS goes
 back to typed addresses and lists, and the back office shows the delivery shapes as lists of
 corners.

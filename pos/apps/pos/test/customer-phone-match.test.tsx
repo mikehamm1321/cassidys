@@ -247,6 +247,9 @@ describe('the phone box notices numbers on file (owner observation 5)', () => {
     await screen.findByLabelText('Phone 1');
     vi.mocked(searchCustomers).mockClear();
     vi.mocked(searchCustomers).mockResolvedValue(answer(DANA, SAM));
+    // N-2: the box already shows the stored number as (831) 555-0100, so the same digits typed
+    // over it change nothing; the cashier clears it and types the number again.
+    await typePhone('');
     await typePhone('8315550100');
     expect(searchCustomers).toHaveBeenCalledOnce();
     expect(await screen.findByText('This number is already on file for Sam R.')).toBeTruthy();
@@ -257,6 +260,7 @@ describe('the phone box notices numbers on file (owner observation 5)', () => {
 
     // Only itself on file: nothing to say.
     vi.mocked(searchCustomers).mockResolvedValue(answer(DANA));
+    await typePhone('');
     await typePhone('831-555-0100');
     expect(screen.queryByText(/already on file/)).toBeNull();
     expect(suggestions()).toBeNull();

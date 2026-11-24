@@ -14,6 +14,7 @@ import {
   businessDayClosed,
   CustomerMessageStore,
   readCustomerMessageSettings,
+  SupportIncidentStore,
   type Db,
 } from '@cassidys/database';
 import {
@@ -71,7 +72,7 @@ import { cardRefundRoutes } from './routes/card-refunds';
 import { geocodingRoutes } from './routes/geocoding';
 import { addressSuggestRoutes } from './routes/address-suggest';
 import { mapConfigRoutes } from './routes/map-config';
-import { addressLookupFor } from './customers/address-lookup';
+import { addressLookupFor, checkAddressLookups } from './customers/address-lookup';
 import { orderHistoryRoutes } from './routes/order-history';
 import { reportRoutes } from './routes/reports';
 import { timeClockRoutes } from './routes/time-clock';
@@ -83,7 +84,7 @@ import { staffRoutes } from './routes/staff';
 import { AuthService, installAuth } from './auth';
 import { firstOrderCheck } from './orders/first-order';
 import { OrderService } from './orders/service';
-import { GeocodingService } from './customers/geocoding';
+import { sharedDeliveryLocator } from './customers/geocoding';
 import { scheduledFireHandler } from './orders/scheduled';
 import { menuRoutes } from './routes/menu';
 import { integrationRoutes } from './routes/integrations';
@@ -158,6 +159,11 @@ export interface AppDeps {
   messages?: { provider?: MessageProvider | null; loop?: boolean };
   /** Automatic delivery assignment: the planner's timer (15 s; off in tests unless set). */
   dispatchPlanner?: { intervalMs?: number };
+  /**
+   * N-9: the start-up check of address lookups (log warnings, a Support incident). On unless
+   * NODE_ENV is test, where a test turns it on.
+   */
+  addressLookupCheck?: boolean;
 }
 
 const REQUEST_ID_HEADER = 'x-request-id';
@@ -336,14 +342,17 @@ export function buildApp(deps: AppDeps): FastifyInstance {
               (rules as { requireCustomer?: unknown }).requireCustomer === false;
             return { requireCustomer: !off };
           },
-          locateDelivery: (address) => {
-            if (!deps.db) throw new Error('Delivery cache requires the hub database');
-            return new GeocodingService({
-              cache: new PgGeocodeCache(deps.db, app.locationId),
-              clock,
-              provider: geocoder,
-            }).locate(address);
-          },
+          // N-9 (review B3): one service for every order save, so its in-flight guard spans
+          // two terminals saving the same new address at once.
+          locateDelivery: sharedDeliveryLocator({
+            clock,
+            provider: geocoder,
+            locationId: () => app.locationId,
+            cacheFor: (locationId) => {
+              if (!deps.db) throw new Error('Delivery cache requires the hub database');
+              return new PgGeocodeCache(deps.db, locationId);
+            },
+          }),
           clock,
           idGen,
           get locationId() {
@@ -417,6 +426,35 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         businessDayCutoff: row.business_day_cutoff.slice(0, 5),
       };
       await app.orders?.reconcileSchedules();
+    });
+  }
+  // N-9 (review A2, B5): say at start-up when delivery cannot be priced (the area needs stored
+  // positions and the hub has no stored lookup) and when the paid lookup key is the map's key.
+  // After the location hook above, so the menu and the Support list are this shop's.
+  if (deps.addressLookupCheck ?? config.NODE_ENV !== 'test') {
+    app.addHook('onReady', async () => {
+      try {
+        const published = await app.menuSource.latest(app.locationId);
+        await checkAddressLookups({
+          config,
+          geocoder,
+          mapToken: lookup.mapToken,
+          delivery: published?.document.delivery,
+          log: app.log,
+          ...(deps.db === undefined
+            ? {}
+            : {
+                incidents: {
+                  store: new SupportIncidentStore(deps.db, idGen),
+                  locationId: app.locationId,
+                  now: clock.now(),
+                },
+              }),
+        });
+      } catch {
+        // A check is not worth a hub that will not start; it runs again on the next start.
+        app.log.warn('The address lookup check at start-up could not run');
+      }
     });
   }
 
@@ -568,6 +606,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
         },
       },
       delivery: () => onlineDeliveryOn(db, app.locationId),
+      maxOpenDrafts: config.ONLINE_ORDERING_MAX_OPEN_DRAFTS,
       ...(orderTexts === undefined ? {} : { texts: orderTexts.texts }),
       // Paused by the shop, or today is closed: the storefront then takes nothing.
       accepting: async () =>

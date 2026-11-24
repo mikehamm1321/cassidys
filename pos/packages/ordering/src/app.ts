@@ -746,6 +746,9 @@ export function buildOrderingApp(options: OrderingAppOptions): FastifyInstance {
     if ((await store.waitingForPhone(phoneHash, cutoff())) >= maxWaitingPerPhone)
       throw alreadyWaiting();
     // The shop can only look at so many at once; past that a phone call is faster for everyone.
+    // Counted: every order the shop has not answered yet, also the ones the hub already
+    // claimed (it claims each within seconds); overdue ones were closed just above. A repeat
+    // of a stored press was answered before this and is never counted as new.
     if ((await store.waiting(cutoff())) >= maxWaiting)
       throw new OrderingError(
         503,

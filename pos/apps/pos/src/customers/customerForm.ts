@@ -1,5 +1,6 @@
 import { CustomerWriteDetailsSchema, type CustomerInput } from '@cassidys/contracts';
 import { normalizeCustomerPhone } from '@cassidys/domain';
+import { PHONE_PATTERN_DIGITS, fitsPhonePattern, phonePatternDigits } from './phonePattern';
 
 /**
  * Wave 11 (Q-67 item 5): checks the customer form the way a person reads it, before the
@@ -53,6 +54,10 @@ export function isBlankAddress(address: Address, prefill?: AddressPrefill): bool
   );
 }
 const blankPhone = (phone: Phone) => blank(phone.number) && blank(phone.label);
+const isIncompletePatternPhone = (number: string) =>
+  !number.trim().startsWith('+') &&
+  fitsPhonePattern(number) &&
+  phonePatternDigits(number).length < PHONE_PATTERN_DIGITS;
 
 /** One primary stays primary; if the primary row was dropped, the first one left takes it. */
 function keepPrimary<T extends { primary: boolean }>(rows: T[]): T[] {
@@ -74,6 +79,12 @@ export function prepareCustomer(draft: CustomerInput, prefill?: AddressPrefill):
     const where = `Phone ${String(i + 1)}`;
     if (blank(phone.number)) {
       add(phoneKey(phone.id), 'Enter the phone number', where);
+      return;
+    }
+    // N-2: a number in the pattern that is short of ten digits (an international number, which
+    // starts with "+", keeps the hub's own rule below).
+    if (isIncompletePatternPhone(phone.number)) {
+      add(phoneKey(phone.id), 'Enter all ten digits of the phone number', where);
       return;
     }
     try {

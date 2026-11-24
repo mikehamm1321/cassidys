@@ -321,9 +321,13 @@ export function pgOrderingStore(pool: pg.Pool): OrderingStore {
       return one('SELECT * FROM ordering_orders WHERE id = $1', [id]);
     },
     orderByKey: (keyHash) => one('SELECT * FROM ordering_orders WHERE key_hash = $1', [keyHash]),
+    // N-11 (S-2): every order the shop has not answered, also the ones the hub claimed. The
+    // partial index `ordering_orders_open` (status, received_at) covers exactly these rows.
     waiting: async (cutoff) => {
       const found = await pool.query<{ n: string }>(
-        `SELECT count(*) AS n FROM ordering_orders WHERE status = 'RECEIVED' AND received_at > $1`,
+        `SELECT count(*) AS n FROM ordering_orders
+         WHERE (status = 'CLAIMED' AND result IS NULL)
+            OR (status = 'RECEIVED' AND received_at > $1)`,
         [cutoff],
       );
       return Number(found.rows[0]?.n ?? 0);

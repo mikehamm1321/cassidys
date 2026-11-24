@@ -66,11 +66,12 @@ describe('typing a customer while the hub is away (Q-94)', () => {
 
   it('opens on what was typed before, to change it; Enter in the phone box uses it', async () => {
     const { onUse } = show({ typed: { name: 'Riley Example', phone: '8315550177' } });
-    expect(screen.getByLabelText<HTMLInputElement>('Phone').value).toBe('8315550177');
+    // N-2: the phone box shows the printed pattern, and puts that form on the order.
+    expect(screen.getByLabelText<HTMLInputElement>('Phone').value).toBe('(831) 555-0177');
     type('Phone', '8315550188');
     fireEvent.keyDown(screen.getByLabelText('Phone'), { key: 'Enter' });
     await waitFor(() => {
-      expect(onUse).toHaveBeenCalledWith({ name: 'Riley Example', phone: '8315550188' });
+      expect(onUse).toHaveBeenCalledWith({ name: 'Riley Example', phone: '(831) 555-0188' });
     });
   });
 

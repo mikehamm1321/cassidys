@@ -139,6 +139,14 @@ export function diffExpectation(fixture: Fixture, result: QuoteResult): string[]
       problems.push(`complimentary ${want.ruleId} quantity ${got.quantity} ≠ ${want.quantity}`);
     if (want.declined !== undefined && got.declined !== want.declined)
       problems.push(`complimentary ${want.ruleId} declined ${got.declined} ≠ ${want.declined}`);
+    // Which lines earned it: the whole list, in order (owner, 2026-11-24).
+    const list = (sources: readonly { lineId: string; quantity: number }[]): string =>
+      `[${sources.map((s) => `${s.lineId} × ${s.quantity}`).join(', ')}]`;
+    if (got.sources === undefined) problems.push(`complimentary ${want.ruleId} has no sources`);
+    else if (list(got.sources) !== list(want.sources))
+      problems.push(
+        `complimentary ${want.ruleId} sources ${list(got.sources)} ≠ ${list(want.sources)}`,
+      );
   }
   // A fixture that lists free items lists all of them: `[]` says the order earns none.
   if (exp.complimentary !== undefined) {

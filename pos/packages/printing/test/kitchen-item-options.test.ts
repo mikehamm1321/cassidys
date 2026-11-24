@@ -436,12 +436,7 @@ describe('V-4 C (obs. 13): a kitchen ticket carries no price and no total', () =
   // As money and as raw cents: neither may print.
   const MONEY = ['16.99', '9.89', '34.09', '60.97', '1699', '989', '3409', '6097', '$'];
   const WORDS = /\b(subtotal|tax|total|tip|balance|collect|paid|unpaid|due|change|cash|credit)\b/i;
-  const ITEMS = [
-    'Buffalo Wings, 10 pc',
-    'Combo Sandwich',
-    'Extra Large Combination',
-    'Ranch (FREE)',
-  ];
+  const ITEMS = ['Buffalo Wings, 10 pc', 'Combo Sandwich', 'Extra Large Combination'];
   const order = (type: KitchenOrder['fulfillment']['type']): KitchenOrder => ({
     displayNumber: 2,
     fulfillment: type === 'DINE_IN' ? { type, tableNumber: '4' } : { type },
@@ -453,6 +448,8 @@ describe('V-4 C (obs. 13): a kitchen ticket carries no price and no total', () =
     const out = textPreview(doc);
     for (const money of MONEY) expect(out).not.toContain(money);
     expect(out).not.toMatch(WORDS);
+    // Owner, 2026-11-24: the order's free ranch is not on a kitchen ticket either.
+    expect(out).not.toContain('FREE');
     // Each item line is its count and its name, nothing after it.
     for (const l of out.split('\n')) {
       const item = /^(?:ADD |REMOVE )?\d+x (.*)$/.exec(l);

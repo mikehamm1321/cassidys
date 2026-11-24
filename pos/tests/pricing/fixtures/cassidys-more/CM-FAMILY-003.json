@@ -17,7 +17,8 @@
     "Free ranch: 1 for the pizzas (two pizzas still 1) + 2 × 2 for two orders of 10 wings = 5",
     "Tax 9.75% once on the order: 9963 × 0.0975 = 971.3925 → 971; total 10934",
     "If tax were rounded per tax category instead (spec §10): food 9464 → 922.7400 → 923, beverage 499 → 48.6525 → 49, sum 972 (one cent more). The owner document leaves rounding TO CONFIRM (§1).",
-    "Lead decision: tax is rounded once per tax category (BLUEPRINT §9.8, spec §10) and beverages are their own category, so food and drink round separately; the per-order figure differs by a cent. Placeholder until the accountant confirms rounding (Q-01)."
+    "Lead decision: tax is rounded once per tax category (BLUEPRINT §9.8, spec §10) and beverages are their own category, so food and drink round separately; the per-order figure differs by a cent. Placeholder until the accountant confirms rounding (Q-01).",
+    "Free ranch by line: 1 on a (the order's one, the split pizza is the first pizza line; none on b); 2 x 2 = 4 on w (two orders of 10 wings); none on the garlic bread, salad or soda"
   ],
   "menu": {
     "kind": "cassidys"
@@ -131,7 +132,11 @@
       {
         "ruleId": "ranch",
         "quantity": 5,
-        "declined": false
+        "declined": false,
+        "sources": [
+          { "lineId": "a", "quantity": 1 },
+          { "lineId": "w", "quantity": 4 }
+        ]
       }
     ]
   }

@@ -1,4 +1,4 @@
-import type { AddressLocation, OrderCustomer } from '@cassidys/contracts';
+import type { AddressLocation, OrderCustomer, OrderSnapshot } from '@cassidys/contracts';
 import { Button, Sheet } from '@cassidys/ui';
 import { useMapConfig, usePublishedDeliveryArea } from '../api/maps';
 import { MapPanel } from '../maps/MapPanel';
@@ -91,6 +91,32 @@ function DeliveryMap({
   );
 }
 
+type BlockedReason = Extract<
+  NonNullable<NonNullable<OrderSnapshot['delivery']>['eligibility']>,
+  { status: 'BLOCKED' }
+>['reason'];
+
+/**
+ * N-9 (review A1): the Delivery check line for each reason the hub can block delivery: what
+ * went wrong and what the cashier does next, in agreement with the hub's message shown under
+ * it (OrderService delivery messages). The red "We do not deliver to this address" alert above
+ * it is shown for every one of them (the owner, 2026-11-24); this line is the why.
+ */
+const BLOCKED_LINES: Record<BlockedReason, string> = {
+  CUSTOMER_REQUIRED: 'No customer selected yet. Select the customer and their address.',
+  ADDRESS_REQUIRED: 'No delivery address selected yet. Select one to check delivery.',
+  NO_DELIVERY: 'This customer is marked no delivery. Offer pickup, or ask a manager.',
+  ZONE_CONFIGURATION: 'The delivery area is not set up correctly. Ask a manager, or offer pickup.',
+  ADDRESS_UNRESOLVED:
+    'The address could not be matched to a delivery area. Check the street, city and ZIP.',
+  IMPRECISE_LOCATION:
+    'The address could not be pinned to the building. Check the house number, or offer pickup.',
+  LOCATION_UNRESOLVED:
+    'The address could not be located. Check the street and number, or try again.',
+  INVALID_LOCATION:
+    'The saved location for this address needs checking. Press Check address again.',
+};
+
 /** Displays only the hub's saved evidence and amounts. Mutations use the parent order client. */
 export function DeliverySheet({
   order,
@@ -115,7 +141,13 @@ export function DeliverySheet({
   const deliveryFee = quote?.ok ? quote.fees.find((fee) => fee.kind === 'DELIVERY') : undefined;
   const draft = !order.snapshot || order.snapshot.fulfillmentStatus === 'DRAFT';
   const location = delivery?.location;
-  // The hub says the shop does not go there: outside every zone, or inside a no-delivery shape.
+  // The shop does not deliver to the address on the order: it is outside every zone or inside
+  // a no-delivery shape (OUTSIDE), or the hub cannot confirm it (BLOCKED: the map lookup could
+  // not place it, it is too rough, the area is mis-set, the customer is marked no delivery).
+  // All of them get the red alert. The owner, 2026-11-24, when a night's change had left it for
+  // OUTSIDE and a marked customer only: "Why doesn't a failed Maps address say no delivery
+  // anymore? We need to say we don't deliver there." The line in the Delivery check still says
+  // which it is (BLOCKED_LINES), so the cashier can check the street or try again.
   // Only about the address now on the order: an older verdict kept after the customer was
   // changed to one with no address is not "we do not deliver to this address".
   const refused =
@@ -231,13 +263,15 @@ export function DeliverySheet({
               </>
             ) : (
               <p>
-                {eligibility?.status === 'OUTSIDE'
-                  ? 'Outside the delivery area.'
-                  : eligibility?.status === 'BLOCKED'
-                    ? 'Inside an area the shop does not deliver to.'
-                    : eligibility?.status === 'AMBIGUOUS'
-                      ? 'Delivery areas overlap; a manager needs to correct the configuration.'
-                      : 'Delivery is not confirmed.'}
+                {address === undefined
+                  ? BLOCKED_LINES.ADDRESS_REQUIRED
+                  : eligibility?.status === 'OUTSIDE'
+                    ? 'Outside the delivery area.'
+                    : eligibility?.status === 'BLOCKED'
+                      ? BLOCKED_LINES[eligibility.reason]
+                      : eligibility?.status === 'AMBIGUOUS'
+                        ? 'Delivery areas overlap; a manager needs to correct the configuration.'
+                        : 'Delivery is not confirmed.'}
               </p>
             )}
             {quote && !quote.ok && (

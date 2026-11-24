@@ -8,7 +8,8 @@
   "notes": [
     "Any pizza, however many: 1 for the whole order",
     "Subtotal 2 × 2189 + 719 = 5097",
-    "Tax 9.75%: 5097 × 0.0975 = 496.9575 → 497; total 5594"
+    "Tax 9.75%: 5097 × 0.0975 = 496.9575 → 497; total 5594",
+    "By line: the order's one is on a, the first pizza line (not one per pizza, not on b)"
   ],
   "menu": {
     "kind": "cassidys"
@@ -42,7 +43,8 @@
       {
         "ruleId": "ranch",
         "quantity": 1,
-        "declined": false
+        "declined": false,
+        "sources": [{ "lineId": "a", "quantity": 1 }]
       }
     ]
   }

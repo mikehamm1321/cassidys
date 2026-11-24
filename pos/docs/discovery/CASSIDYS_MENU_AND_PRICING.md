@@ -186,12 +186,24 @@ Sandwich's nineteen follow the same order. No price changed.
   - 1 Large + 10 wings = 3.
   - 1 Large + two orders of 10 wings = 5.
 - **Owner, 2026-11-23: no free ranch with a pizza on a delivery.** Wings and garlic twists
-  keep theirs on every order type. The order screen no longer shows the free-ranch row; the
-  driver's receipt lists it when the order earns some (OPEN_QUESTIONS Q-97).
-- Customers can decline it ("no ranch").
-- Extra ranch beyond the free amount is sold as a side: Ranch, 0.75 (section 10). The free
-  ranch is a count on the ticket; the Ranch side is a separate item the cashier adds.
-- Show the free-ranch count on the kitchen ticket.
+  keep theirs on every order type. The order screen no longer shows the free-ranch row.
+- **Owner, 2026-11-24 (his answer to OPEN_QUESTIONS Q-97):** "Remove from everything except
+  the delivery receipts, they should be line items under the wings or twists, just like those
+  other items are but without a price, tied to the wings and twist. If they want something
+  else like marinara instead of the Ranch, the employee will have to leave a note. Only ranch
+  added as a side should have a price." So:
+  - The driver's receipt of a delivery prints the free ranch under the wings or twists line
+    that earned it (`  2x Ranch`; two orders of 10 wings on one line: `  4x Ranch`), with no
+    price and no "(FREE)", and no longer in its ADD AT COUNTER list.
+  - No other paper or screen shows free ranch: not the kitchen ticket, the kitchen screens,
+    the customer receipt, the Orders board, the order-history sheet or the website's cart.
+    (This replaces the earlier "show the free-ranch count on the kitchen ticket".)
+  - The count is still worked out for every order and kept with it. The pizza's one on a
+    pickup, dine-in or catering order is therefore counted but shown nowhere.
+  - A different sauce, or no ranch, is a note on the wings or twists line. "No ranch" as a
+    recorded choice still exists in the data; no screen offers it.
+- Extra ranch beyond the free amount is sold as a side: Ranch, 0.75 (section 10). It is a
+  priced line like any other item, on every receipt, and the counter adds it to the order.
 
 ## 6. Salads
 

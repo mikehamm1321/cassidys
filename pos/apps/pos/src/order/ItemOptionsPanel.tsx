@@ -8,6 +8,8 @@ import { money, type MenuView } from './menuView';
 import {
   choiceHint,
   isComesWith,
+  REST_GRID_COLUMNS,
+  restGridRows,
   stepGridShape,
   takenOff,
   unanswered,
@@ -197,6 +199,13 @@ export function ItemOptionsPanel({
     const names = [...(step.sizes ? ['Size'] : []), ...asked.map(groupTitle)];
     title = names.join(' · ');
     cells = [...(step.sizes ? sizeTiles() : []), ...choiceTiles(asked, false)];
+    // Beside a "Comes with" band the extras reserve only the rows they need (N-10).
+    const rows = restGridRows(cells.length, step.groups.some(isComesWith));
+    grid = {
+      columns: REST_GRID_COLUMNS,
+      rows,
+      className: `pb-band pb-band-ingredients pos-rest-grid pos-rest-rows-${String(rows)}`,
+    };
   }
   // What the item comes with (wave 19): its own band on the last page, under the extras.
   const comesWith = step?.kind === 'rest' ? step.groups.filter(isComesWith) : [];

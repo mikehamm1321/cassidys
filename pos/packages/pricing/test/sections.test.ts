@@ -219,11 +219,17 @@ describe('free ranch (owner rule §5)', () => {
           '4 with 2 × Regular Buffalo Wings, 10 pc',
           '1 with Small Garlic Twists',
         ],
+        // The order's one on the first pizza line; 2 × 2 on the wings line; 1 on the twists.
+        sources: [
+          { lineId: 'a', quantity: 1 },
+          { lineId: 'w', quantity: 4 },
+          { lineId: 't', quantity: 1 },
+        ],
       },
     ]);
-    expect(r.explanation.at(-1)).toBe(
-      'Free: 6 × Ranch (1 with the pizza; 4 with 2 × Regular Buffalo Wings, 10 pc; 1 with Small Garlic Twists)',
-    );
+    // Owner, 2026-11-24: the explanation no longer names free items; it ends at the total.
+    expect(r.explanation.some((l) => /free:|ranch/i.test(l))).toBe(false);
+    expect(r.explanation.at(-1)).toMatch(/^Total \$/);
     expect(r.totalCents).toBe(
       2 * 2189 + 2 * 1699 + 499 + Math.round((2 * 2189 + 2 * 1699 + 499) * 0.0975),
     );
@@ -239,7 +245,9 @@ describe('free ranch (owner rule §5)', () => {
     expect(base.complimentary[0]?.quantity).toBe(1);
     expect(declined.complimentary[0]).toMatchObject({ quantity: 0, declined: true });
     expect(declined.totalCents).toBe(base.totalCents);
-    expect(declined.explanation).toContain('No ranch (declined)');
+    expect(declined.complimentary[0]?.sources).toEqual([]);
+    // Owner, 2026-11-24: nothing about free items in the explanation, declined or not.
+    expect(declined.explanation.some((l) => /ranch|declined/i.test(l))).toBe(false);
     // A salad always names its dressing (Q-67).
     const none = ok(
       quote([

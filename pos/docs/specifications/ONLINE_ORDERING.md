@@ -74,8 +74,31 @@ key is compared. The hub routes for AI orders take the hub key as the others do.
 - **One answer.** An answer needs a claim first; the same answer again is accepted (a lost
   reply); a different one never replaces it; an answered order cannot be claimed again.
 - **Limits.** Per address (an IPv6 address counts as its /64): 6 new orders and 60 quotes a
-  minute, checked before any pricing work; a repeat of a stored press is free. At most 40
-  orders may wait for the shop; beyond that customers are asked to call.
+  minute, checked before any pricing work; a repeat of a stored press is free (it is the
+  same order, never counted twice and never turned away by the limits below).
+- **At most 40 orders may wait for the shop** (N-11). "Waiting" means the shop has not
+  answered yet: orders the hub has not picked up, and orders the hub has picked up and put
+  on the POS for a person to look at. (Before N-11 only the first kind counted, and the hub
+  picks every order up within seconds, so the limit never really applied.) An order stops
+  counting as soon as the shop answers it (accepted or refused), or when it runs out of
+  time (not picked up in five minutes, or picked up and never answered in 12 hours), so
+  the limit can never stay shut. Beyond 40 the website answers 503 `SHOP_BUSY` and the
+  customer reads "The shop has a lot of online orders waiting. Please try again in a few
+  minutes, or call."
+- **The hub has its own lock on the same number** (N-11, `ONLINE_ORDERING_MAX_OPEN_DRAFTS`,
+  default 40). Before it puts a web order on the POS, the hub counts the web orders it put
+  there itself that still wait for a person (not sent to the kitchen, not cancelled, and
+  put there in the last 20 minutes: the hub hands every one back by then, so an older one
+  is already in a person's hands, or stuck on a closed day, and must not keep the lock
+  shut). Orders taken at the counter, on the phone or by the AI agent, and web orders a
+  person started, never count. At 40 the order is refused, nothing is put on the POS, and
+  the customer's page says "The shop could not take this order. Please call the shop."
+  (the words the hub already uses; an older website reads them as any refusal). Nobody is
+  texted for it.
+- **The website must run as one copy for now** (review finding S-6): the per-address limits
+  above are kept in the memory of one running process, so a second copy of the website
+  service would give every address twice the limit. Run exactly one until they are moved
+  to the database.
 - **Customer data** is one order's worth (name, phone, optional email, the delivery address)
   and is forgotten 24 hours after the order is answered or expired. The status view carries
   none of it.
@@ -105,7 +128,8 @@ Switched on by `ONLINE_ORDERING_URL` (https, or http for this PC only) and
    - **Accepted** is reported once a person sent the order: the hub's number and total.
    - **Refused**, in words for the customer, when: staff cancelled it; the hub cannot make it;
      the hub could not price it or prices it higher than the customer agreed to (the draft
-     is taken back first); the day is closed; nobody touched the draft for 10 minutes; or 20
+     is taken back first); the day is closed; 40 web orders already wait for a person
+     (`ONLINE_ORDERING_MAX_OPEN_DRAFTS`, see Limits: nothing is created); nobody touched the draft for 10 minutes; or 20
      minutes passed, whatever its state. The draft is always cancelled before the customer
      is told "no", at the revision the hub read, so a person sending it at that moment wins.
    - Deadlines run on the hub's clock from when the hub first had the order.

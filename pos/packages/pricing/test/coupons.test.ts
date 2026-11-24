@@ -259,8 +259,22 @@ describe('coupons (M2-T09)', () => {
     expect(errs(quote([LARGE], ['SAVE55']))).toEqual([
       'COUPON_UNKNOWN: "SAVE55" is not a coupon we recognise',
     ]);
-    const unknown = quote([LARGE], ['SAVE55']);
-    if (!unknown.ok) expect(unknown.errors[0]?.suggestions[0]).toBe('SAVE5');
+    // Security review S-1 (2026-11-24): this used to expect "did you mean SAVE5". A wrong code
+    // names no real one, on any channel: a blank or a single letter listed every code.
+    for (const guess of ['SAVE55', 'SAVE', 'S', ' ', 'save5x', 'TENOF']) {
+      const unknown = quote([LARGE], [guess]);
+      expect(unknown.ok).toBe(false);
+      if (unknown.ok) continue;
+      // The whole answer: what was typed, where, and nothing from the menu.
+      expect(unknown.errors).toEqual([
+        {
+          code: 'COUPON_UNKNOWN',
+          message: `"${guess}" is not a coupon we recognise`,
+          path: 'couponCodes.0',
+          suggestions: [],
+        },
+      ]);
+    }
     expect(errs(quote([LARGE], ['OLD']))).toEqual(['COUPON_EXPIRED: OLD expired on 2026-01-31']);
     expect(errs(quote([LARGE], ['WEB5']))).toEqual([
       'COUPON_NOT_ELIGIBLE: WEB5 cannot be used via COUNTER',

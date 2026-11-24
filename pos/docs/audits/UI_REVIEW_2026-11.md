@@ -178,3 +178,77 @@ thing, so:
 - A full Friday board: the board was seen with 12 orders, not 60.
 - Keyboard-only use end to end. The shortcuts are shown on the buttons and the screen tests
   press them; nobody sat with only a keyboard.
+
+## Night of 2026-11-24 (N-10): the item options at the shop's screen size, and the safe benchmark items
+
+Style only: every element stays where it was, in the same order, doing the same thing. Checked in
+a real browser at 1024 x 768 (the shop's 15-inch counter screens, full screen, 100% scaling),
+then 1280 x 800 and 1920 x 1080. Pictures and measurements: `docs/audits/ui-night-2026-11-24/`
+(`before-*` and `after-*`, and `*-options-fit.md` with every step of every item kind).
+
+### The item options fit 1024 x 768 (Task A)
+
+| Salami Sandwich, last step, 1024 x 768 | Before | After |
+|---|---|---|
+| No banner: panel / how far it scrolls | 399 / 162 px | 399 / 0 |
+| Printer banner up: panel / scroll | 343 / 218 px | 343 / 0 |
+| Tiles out of sight, no banner | 4 (all of Comes with) | 0 |
+| Smallest tile, name size | 55 x 82 px, 11 px | 46 x 83 px (64 with no banner), 14 px |
+
+- The extras beside a "Comes with" band reserve only the rows they need (`restGridRows` in
+  `useItemOptions.ts`: nine extras, two rows; alone on the page, three as before; past three
+  rows the grid pages as before). The two bands share the height; "Comes with" up to its old
+  150 px. Each grid keeps a floor (46 px a row; 50 for three rows; 150 px for one question's big
+  tiles), so on a screen shorter than the shop's the R-107 scroll takes over, never overlap.
+- Up to 900 px tall: step chips 44 px with 16 px words, 4 px gaps, slightly tighter band
+  padding. Names on the dense tiles are 14 px (were 11 at 1024 wide), in Bahnschrift's
+  semi-condensed cut where tiles are 80 px wide; the picture takes what the name leaves.
+- Every kind, every step, 1024 x 768, banner up: no scroll, nothing cut or overlapping. Six
+  sandwiches (cheese, side, extras and comes with), the Pizza Sandwich (19 toppings, three rows,
+  one page; was 30 px of scroll and a picture over "Fresh Chopped Garlic"), wings (sauce), the
+  salad (dressing), garlic twists (sizes: the only sized item on the practice menu), two sodas.
+  Cheese, side and other one-question steps no longer scroll 33 px with the banner up.
+- Left: a sandwich with the salad side asks for a dressing too, and four step chips take two
+  rows. With the printer banner up that page scrolls 52 px (the "Comes with" heading stays in
+  sight); with no banner it fits. Fitting it would need the chips under 14 px.
+
+**Guard.** `pnpm --filter @cassidys/test-e2e options-fit -- --pos http://localhost:5181
+--pair-from <folder with the practice .env> --label after` walks every item kind at the three
+sizes and fails (exit 1) when, at 1024 x 768 on a sandwich's last step, the element at the
+centre of any option tile (scrolled into view) is not that tile, or when with no banner any
+extra, comes-with tile or the bar is out of sight. Before: failed (Comes with out of sight);
+after: passes.
+
+### The benchmark's safe items (Task B)
+
+1. Item tiles clipping names and prices: already fixed by D-8. Measured: 20 item tiles at
+   1024 x 768, 1280 x 800 and 1920 x 1080, none cut. Nothing changed.
+2. Price chips (`.pb-band .ui-tile-detail`): 12 to 14 px on a white chip (dark ink on white
+   17.1 to 1; maroon-edge ink on white on a chosen tile 16.7 to 1); semi-condensed at 1024 wide
+   so "$26.69" clears the photo (checked: 20 chips, no overlap).
+3. Kitchen "N more tickets below": while the strip shows, a ticket is shorter by the strip and a
+   gap (`kds.css`), so Start and Bump end above it. 1024 x 768: buttons 699 to 755 px under a
+   strip at 712, now 627 to 683; 1280 x 720, 1280 x 800, 1920 x 1080 all clear. No strip, no
+   change.
+4. Finish & pay: the chosen method gets the chosen-tile gold ring and bar on its maroon fill;
+   the Total is 28 px. "Finish & pay" in the order bar is one line at 22 px (side padding 32 to
+   8 px).
+5. Sold-out sheet: "Sold out" is a red pill with white words (5.6 to 1), not an outlined word.
+6. Tabular numerals: already on every amount in a column (ticket, totals, Finish & pay, pay
+   sheet), checked by scanning the page; the new price chips have them too.
+7. A chosen tile has a 2 px gold inner ring beside fill, bar and name strip. "Included" tiles
+   are chosen tiles and have it; "NO" (white, red badge) and sold out or unavailable (grey,
+   dashed) do not: the three stay apart.
+
+Contrast: computed from the token values (WCAG relative luminance).
+
+### For the owner (not done: taste or layout)
+
+- Half-and-half shown on the topping tile itself (TASTE).
+- Larger food photos on tiles (TASTE).
+- One band colour instead of three (TASTE).
+- Softer, one-line banners when several stack (TASTE).
+- Flatter tiles, 8 px corners, lighter shadow (TASTE).
+- Cancel item in red outline (left as it is, as asked).
+- The salad-side sandwich page with the printer banner up still scrolls 52 px (step chips in two
+  rows); fitting it means chips under 14 px or a layout change.

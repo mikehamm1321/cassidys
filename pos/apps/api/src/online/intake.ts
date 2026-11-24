@@ -100,6 +100,12 @@ export interface IntakeOrders {
    * Absent: the hub does not look for drafts the website has stopped listing.
    */
   heldDrafts?(): Promise<string[]>;
+  /**
+   * N-11: how many open web drafts this intake wrote (see `OnlineIntakeOptions.maxOpenDrafts`
+   * for what "open" means) were created at or after `since`. Absent: the hub has no lock of
+   * its own on drafts (the website's waiting cap still holds).
+   */
+  openDrafts?(since: Date): Promise<number>;
 }
 
 export interface OnlineIntakeOptions {
@@ -119,6 +125,16 @@ export interface OnlineIntakeOptions {
   confirmWithinMs?: number;
   /** Every claimed order is answered by then, whatever state its draft is in. Default 20 min. */
   answerWithinMs?: number;
+  /**
+   * N-11 (review finding S-2): at most this many open web drafts at once (default 40, the
+   * website's own waiting cap). Beyond it an order is refused with `REFUSED.NOT_TAKEN` before
+   * anything is created. "Open": a WEB draft written by this intake (never one a person
+   * started, never another channel) that is still a DRAFT (not sent, not cancelled) and was
+   * created within `answerWithinMs`: the intake hands back every draft of its own by then,
+   * so an older one still a draft is in a person's hands or stuck on a closed day (where
+   * nothing can change it), and must not hold the lock shut for ever.
+   */
+  maxOpenDrafts?: number;
   onError?: (error: unknown, orderId: string | null) => void;
   /** Whether the shop takes delivery orders from the website right now. Default: never. */
   delivery?: () => Promise<boolean>;
@@ -225,6 +241,11 @@ export class OnlineIntake {
   private unlisted = new Set<string>();
   /** Drafts on a closed business day: the database refuses any change to them. */
   private readonly cannotCancel = new Set<string>();
+  /**
+   * N-11: open web drafts as counted once in this pass (undefined until the first order of
+   * the pass needs it), plus each draft the pass created since.
+   */
+  private openDrafts: number | undefined;
   /** When the ordering service last answered a heartbeat (for the staff's status line). */
   lastReachedAt: Date | undefined;
 
@@ -280,6 +301,8 @@ export class OnlineIntake {
       return pass;
     }
     const seen = new Set<string>();
+    // Counted again in every pass: staff send and cancel drafts in between.
+    this.openDrafts = undefined;
     // Every row the service lists (it caps the list itself): none waits behind another.
     for (const row of rows) {
       // Each row on its own: one the hub cannot read never hides the others.
@@ -363,6 +386,16 @@ export class OnlineIntake {
       }
       throw error;
     }
+  }
+
+  /** N-11: whether the open web drafts are at `maxOpenDrafts` (counted once a pass). */
+  private async draftsFull(): Promise<boolean> {
+    const o = this.options;
+    if (o.orders.openDrafts === undefined) return false;
+    this.openDrafts ??= await o.orders.openDrafts(
+      new Date(o.clock.nowMs() - (o.answerWithinMs ?? 20 * 60_000)),
+    );
+    return this.openDrafts >= (o.maxOpenDrafts ?? 40);
   }
 
   /** Switched on by the shop, and the menu has a delivery area to price it with. */
@@ -486,6 +519,22 @@ export class OnlineIntake {
           return;
         }
       }
+      // N-11: a second lock on the website's waiting cap. Full: refused with the words the
+      // intake already uses, nothing created, nothing texted (the hub decided, not a person).
+      let full: boolean;
+      try {
+        full = await this.draftsFull();
+      } catch (error) {
+        if (overdue) {
+          await answer({ outcome: 'REFUSED', reason: REFUSED.NOT_TAKEN });
+          return;
+        }
+        throw error;
+      }
+      if (full) {
+        await answer({ outcome: 'REFUSED', reason: REFUSED.NOT_TAKEN });
+        return;
+      }
       try {
         hub = await o.orders.create(
           {
@@ -511,6 +560,7 @@ export class OnlineIntake {
           ONLINE_ACTOR,
         );
         pass.created += 1;
+        if (this.openDrafts !== undefined) this.openDrafts += 1;
       } catch (error) {
         if (dayClosed(error)) {
           await answer({ outcome: 'REFUSED', reason: REFUSED.CLOSED });

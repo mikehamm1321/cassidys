@@ -7,7 +7,8 @@
     "Inline menu: large cheese 1599, wings 899, tax 0; zone_a fee 300, no minimum; free item \"Dip\"",
     "Grant: 1 per order with any pizza, fulfillmentTypes [DELIVERY]",
     "Delivery is in the list → 1",
-    "Total 1599 + 300 = 1899"
+    "Total 1599 + 300 = 1899",
+    "By line: the order's one is on p, the pizza line"
   ],
   "menu": {
     "kind": "inline",
@@ -129,7 +130,8 @@
       {
         "ruleId": "dip",
         "quantity": 1,
-        "declined": false
+        "declined": false,
+        "sources": [{ "lineId": "p", "quantity": 1 }]
       }
     ]
   }

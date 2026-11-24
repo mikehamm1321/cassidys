@@ -239,3 +239,10 @@ body {
   font-size: 26px;
   font-weight: 800;
 }
+/* N-10 (2026-11-24): while the "N more tickets below" strip is up it sat over the Start and
+   Bump buttons of the first row (at 1024 x 768 the buttons ended at 755 px, the strip starts
+   at 712). While it shows, a ticket gives up the strip's height and a gap, so its buttons end
+   above the strip; with no strip nothing changes. Nothing moves, the strip keeps its place. */
+.kds-app:has(.kds-below) .kds-ticket {
+  height: max(360px, calc(100dvh - 290px - var(--kds-strip) - 16px));
+}

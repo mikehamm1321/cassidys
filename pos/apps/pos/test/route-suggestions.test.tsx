@@ -61,7 +61,7 @@ function suggestions(revision = 4): RouteSuggestionsResponse {
         stops: [stop(3, revision), stop(1, revision)],
         spreadMeters: 800,
         waitMinutes: 0,
-        reason: 'same direction, 0.8 km apart',
+        reason: 'same direction, 0.5 miles apart',
       },
       {
         kind: 'ALONE',
@@ -112,7 +112,7 @@ afterEach(() => vi.restoreAllMocks());
 
 it('shows runs and late orders in a strip, and leaves single orders to the board', async () => {
   mount();
-  await screen.findByText('Suggested: #103 → #101 (same direction, 0.8 km apart)');
+  await screen.findByText('Suggested: #103 → #101 (same direction, 0.5 miles apart)');
   expect(screen.getByText('Suggested: #104 (late, send now)')).toBeTruthy();
   expect(screen.queryByText(/Suggested: #102/)).toBeNull();
 });

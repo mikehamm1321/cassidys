@@ -171,7 +171,10 @@ describe.skipIf(!base)('saved-address lookup API', () => {
         .execute();
     }
   });
-  it('uses persisted coordinates after restart without a provider and does not reuse them for an edited address', async () => {
+  // N-9 (review B2): the unit is not part of the lookup's identity (it is never sent to the
+  // provider), so a flat added to the same street address keeps the building's position. This
+  // test used a new unit as its "edited address"; a different street number is one.
+  it('uses persisted coordinates after restart without a provider: kept for a new unit, not reused for another street address', async () => {
     await app.close();
     app = buildApp({
       config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'geo_api' }),
@@ -185,31 +188,46 @@ describe.skipIf(!base)('saved-address lookup API', () => {
       customerVersion: 1,
       location: { status: 'MATCH', source: 'CACHE', stale: false },
     });
-    const current = (
-      await app.inject({
-        method: 'GET',
+    const edit = async (expectedVersion: number, change: { line1?: string; line2?: string }) => {
+      const current = (
+        await app.inject({
+          method: 'GET',
+          url: `/v1/customers/${customerId}`,
+          headers: staff.cashier.headers,
+        })
+      ).json<Customer>();
+      const changed = await app.inject({
+        method: 'PATCH',
         url: `/v1/customers/${customerId}`,
-        headers: staff.cashier.headers,
-      })
-    ).json<Customer>();
-    const changed = await app.inject({
-      method: 'PATCH',
-      url: `/v1/customers/${customerId}`,
-      headers: { ...staff.cashier.headers, 'idempotency-key': 'geocode-address-edit' },
-      payload: {
-        expectedVersion: 1,
-        details: {
-          ...current.details,
-          addresses: current.details.addresses.map((address) => ({ ...address, line2: 'Apt 9' })),
+        headers: {
+          ...staff.cashier.headers,
+          'idempotency-key': `geocode-address-edit-${String(expectedVersion)}`,
         },
-      },
-    });
-    expect(changed.statusCode).toBe(200);
+        payload: {
+          expectedVersion,
+          details: {
+            ...current.details,
+            addresses: current.details.addresses.map((address) => ({ ...address, ...change })),
+          },
+        },
+      });
+      expect(changed.statusCode).toBe(200);
+    };
+    // The same building, a flat added: the stored position still serves it.
+    await edit(1, { line2: 'Apt 9' });
     expect((await lookup({ expectedVersion: 1 })).statusCode).toBe(409);
-    const afterEdit = await lookup({ expectedVersion: 2 });
+    const sameBuilding = await lookup({ expectedVersion: 2 });
+    expect(sameBuilding.statusCode).toBe(200);
+    expect(sameBuilding.json()).toMatchObject({
+      customerVersion: 2,
+      location: { status: 'MATCH', source: 'CACHE', stale: false },
+    });
+    // Another street address: nothing stored for it, and no provider to ask.
+    await edit(2, { line1: '200 Synthetic Street' });
+    const afterEdit = await lookup({ expectedVersion: 3 });
     expect(afterEdit.statusCode).toBe(200);
     expect(afterEdit.json()).toMatchObject({
-      customerVersion: 2,
+      customerVersion: 3,
       location: { status: 'UNRESOLVED', reason: 'NOT_CONFIGURED' },
     });
     expect(provider.locate).not.toHaveBeenCalled();

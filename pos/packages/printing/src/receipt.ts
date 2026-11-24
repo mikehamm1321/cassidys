@@ -224,13 +224,8 @@ export function receiptTicket(order: ReceiptOrder, options: ReceiptOptions): Tic
       appendText(doc, optionText(modifier, split, portionText), {}, '  ');
     if (line.kitchen.note) appendText(doc, `NOTE: ${line.kitchen.note}`, {}, '  ');
   });
-  for (const free of order.quote.complimentary) {
-    if (!free.declined && free.quantity > 0) {
-      if (!Number.isSafeInteger(free.quantity))
-        throw new RangeError('Invalid complimentary quantity');
-      add(`${free.quantity}x ${free.label} (FREE)`);
-    }
-  }
+  // Owner, 2026-11-24: free items (`quote.complimentary`) are not on the customer's receipt;
+  // only the driver's receipt names them.
   if (order.quote.adjustments.length || order.quote.fees.length || order.quote.taxes.length)
     add('PRICING DETAILS');
   // A special's saving is printed in its group above, once.
@@ -308,15 +303,63 @@ export interface DriverReceiptOptions {
   payments?: ReceiptPayments;
   banner?: DriverReceiptBanner;
   /**
-   * Q-78: what the counter adds to the bag (the hub's `counterItems`: salads, sides, drinks,
-   * every free item). Given: printed under ADD AT COUNTER so the driver checks it is in the
-   * bag, and the free items print there only. Absent: the slip as before.
+   * Q-78: what the counter adds to the bag (the hub's `counterItems`: salads, sides, drinks).
+   * Given: printed under ADD AT COUNTER so the driver checks it is in the bag; with nothing
+   * to list, no block. Absent: no block. Free items are not read from this list (an entry
+   * marked `free` is skipped): they come from the quote, see `freeItems`.
    */
   counter?: readonly CounterItem[];
 }
 
 /** The heading of the driver's grab list (Q-78). */
 export const ADD_AT_COUNTER = 'ADD AT COUNTER';
+
+type PricedQuote = Extract<OrderSnapshot['quote'], { ok: true }>;
+
+/**
+ * The free items of a delivery, for the driver's receipt (owner, 2026-11-24: "line items
+ * under the wings or twists, just like those other items are but without a price, tied to
+ * the wings and twist").
+ *
+ * `under`: by line id, what that line earned, from the quote's `sources`. `unplaced`: a free
+ * item whose quote does not say which lines earned it, printed as it was before (marked
+ * FREE, in the counter block), so no slip loses one: every quote stored before the field
+ * existed, and any whose sources cannot be trusted (one names no line of the order, or they
+ * do not add up to the count). Declined items and counts of 0 are in neither.
+ */
+function freeItems(quote: PricedQuote): {
+  under: Map<string, { quantity: number; label: string }[]>;
+  unplaced: { quantity: number; label: string }[];
+} {
+  const lineIds = new Set(quote.lines.map((line) => line.lineId));
+  const under = new Map<string, { quantity: number; label: string }[]>();
+  const unplaced: { quantity: number; label: string }[] = [];
+  for (const free of quote.complimentary) {
+    if (free.declined || free.quantity <= 0) continue;
+    if (!Number.isSafeInteger(free.quantity))
+      throw new RangeError('Invalid complimentary quantity');
+    const sources = free.sources ?? [];
+    const byLine = new Map<string, number>();
+    for (const source of sources)
+      byLine.set(source.lineId, (byLine.get(source.lineId) ?? 0) + source.quantity);
+    const placed =
+      sources.length > 0 &&
+      sources.every(
+        (source) =>
+          lineIds.has(source.lineId) &&
+          Number.isSafeInteger(source.quantity) &&
+          source.quantity >= 1,
+      ) &&
+      [...byLine.values()].reduce((sum, quantity) => sum + quantity, 0) === free.quantity;
+    if (!placed) {
+      unplaced.push({ quantity: free.quantity, label: free.label });
+      continue;
+    }
+    for (const [lineId, quantity] of byLine)
+      under.set(lineId, [...(under.get(lineId) ?? []), { quantity, label: free.label }]);
+  }
+  return { under, unplaced };
+}
 
 const DRIVER_BANNERS: Record<DriverReceiptBanner, string> = {
   CHANGED: '*** CHANGED: USE THIS ONE ***',
@@ -416,31 +459,33 @@ export function driverReceipt(
   }
 
   rule();
+  const free = freeItems(order.quote);
   // Wave 21: a special's name above its lines and the hub's saving under them, as on the receipt.
   specialRows(doc, order.quote, (line) => {
     const split = isSplit(line.kitchen.modifiers);
     for (const modifier of line.kitchen.modifiers)
       add(optionText(modifier, split, portionText), false, '  ');
+    // What this line earned, as one more option line: no price, no "(FREE)". Before the
+    // line's note, which may be about it ("marinara instead of the ranch").
+    for (const item of free.under.get(line.lineId) ?? [])
+      add(`${String(item.quantity)}x ${item.label}`, false, '  ');
     if (line.kitchen.note) add(`NOTE: ${line.kitchen.note}`, false, '  ');
   });
-  const counter = options.counter;
+  // The quote is the one source of free items; the counter list is the rest.
+  const counter = options.counter?.filter((item) => item.free !== true);
   if (counter === undefined) {
-    for (const free of order.quote.complimentary)
-      if (!free.declined && free.quantity > 0) {
-        if (!Number.isSafeInteger(free.quantity))
-          throw new RangeError('Invalid complimentary quantity');
-        add(`${String(free.quantity)}x ${free.label} (FREE)`);
-      }
-  } else if (counter.length > 0) {
+    for (const item of free.unplaced) add(`${String(item.quantity)}x ${item.label} (FREE)`);
+  } else if (counter.length + free.unplaced.length > 0) {
     // Not made in the kitchen: the driver checks these are in the bag before leaving.
     rule();
     critical(ADD_AT_COUNTER);
     for (const item of counter) {
       if (!Number.isSafeInteger(item.quantity) || item.quantity < 1)
         throw new RangeError('Invalid counter quantity');
-      add(`${String(item.quantity)}x ${item.name}${item.free === true ? ' (FREE)' : ''}`, true);
+      add(`${String(item.quantity)}x ${item.name}`, true);
       for (const detail of item.details ?? []) add(detail, false, '  ');
     }
+    for (const item of free.unplaced) add(`${String(item.quantity)}x ${item.label} (FREE)`, true);
   }
 
   rule();

@@ -40,6 +40,13 @@ const NOW = '2026-11-16T02:01:19.645Z';
 const WAIT_MS = 300;
 const CALLER = { name: 'Dana Quintero', phone: '+1 831 555 0177' };
 const NOTE = 'gate code 4417, nut allergy';
+/**
+ * The note's gate code as a value of its own: not next to a letter, a digit, a dot or a hyphen.
+ * The log test used `not.toContain('4417')`, and on GitHub (2026-11-24) a request's timing read
+ * "responseTime":3.924417000000176: the same digits by chance, in a number that is no secret.
+ * An id or a timestamp can hold them too. A logged note would have the code standing alone.
+ */
+const GATE_CODE_ALONE = /(?<![0-9A-Za-z.-])4417(?![0-9A-Za-z-])/;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -493,11 +500,31 @@ describe('the AI relay`s guards (M7-T13)', () => {
       '555 0177',
       '5550177',
       NOTE,
-      '4417',
+      'gate code',
+      'nut allergy',
       'pizza_cheese',
       'pepperoni',
     ])
       expect(text).not.toContain(secret);
+    // The note's gate code, as a value of its own (see GATE_CODE_ALONE).
+    expect(text).not.toMatch(GATE_CODE_ALONE);
+  });
+
+  it('the gate-code check finds the code written out, and not the same digits inside a number', () => {
+    for (const leaked of [
+      'note: gate code 4417, nut allergy',
+      '{"note":"4417"}',
+      'code=4417',
+      '4417',
+    ])
+      expect(leaked).toMatch(GATE_CODE_ALONE);
+    for (const chance of [
+      '"responseTime":3.924417000000176', // what failed the old check on GitHub
+      '"time":1795544417491',
+      '019a4b2c-4417-7000-8000-00000000aa01',
+      'req-44170',
+    ])
+      expect(chance).not.toMatch(GATE_CODE_ALONE);
   });
 
   describe('keeping caller details', () => {

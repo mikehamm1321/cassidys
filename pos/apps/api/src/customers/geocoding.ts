@@ -6,7 +6,13 @@ import {
   type CachedGeocode,
   type GeocodingAddress,
 } from '@cassidys/contracts';
-import { addressCacheKey, type Clock, type Geocoder, type GeocodeCache } from '@cassidys/domain';
+import {
+  addressCacheKey,
+  geocodeFreshForSeconds,
+  type Clock,
+  type Geocoder,
+  type GeocodeCache,
+} from '@cassidys/domain';
 
 export interface GeocodingDeps {
   clock: Clock;
@@ -14,6 +20,34 @@ export interface GeocodingDeps {
   provider: Geocoder | undefined;
   timeoutMs?: number;
 }
+/**
+ * N-9 (review B3): one GeocodingService for every order save on this hub, so two terminals
+ * saving the same new address at once share one provider lookup (its in-flight guard only
+ * spans calls on one instance). One per location id, read at each call: the hub resolves its
+ * location row on start-up.
+ */
+export function sharedDeliveryLocator(input: {
+  clock: Clock;
+  provider: Geocoder | undefined;
+  locationId: () => string;
+  cacheFor: (locationId: string) => GeocodeCache;
+}): (address: GeocodingAddress) => Promise<AddressLocation> {
+  const services = new Map<string, GeocodingService>();
+  return (address) => {
+    const locationId = input.locationId();
+    let service = services.get(locationId);
+    if (service === undefined) {
+      service = new GeocodingService({
+        cache: input.cacheFor(locationId),
+        clock: input.clock,
+        provider: input.provider,
+      });
+      services.set(locationId, service);
+    }
+    return service.locate(address);
+  };
+}
+
 /** Hub-only lookup. No adapter/account enabled by default; no coverage or pricing inferred. */
 export class GeocodingService {
   private readonly inFlight = new Map<string, Promise<AddressLocation>>();
@@ -88,7 +122,10 @@ export class GeocodingService {
       provider: provider.name,
       storage: 'PERMANENT_ALLOWED',
       lookedUpAt: now.toISOString(),
-      freshUntil: new Date(now.getTime() + provider.freshForSeconds * 1000).toISOString(),
+      // N-9 (review B1): a no-match or ambiguous answer is asked again after a day.
+      freshUntil: new Date(
+        now.getTime() + geocodeFreshForSeconds(parsed.data, provider.freshForSeconds) * 1000,
+      ).toISOString(),
       result: parsed.data,
     };
     // Definite no-match/ambiguity replaces any old coordinates for the same address.

@@ -56,8 +56,8 @@ disabled, the job remains durable on the configured primary for staff attention.
 Each ticket has a full price-free kitchen snapshot in its initial production event.
 Later edits compare with the last snapshot for that station and persist changed
 items plus a MODIFIED document; removed lines still reach their previous station.
-Notes and complimentary quantities come from the hub snapshot. Complimentary items
-are order context on every routed station; responsibility remains Q-16. Prices and
+Notes come from the hub snapshot. Free items go to no station (owner, 2026-11-24): a
+delivery's print on the driver's receipt, under the line that earned each. Prices and
 lifecycle-only changes do not reprint. Cancellation notifies all previous stations
 even after a routing rule is disabled. Production and print keys are
 `orderId/stationId/revision`; concurrency and HTTP idempotency cannot duplicate them.

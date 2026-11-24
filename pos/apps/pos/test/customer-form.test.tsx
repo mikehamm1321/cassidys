@@ -152,7 +152,8 @@ describe('customer file (wave 11, Q-67 item 5)', () => {
     });
     expect(sent()?.details).toMatchObject({
       name: 'Synthetic Person',
-      phones: [{ number: '559-555-0101', primary: true }],
+      // N-2: the box holds the number in the printed pattern; the hub accepts it as before.
+      phones: [{ number: '(559) 555-0101', primary: true }],
       addresses: [],
     });
   });
@@ -184,23 +185,33 @@ describe('customer file (wave 11, Q-67 item 5)', () => {
     },
   );
 
-  it.each(['555-01', 'call me', '559-555-0101 ext 4'])(
-    'says plainly when it is not a phone number: %s',
-    async (number) => {
-      openNew();
-      type('Customer name', 'Synthetic Person');
-      fireEvent.click(screen.getByRole('button', { name: 'Add phone' }));
-      type('Phone 1', number);
-      save();
-      expect((await screen.findByRole('alert')).textContent).toContain(
-        'Phone 1: This is not a phone number',
-      );
-      await waitFor(() => {
-        expect(document.activeElement).toBe(screen.getByLabelText('Phone 1'));
-      });
-      expect(saveCustomer).not.toHaveBeenCalled();
-    },
-  );
+  // N-2: the box takes only digits, so letters and an extension never reach it; a short
+  // number is refused in plain words, and a number outside the pattern keeps the hub's rule.
+  it.each([
+    ['555-01', 'Phone 1: Enter all ten digits of the phone number'],
+    ['+44 12', 'Phone 1: This is not a phone number'],
+  ])('says plainly when it is not a phone number: %s', async (number, message) => {
+    openNew();
+    type('Customer name', 'Synthetic Person');
+    fireEvent.click(screen.getByRole('button', { name: 'Add phone' }));
+    type('Phone 1', number);
+    save();
+    expect((await screen.findByRole('alert')).textContent).toContain(message);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByLabelText('Phone 1'));
+    });
+    expect(saveCustomer).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['call me', ''],
+    ['559-555-0101 ext 4', '(559) 555-0101'],
+  ])('keeps letters and an extension out of the phone box: %s', (number, shown) => {
+    openNew();
+    fireEvent.click(screen.getByRole('button', { name: 'Add phone' }));
+    type('Phone 1', number);
+    expect(screen.getByLabelText<HTMLInputElement>('Phone 1').value).toBe(shown);
+  });
 });
 
 describe('street suggestions (wave 11, Q-67 item 6)', () => {

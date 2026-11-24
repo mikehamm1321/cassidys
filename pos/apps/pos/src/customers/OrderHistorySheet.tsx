@@ -61,13 +61,7 @@ function QuoteSummary({ quote, title }: { quote: QuoteOk; title: string }) {
           {value.label}: {money(value.cents)}
         </small>
       ))}
-      {quote.complimentary
-        .filter((value) => value.quantity > 0)
-        .map((value) => (
-          <small key={value.ruleId}>
-            Included: {value.quantity} × {value.label}
-          </small>
-        ))}
+      {/* Owner 2026-11-24: free items are named on the driver's receipt only, not here. */}
     </section>
   );
 }

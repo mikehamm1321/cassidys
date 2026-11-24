@@ -180,11 +180,16 @@ describe('customer receipt', () => {
     expect(text).toContain(`PAYMENT: ${paymentStatus.replaceAll('_', ' ')}`);
     expect(text).not.toMatch(/CASH|CARD|CHANGE|BALANCE/);
   });
-  it('omits declined freebies and keeps its input unchanged', () => {
+  // Owner, 2026-11-24: free items are named on the driver's receipt only.
+  it('prints no free item, earned or declined, and keeps its input unchanged', () => {
+    expect(order.quote.complimentary[0]).toMatchObject({ quantity: 1, declined: false });
+    const earned = structuredClone(order);
+    expect(textPreview(receiptTicket(earned, options))).not.toMatch(/Ranch|FREE/);
+    expect(earned).toEqual(order);
     const copy = structuredClone(order);
     copy.quote.complimentary[0]!.declined = true;
     const before = structuredClone(copy);
-    expect(textPreview(receiptTicket(copy, options))).not.toContain('Ranch');
+    expect(textPreview(receiptTicket(copy, options))).not.toMatch(/Ranch|FREE/);
     expect(copy).toEqual(before);
   });
   it('renders very large safe cent amounts exactly', () => {
@@ -427,8 +432,9 @@ describe('customer receipt payments block (split tenders)', () => {
     expect(textPreview(doc)).toContain('-$99999999.99');
   });
 
-  // Q-78: salads, sides, drinks and free items leave the kitchen ticket, never the receipt.
-  it('still lists the counter items, the free ranch and the discounts', () => {
+  // Q-78: salads, sides and drinks leave the kitchen ticket, never the receipt. Owner,
+  // 2026-11-24: the free ranch is not on the receipt; a Ranch that was bought is a line.
+  it('still lists the counter items and the discounts, and no free ranch', () => {
     const extra = (lineId: string, name: string, cents: number) => ({
       ...quote.lines[0]!,
       lineId,
@@ -463,10 +469,12 @@ describe('customer receipt payments block (split tenders)', () => {
       row('1x SALAD', '$9.79'),
       row('1x SIDE OF RANCH', '$0.75'),
       row('1x 2 LITER SODA', '$4.99'),
-      '1x Ranch (FREE)',
       row('Large pizza coupon', '-$3.00'),
       row('Discounts', '-$3.00'),
     ])
       expect(text).toContain(expected);
+    expect(text.filter((l) => /ranch|free/i.test(l))).toEqual([row('1x SIDE OF RANCH', '$0.75')]);
+    // The pricing details follow the last line directly.
+    expect(text[text.indexOf(row('1x 2 LITER SODA', '$4.99')) + 1]).toBe('PRICING DETAILS');
   });
 });

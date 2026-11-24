@@ -14,6 +14,9 @@ coverage/
 # agent drafts (helper output, never committed)
 .agent-drafts/
 
+# throwaway https certificate for trying the POS from a second computer at home
+.home-cert/
+
 # logs & local data
 logs/
 *.log

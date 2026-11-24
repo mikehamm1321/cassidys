@@ -228,7 +228,9 @@ describe.skipIf(!base)('automatic delivery assignment (hub store)', () => {
       version: 1,
       locked: false,
       waitMinutes: 0,
-      reason: 'same direction, 0.4 km apart',
+      // The two stops are 0.4 km apart: 400 / 1609.344 = 0.2485 miles, said to one decimal
+      // (the board speaks in miles since 2026-11-24; this line said "0.4 km apart").
+      reason: 'same direction, 0.2 miles apart',
     });
     expect(w.stopIds(b, first.shiftId)).toEqual([near.id, far.id]);
     expect(b.runs[0]?.stops.map((s) => s.ready)).toEqual([true, true]);

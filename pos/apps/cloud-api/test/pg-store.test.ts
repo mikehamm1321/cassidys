@@ -185,7 +185,109 @@ describe.skipIf(!base)('ordering service PostgreSQL store (M8-T01b)', () => {
     const open = await s.openOrders(cutoff(), clock.now(), 2);
     expect(open.received.map((o) => o.id)).toEqual([made[2]?.id, made[3]?.id]);
     expect(open.claimed.map((o) => o.id)).toEqual([made[0]?.id, made[1]?.id]);
+    // N-11 (S-2): the two the hub claimed still wait for the shop's answer.
+    expect(await s.waiting(cutoff())).toBe(5);
+  });
+
+  it('counts as waiting what the shop has not answered: received or claimed; never answered, refused or expired (N-11)', async () => {
+    const s = store();
+    const made = [order(), order(), order(), order(), order()];
+    for (const o of made) await s.createOrder(o);
+    expect(await s.waiting(cutoff())).toBe(5);
+    for (const o of made.slice(0, 4)) await s.claimOrder(o.id, cutoff(), clock.now());
+    expect(await s.waiting(cutoff())).toBe(5);
+    await s.settleOrder(
+      made[0]?.id ?? '',
+      { outcome: 'ACCEPTED', hubOrderId: made[0]?.id ?? '', displayNumber: 1, totalCents: 500 },
+      clock.now(),
+    );
+    await s.settleOrder(made[1]?.id ?? '', { outcome: 'REFUSED', reason: 'no' }, clock.now());
     expect(await s.waiting(cutoff())).toBe(3);
+    // The unclaimed one runs out of time; the two claimed ones still wait for an answer.
+    clock.advance(5 * 60_000);
+    expect(await s.waiting(cutoff())).toBe(2);
+    // Closed unanswered (the hub's stale time): nothing waits any more.
+    await s.closeOverdue(cutoff(), clock.now(), clock.now());
+    expect(await s.waiting(cutoff())).toBe(0);
+  });
+
+  it('the whole service on it: with the cap at 2, claimed orders still count; an answer makes room (N-11)', async () => {
+    const app = buildOrderingApp({
+      store: pgOrderingStore(pool),
+      clock,
+      ids: systemIdGen,
+      hubKey: HUB_KEY,
+      ordersPerMinute: 1000,
+      maxWaiting: 2,
+    });
+    await app.ready();
+    const hub = { authorization: `Bearer ${HUB_KEY}` };
+    await app.inject({ method: 'PUT', url: '/v1/hub/menu', headers: hub, payload: menu(1) });
+    await app.inject({
+      method: 'POST',
+      url: '/v1/hub/heartbeat',
+      headers: hub,
+      payload: { accepting: true },
+    });
+    const total = (
+      await app.inject({
+        method: 'POST',
+        url: '/v1/quote',
+        payload: { cart: request.cart, fulfillmentType: 'PICKUP' },
+      })
+    ).json<{ totalCents: number }>().totalCents;
+    let n = 0;
+    const body = () => ({
+      ...request,
+      customer: { name: 'Pat Example', phone: `+1503555${String(3000 + (n += 1))}` },
+      expectedTotalCents: total,
+    });
+    const place = (payload: object = body(), key: string = systemIdGen.next()) =>
+      app.inject({
+        method: 'POST',
+        url: '/v1/orders',
+        headers: { 'idempotency-key': key },
+        payload,
+      });
+    const placed = async (payload?: object, key?: string) => {
+      const res = await place(payload, key);
+      expect(res.statusCode).toBe(201);
+      return OnlineOrderPlacedSchema.parse(res.json());
+    };
+    const busy = async () => {
+      const res = await place();
+      expect([res.statusCode, res.json<{ error: { code: string } }>().error.code]).toEqual([
+        503,
+        'SHOP_BUSY',
+      ]);
+    };
+    const claim = async (id: string) => {
+      const res = await app.inject({
+        method: 'POST',
+        url: `/v1/hub/orders/${id}/claim`,
+        headers: hub,
+      });
+      expect(res.statusCode).toBe(200);
+    };
+    const firstBody = body();
+    const firstKey = systemIdGen.next();
+    const a = await placed(firstBody, firstKey);
+    const b = await placed();
+    await claim(a.orderId);
+    await claim(b.orderId);
+    await busy();
+    // The same press again at the cap: the same order, not refused, not counted again.
+    expect((await placed(firstBody, firstKey)).orderId).toBe(a.orderId);
+    const answered = await app.inject({
+      method: 'POST',
+      url: `/v1/hub/orders/${b.orderId}/result`,
+      headers: hub,
+      payload: { outcome: 'REFUSED', reason: 'The shop could not take this order.' },
+    });
+    expect(answered.statusCode).toBe(200);
+    await placed();
+    await busy();
+    await app.close();
   });
 
   it('claims only inside the time limit, in one step: a late claim expires the order instead', async () => {
@@ -205,7 +307,8 @@ describe.skipIf(!base)('ordering service PostgreSQL store (M8-T01b)', () => {
     // Reading also expires what is past its time, and "waiting" never counts those.
     const forgotten = order({ receivedAt: new Date(clock.nowMs() - 6 * 60_000) });
     await s.createOrder(forgotten);
-    expect(await s.waiting(cutoff())).toBe(0);
+    // N-11 (S-2): only `fresh`, claimed and not answered yet, still waits for the shop.
+    expect(await s.waiting(cutoff())).toBe(1);
     expect((await s.order(forgotten.id, cutoff(), clock.now()))?.status).toBe('EXPIRED');
     expect((await s.openOrders(cutoff(), clock.now(), 50)).received).toEqual([]);
   });

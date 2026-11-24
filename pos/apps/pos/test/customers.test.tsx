@@ -89,7 +89,8 @@ describe('customer lookup and editing', () => {
       expect(searchCustomers).toHaveBeenCalled();
     });
     expect(getCustomer).not.toHaveBeenCalled();
-    expect(screen.getByLabelText<HTMLInputElement>('Phone lookup').value).toBe('+18315550199');
+    // N-2: the caller's +18315550199 reads in the printed pattern.
+    expect(screen.getByLabelText<HTMLInputElement>('Phone lookup').value).toBe('(831) 555-0199');
   });
   it('opens a caller match for review without attaching, and seeds an unknown phone lookup', async () => {
     const view = mount({ initialCustomerId: id, initialPhone: '+18315550100' });
@@ -97,7 +98,8 @@ describe('customer lookup and editing', () => {
     expect(view.onSelect).not.toHaveBeenCalled();
     view.unmount();
     mount({ initialPhone: '+18315550199' });
-    expect(screen.getByLabelText<HTMLInputElement>('Phone lookup').value).toBe('+18315550199');
+    // N-2: the caller's +18315550199 reads in the printed pattern.
+    expect(screen.getByLabelText<HTMLInputElement>('Phone lookup').value).toBe('(831) 555-0199');
   });
   it('keeps textarea labels stable when saved private notes and delivery instructions are loaded', async () => {
     mount();
@@ -349,7 +351,8 @@ describe('customer lookup and editing', () => {
       details: {
         name: 'New synthetic',
         flags: ['NO_DELIVERY'],
-        phones: [{ number: '8315550199' }],
+        // N-2: typed digits are held in the printed pattern, which the hub accepts.
+        phones: [{ number: '(831) 555-0199' }],
       },
     });
   });

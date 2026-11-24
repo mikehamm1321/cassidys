@@ -6,6 +6,8 @@ import {
   formatPhoneForDisplay,
   normalizeCustomerPhone,
 } from '@cassidys/domain';
+import { PhonePatternInput } from './PhonePatternInput';
+import { phoneLookupQuery } from './phonePattern';
 
 /** The same pause the sheet's own "Phone lookup" waits before asking the hub. */
 export const PHONE_LOOKUP_DEBOUNCE_MS = 200;
@@ -69,15 +71,17 @@ export function PhoneField(props: PhoneFieldProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
+  // N-2: the hub's phone search is given the clean digits of a number in the pattern.
+  const query = typed === undefined ? undefined : phoneLookupQuery(typed);
   useEffect(() => {
     setResult(undefined);
-    if (!enabled || typed === undefined || typed.replace(/\D/g, '').length < 3) return;
+    if (!enabled || query === undefined || query.replace(/\D/g, '').length < 3) return;
     // The hub refuses what is not a phone prefix; do not ask it.
-    if (safe(() => customerPhonePrefix(typed)) === undefined) return;
+    if (safe(() => customerPhonePrefix(query)) === undefined) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       Promise.resolve()
-        .then(() => lookup(typed, controller.signal))
+        .then(() => lookup(query, controller.signal))
         .then((answer) => {
           if (!controller.signal.aborted) setResult(answer);
         })
@@ -90,7 +94,7 @@ export function PhoneField(props: PhoneFieldProps) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [typed, enabled, lookup]);
+  }, [query, enabled, lookup]);
 
   const shown = enabled && typed !== undefined && typed === value;
   const prefix = shown ? safe(() => customerPhonePrefix(value)) : undefined;
@@ -133,11 +137,9 @@ export function PhoneField(props: PhoneFieldProps) {
     <div className="pos-field">
       <label className="pos-field">
         <span>{label}</span>
-        <input
-          ref={inputRef}
-          className="pos-input"
-          type="tel"
-          autoComplete="off"
+        <PhonePatternInput
+          inputRef={inputRef}
+          className="pos-input pos-customer-phone-input"
           maxLength={100}
           value={value}
           aria-label={name}
@@ -146,9 +148,9 @@ export function PhoneField(props: PhoneFieldProps) {
           aria-describedby={error ? errorId : undefined}
           style={error ? { borderColor: 'var(--ui-danger)' } : undefined}
           onKeyDown={onBoxKey}
-          onChange={(e) => {
-            setTyped(e.target.value);
-            props.onChange(e.target.value);
+          onChange={(text) => {
+            setTyped(text);
+            props.onChange(text);
           }}
         />
         {error && (

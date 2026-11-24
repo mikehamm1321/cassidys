@@ -247,6 +247,23 @@ export function intakeOrders(
       }
       return held;
     },
+    // N-11: the intake's own WEB drafts, still unsent and not cancelled, made since `since`.
+    // Newest changes first, so the recent drafts are inside the 500 read (the cap is at
+    // most 500); only those recent enough are looked up one by one.
+    openDrafts: async (since) => {
+      const drafts = await service.list({ statuses: ['DRAFT'], channel: 'WEB', limit: 500 });
+      let open = 0;
+      for (const draft of drafts) {
+        if (Date.parse(draft.createdAt) < since.getTime()) continue;
+        const order = await service.get(draft.id);
+        if (
+          order?.fulfillmentStatus === 'DRAFT' &&
+          order.createdBy.deviceId === ONLINE_ACTOR.deviceId
+        )
+          open += 1;
+      }
+      return open;
+    },
     cancelDraft: (id, expectedRevision, actor, reason, evenIfTouched) =>
       service.integrationChange(
         id,

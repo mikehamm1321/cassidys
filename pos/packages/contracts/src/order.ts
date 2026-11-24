@@ -485,8 +485,9 @@ export const OrderSummarySchema = OrderSnapshotBaseSchema.pick({
   lineCount: z.number().int().min(0),
   /**
    * Q-78 (owner 2026-11-22): what the counter adds to the bag for an order not yet finished:
-   * the lines no kitchen station makes (salads, sides, drinks) and every free item. The hub
-   * works it out from its own routing; absent when there is nothing.
+   * the lines no kitchen station makes (salads, sides, drinks). The hub works it out from its
+   * own routing; absent when there is nothing. Free items are not in it (owner, 2026-11-24:
+   * on the driver's receipt only); a reader skips an entry marked `free` from an older hub.
    */
   counterItems: z
     .array(

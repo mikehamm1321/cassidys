@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { Button, Sheet } from '@cassidys/ui';
 import { normalizeCustomerPhone } from '@cassidys/domain';
+import { PhonePatternInput } from './PhonePatternInput';
 
 export interface TypedCustomerSheetProps {
   /** May this cashier save customers? The hub asks for it when it makes the file. */
@@ -87,19 +88,14 @@ export function TypedCustomerSheet({ canEdit, typed, onUse, onClose }: TypedCust
         </label>
         <label className="pos-field" htmlFor={phoneId}>
           <span>Phone</span>
-          <input
+          <PhonePatternInput
             id={phoneId}
-            className="pos-input"
-            type="tel"
-            inputMode="tel"
+            className="pos-input pos-customer-phone-input"
             value={phone}
             maxLength={40}
-            autoComplete="off"
             disabled={!canEdit || busy}
             aria-describedby={checked && problems.length > 0 ? problemsId : undefined}
-            onChange={(event) => {
-              setPhone(event.target.value);
-            }}
+            onChange={setPhone}
             onKeyDown={(event) => {
               if (event.key === 'Enter') void use();
             }}

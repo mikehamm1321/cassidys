@@ -55,7 +55,7 @@ export const RouteSuggestionSchema = z.object({
   spreadMeters: z.number().int().nonnegative(),
   /** Minutes until every stop is expected ready: 0 when all are ready, null when unknown. */
   waitMinutes: z.number().int().nonnegative().nullable(),
-  /** One short line for staff, e.g. "same direction, 0.8 km apart". */
+  /** One short line for staff, e.g. "same direction, 0.5 miles apart". */
   reason: z.string().min(1).max(200),
 });
 export type RouteSuggestion = z.infer<typeof RouteSuggestionSchema>;

@@ -154,6 +154,13 @@ const BaseEnvSchema = z.object({
   ONLINE_ORDERING: z.enum(['on', 'paused']).default('on'),
   ONLINE_ORDERING_POLL_MS: z.coerce.number().int().min(1_000).max(60_000).default(5_000),
   /**
+   * N-11 (review finding S-2): the most web drafts the intake keeps waiting for a person at
+   * once; an order beyond it is refused ("please call the shop") and nothing is created. The
+   * same number as the website's own "at most 40 orders may wait" (ONLINE_ORDERING.md): a
+   * second lock on it, on the hub, not a new rule. At most 500 (what the count reads).
+   */
+  ONLINE_ORDERING_MAX_OPEN_DRAFTS: z.coerce.number().int().min(1).max(500).default(40),
+  /**
    * M7-T13 (ADR-0018): `on`: the hub also takes AI phone orders from the ordering service
    * above (same URL and key), keeping one request open there. `off` (the default): a hub
    * with no phone agent behind the service does nothing new.

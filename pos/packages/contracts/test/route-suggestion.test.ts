@@ -17,7 +17,7 @@ it('never allows a run larger than a departure can hold', () => {
     stops: [1, 2, 3].map((n) => ({ orderId: id, revision: 1, displayNumber: n })),
     spreadMeters: 800,
     waitMinutes: 0,
-    reason: 'same direction, 0.8 km apart',
+    reason: 'same direction, 0.5 miles apart',
   };
   expect(RouteSuggestionSchema.safeParse(suggestion).success).toBe(true);
   expect(
