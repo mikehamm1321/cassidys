@@ -35,6 +35,41 @@ No screen asks for a pairing code:
 Dev sign-in PINs: owner `1234`, cashier `2345`, manager `3456`. Then go to "Things to try"
 below. The hub's log is `logs/home-hub.log`.
 
+## A second computer or tablet at home
+
+For practice at home only. The practice hub listens on this PC only, so another computer
+cannot reach it. To try the POS from a second computer or a tablet on the same home network:
+
+1. Turn the practice POS on first (**Start-Cassidys-POS.cmd**). If it is off, the next step
+   says so and stops.
+2. Double-click **Start-Second-Computer.cmd** in the project folder (needs Git for Windows,
+   which provides `openssl`, to make a certificate; it says exactly what is missing if not).
+3. Read what it prints. You will see four addresses in the form `https://192.168.x.x:5173/`
+   (POS), `:5174` (back office), `:5176` (kitchen) and `:5177` (driver), where the numbers are
+   this PC's address on the home network, and a link ending `#pair=` and six digits.
+4. On the other computer, type the POS link with the pairing code. The code works once and
+   lasts 10 minutes; `pnpm hub:pair` in the project folder makes another. The same
+   `#pair=<code>` ending pairs the other three addresses, one new code each.
+5. The browser warns that the connection is not private, once for each of the four addresses.
+   That is the certificate this PC made for itself. In Chrome or Edge press **Advanced**, then
+   **Proceed to ... (unsafe)**. In Firefox press **Advanced...**, then **Accept the Risk and
+   Continue**.
+
+While it runs, anyone on your home network can open these sign-in screens; they still need a
+pairing code and a PIN. The hub itself stays reachable from this PC only. The POS's Back
+office tile opens the back office at this PC's network address, so it works from the other
+computer.
+
+To turn it off, run **Start-Second-Computer.cmd --stop** (or
+`node scripts/home/second-computer.mjs --stop`). It stops only the four screens it started;
+the hub keeps running. Logs are in `logs/second-computer-*.log`. The certificate (30 days,
+reused while it lasts and the address is the same) is kept in the git-ignored `.home-cert/`
+folder. If this PC's address changes (a new network), stop it and start it again.
+`--dry-run` shows what it would do without starting anything.
+
+This is not how the shop runs: the shop's hub is installed with its own certificate by
+`scripts/hub/install.ps1`.
+
 The rest of sections 1 and 2 is the developer way (each screen reloads as its code changes).
 
 ## 1. Start the database and the hub
