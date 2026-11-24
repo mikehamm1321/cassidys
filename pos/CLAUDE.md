@@ -3,7 +3,7 @@
 Custom, local-first point-of-sale system for Cassidy's Pizza, replacing SelbySoft SP1.
 
 ## Start every session here
-1. Read `docs/PROGRESS.md`: current milestone, current task, last session's notes.
+1. Read `docs/PROGRESS.md`: current milestone, current task, last session's notes. Entries before 2026-11-22 are in `docs/progress/ARCHIVE-2026-11.md`: open it only when a note names an older entry.
 2. Read only the `docs/BLUEPRINT.md` sections the task needs (the blueprint is the anchor: scope, architecture, specs, milestones M0–M12, task IDs).
 3. Load the relevant project skill(s) below.
 4. Work the build loop (BLUEPRINT §16): orient → plan → test first → implement → verify → self-review → document → commit → update PROGRESS.
@@ -45,4 +45,4 @@ instructions remain authoritative. No upstream engine, hook or alternate tracker
 is installed. These additions do not change human gates or milestone self-review.
 
 ## Decisions so far
-Echelon stays: in-person cards on the shop's standalone terminals, the POS records Cash or Credit, online orders pay through Echelon (ADR-0014, 2026-11-10; the Stripe Terminal integration is built and switched off) · online ordering (M8) before go-live · PostgreSQL on a Windows mini-PC hub · TypeScript monorepo (pnpm, Fastify, React PWA) · printer profile abstraction (Star TSP100 models TBD) · cloud provider TBD (ADR-0008, before M7).
+Echelon stays: in-person cards on the shop's standalone terminals, the POS records Cash or Credit, online orders pay through Echelon (ADR-0014, 2026-11-10; the Stripe Terminal integration is built and switched off) · online ordering (M8) before go-live · PostgreSQL on a Windows mini-PC hub · TypeScript monorepo (pnpm, Fastify, React PWA) · printer profile abstraction (the shop's printers are POSBANK A11 Prime: `escpos` over the network, bench-tested 2026-11-23; Star models to follow) · cloud provider TBD (ADR-0008, before M7).
