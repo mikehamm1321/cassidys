@@ -28,6 +28,7 @@ import {
 import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import type { AppConfig } from './config';
 import { ApiError, type ApiErrorBody } from './errors';
+import { ABORTED_REQUEST_MESSAGE, abortedRequestLog } from './request-abort';
 import { classifyError } from './error-mapping';
 import { OutboxPump } from './outbox/worker';
 import { runOutboxRetention } from './outbox/retention';
@@ -731,6 +732,27 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.addHook('onResponse', (request, reply, done) => {
     if (request.method !== 'GET' && request.method !== 'HEAD' && reply.statusCode < 400)
       outboxPump?.poke();
+    done();
+  });
+
+  // R-102: one warning when a screen gives up before the hub answers (request-abort.ts).
+  const requestStartedMs = new WeakMap<object, number>();
+  app.addHook('onRequest', (request, _reply, done) => {
+    requestStartedMs.set(request, performance.now());
+    done();
+  });
+  app.addHook('onRequestAbort', (request, done) => {
+    const fields = abortedRequestLog(
+      {
+        id: request.id,
+        method: request.method,
+        routePattern: request.routeOptions.url,
+        upgrade: request.headers.upgrade,
+      },
+      requestStartedMs.get(request),
+      performance.now(),
+    );
+    if (fields !== undefined) app.log.warn(fields, ABORTED_REQUEST_MESSAGE);
     done();
   });
 
