@@ -4,6 +4,7 @@ import { DispatchCommandSchema } from '@cassidys/contracts';
 import { DispatchError, DispatchStore, DispatchQueries } from '@cassidys/database';
 import { requireStaff } from '../auth';
 import { ApiError, parseWith, rethrowClosedBusinessDay } from '../errors';
+import { returnCustomerCreditAfterCancel } from '../orders/customer-credit';
 import { dispatchPlans, replanQuietly } from './dispatch-plan';
 
 export const dispatchRoutes: FastifyPluginCallback = (app, _options, done) => {
@@ -112,13 +113,19 @@ export const dispatchRoutes: FastifyPluginCallback = (app, _options, done) => {
     async (request) => {
       const staff = requireStaff(request),
         command = parseWith(DispatchCommandSchema, request.body, 'body');
+      const actor = { deviceId: staff.deviceId, employeeId: staff.employee.id };
       const result = await safe(() =>
         new DispatchStore(database(), app.clock, app.idGen).execute(app.locationId, command, {
-          actor: { deviceId: staff.deviceId, employeeId: staff.employee.id },
+          actor,
           key: `${staff.deviceId}:${staff.employee.id}:${String(request.headers['idempotency-key'])}`,
           canManage: staff.permissions.includes('DELIVERY_RUN_MANAGE'),
         }),
       );
+      // ADR-0019: a delivery cancelled from its failed run gets its customer credit back right
+      // after, as the other two cancels do (also when the store found this command already
+      // done: only what still stands goes back). It never fails the command.
+      if (command.type === 'RESOLVE_CANCEL')
+        await returnCustomerCreditAfterCancel(app, request.log, command.orderId, actor);
       // After the command's own transaction; a planner failure never fails the command.
       await replanQuietly(app);
       return result;

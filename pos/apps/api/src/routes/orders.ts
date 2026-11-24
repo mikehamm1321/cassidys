@@ -14,6 +14,7 @@ import { TenderStore, type CancelAfterSaleRefusal } from '@cassidys/database';
 import { requireStaff, type StaffPrincipal } from '../auth';
 import { ApiError, parseWith } from '../errors';
 import { commandContext } from '../orders/command-context';
+import { customerCreditStands, returnCustomerCreditAfterCancel } from '../orders/customer-credit';
 import { replanQuietly } from './dispatch-plan';
 
 /**
@@ -100,35 +101,16 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
   /**
    * ADR-0019: right after a cancel is saved (before the sale or after it), the hub puts back
    * every payment by customer credit still standing on the order, in the name of the person
-   * who cancelled: nothing is handed over a counter, so nothing waits for a person. It never
-   * fails the cancel. A credit that could not be put back stays on the order's Payment sheet
-   * and holds the day's close like any money on a cancelled order; only how many and what
-   * kind of failure is logged, never the order or the customer.
+   * who cancelled (`returnCustomerCreditAfterCancel`, shared with the failed-run cancel).
    */
   const creditReturn = (request: FastifyRequest) => {
     let returned = 0;
     return {
       afterCancel: async (cancelled: OrderSnapshot, principal: StaffPrincipal): Promise<void> => {
-        const db = app.db;
-        if (db === undefined) return;
-        try {
-          const out = await new TenderStore(db, app.clock, app.idGen).returnCreditAfterCancel(
-            app.locationId,
-            cancelled.id,
-            { employeeId: principal.employee.id, deviceId: principal.deviceId },
-          );
-          returned = out.returned.length;
-          if (out.failed.length > 0)
-            request.log.warn(
-              { failed: out.failed.length, reasons: [...new Set(out.failed.map((f) => f.reason))] },
-              'customer credit was not put back after the cancel',
-            );
-        } catch (error) {
-          request.log.warn(
-            { reason: error instanceof Error ? error.name : 'ERROR' },
-            'customer credit was not put back after the cancel',
-          );
-        }
+        returned = await returnCustomerCreditAfterCancel(app, request.log, cancelled.id, {
+          employeeId: principal.employee.id,
+          deviceId: principal.deviceId,
+        });
       },
       /** The order as it stands once credit went back (each return is a new revision). */
       latest: async (saved: OrderSnapshot): Promise<OrderSnapshot> =>
@@ -176,6 +158,7 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
         body,
         requireStaff(request),
         commandContext(request),
+        { customerCreditStands: (orderId) => customerCreditStands(app, orderId) },
       );
       await kickPlanner(
         saved,

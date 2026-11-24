@@ -280,8 +280,10 @@ card there.
   order's Payment sheet, and the day's close waits for it like any money held on a cancelled
   order. A cancel after the sale is not refused because of a payment by credit. Cash and
   Credit on the same order are untouched: a person hands those back and records it. A
-  delivery cancelled from its failed run (dispatch) does not do this yet: its credit is
-  undone on the Payment sheet.
+  delivery cancelled from its failed run (the dispatch board's "cancel" for a failed stop)
+  returns its credit the same way; a draft cancelled by the website or the phone agent holds
+  no payment and needs nothing. While a payment by credit stands on an order, the order's
+  customer cannot be changed or taken off (409 `CUSTOMER_CREDIT_IN_USE`).
 - **Refund and correction.** A refund of the Cash or Credit part of an order also paid by
   credit works as before and returns no credit. A refund of the payment by credit itself is
   refused (409 `TENDER_REFUND_CUSTOMER_CREDIT`: "Customer credit is put back by undoing the

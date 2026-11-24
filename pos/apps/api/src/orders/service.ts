@@ -335,8 +335,9 @@ export class OrderService {
     request: ReviseOrderRequest,
     principal: StaffPrincipal,
     ctx: OrderCommandContext = {},
+    hooks: ReviseHooks = {},
   ): Promise<OrderSnapshot> {
-    return this.once(orderId, ctx, () => this.reviseNow(orderId, request, principal, ctx));
+    return this.once(orderId, ctx, () => this.reviseNow(orderId, request, principal, ctx, hooks));
   }
 
   private async reviseNow(
@@ -344,8 +345,10 @@ export class OrderService {
     request: ReviseOrderRequest,
     principal: StaffPrincipal,
     ctx: OrderCommandContext,
+    hooks: ReviseHooks,
   ): Promise<OrderSnapshot> {
     const current = await this.current(orderId, request.expectedRevision);
+    await this.refuseCustomerChangeOverCredit(current, request.events, principal, hooks);
     const repeated = request.events.find((event) => event.type === 'PreviousOrderRepeated');
     if (repeated) {
       if (request.events.length !== 1)
@@ -463,6 +466,64 @@ export class OrderService {
       ...(approval === undefined ? {} : { approval }),
       ...keyOf(ctx),
     });
+  }
+
+  /**
+   * ADR-0019 (CUSTOMER_CREDITS.md section 2): an order uses one customer's credit only, for
+   * good. While a payment by that credit stands on it, the order keeps its customer: a change
+   * that would name another customer, or none, is a 409 `CUSTOMER_CREDIT_IN_USE` before
+   * anything is resolved or saved. Choosing the same customer again (another phone, a newer
+   * version of the file) is not a change of customer. A customer typed in (Q-94) counts as
+   * the same only when the file it would find is this one; otherwise it would make a new file,
+   * so it is refused first. Asked only when the batch names a customer: every other change,
+   * and every order without such a payment, goes on exactly as before.
+   */
+  private async refuseCustomerChangeOverCredit(
+    current: OrderSnapshot,
+    events: ReviseOrderRequest['events'],
+    principal: StaffPrincipal,
+    hooks: ReviseHooks,
+  ): Promise<void> {
+    const naming = events.filter(
+      (e) => e.type === 'CustomerSelected' || e.type === 'CustomerTyped',
+    );
+    if (naming.length === 0 || hooks.customerCreditStands === undefined) return;
+    if (!(await hooks.customerCreditStands(current.id))) return;
+    // Nothing is said about the order's payments to someone who may not see its customer:
+    // they are refused as the change itself would refuse them.
+    this.need(principal, 'CUSTOMER_VIEW', undefined);
+    const keeps = current.customer?.customerId ?? null;
+    for (const event of naming) {
+      // Undefined: a typed-in customer that would be a new file, never the order's own.
+      const names =
+        event.type === 'CustomerSelected'
+          ? (event.selection?.customerId ?? null)
+          : await this.typedMatch(event.name, event.phone);
+      if (names !== keeps)
+        throw ApiError.conflict(
+          'CUSTOMER_CREDIT_IN_USE',
+          "This order was paid with this customer's credit. Undo that payment before changing the customer.",
+        );
+    }
+  }
+
+  /**
+   * The file a typed-in customer would be found on (`typedCustomer`'s rule), read-only;
+   * undefined when it would be a new file (or the phone is not one).
+   */
+  private async typedMatch(name: string, typedPhone: string): Promise<string | undefined> {
+    const customers = this.deps.customers;
+    if (customers?.phoneMatches === undefined) return undefined;
+    let phone: string;
+    try {
+      phone = normalizeCustomerPhone(typedPhone);
+    } catch {
+      return undefined;
+    }
+    const fits = (await customers.phoneMatches(this.deps.locationId, phone, 10)).find((match) =>
+      callerNameMatches(name, match.name),
+    );
+    return fits?.customerId;
   }
 
   /**
@@ -1850,6 +1911,12 @@ export interface CancelHooks {
    * stands whatever it does, so it handles and reports its own failures.
    */
   afterCancel?: (cancelled: OrderSnapshot, principal: StaffPrincipal) => Promise<void>;
+}
+
+/** What the revise route supplies about the order's money (ADR-0019). */
+export interface ReviseHooks {
+  /** Whether a payment by customer credit stands on the order (not undone, not a reversal). */
+  customerCreditStands?: (orderId: string) => Promise<boolean>;
 }
 
 /** What the cancel-after-sale route supplies: the hub's money/day refusal and an approver lookup. */

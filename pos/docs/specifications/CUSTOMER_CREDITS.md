@@ -43,6 +43,15 @@ payment row (a payment by customer credit, the same order, the same amount with 
 turned); an order returning more than it used; an order using two customers' credit; a second
 row for one request, one approval or one payment row.
 
+An order uses one customer's credit only, for good (even after that payment is undone, its
+USE and RETURN rows stay on the order), which is why the hub refuses credit from a second
+customer on it (409 `CUSTOMER_CREDIT_IN_USE`). For the same reason, while a payment by credit
+stands on an order (not undone), the order keeps its customer: a change that would name
+another customer, or none, is refused with that same code and "This order was paid with this
+customer's credit. Undo that payment before changing the customer." Choosing the same
+customer again (another phone or address of the file) is not a change. Once the payment is
+undone the customer may change, and the new customer's credit is then refused on that order.
+
 ## 3. A manager's PIN, every time
 
 The permission is `CUSTOMER_CREDIT` (managers and the owner). The hub asks for a holder's PIN
@@ -135,13 +144,16 @@ the ledger's own trigger refuses a row without its payment.
   negative, the `TENDER_REVERSED` journal on `CUSTOMER_CREDIT_REDEEMED`, the event, the audit
   row, **and a ledger RETURN row** for the reversal row. The customer has the credit again;
   the order owes that amount again.
-- **Cancel** (before or after the sale): right after the cancel is committed the hub takes
+- **Cancel** (before the sale, after the sale, or a delivery cancelled from its failed run on
+  the dispatch board, `RESOLVE_CANCEL`): right after the cancel is committed the hub takes
   back every payment by credit still standing on that order, through the same undo (reason
   `MONEY_RETURNED`), as the person who cancelled, with no further PIN: nothing is handed over
   a counter. Should that step fail, the cancel stands, the order's Payment sheet shows the
   payment to undo by hand, and the day's close waits for it as it does for cash held on a
-  cancelled order. A cancel after the sale is not refused because the order was paid by
-  credit.
+  cancelled order. The same cancel sent again (a retry after a lost answer) returns only
+  what is still standing, so a credit goes back once. A cancel after the sale is not refused
+  because the order was paid by credit. The only cancels with nothing to return are the
+  website's and the phone assistant's take-backs of their own drafts: a draft cannot be paid.
 - **Refund:** a refund of a Cash or Credit payment works as before on an order that also has
   a payment by credit, and returns no credit. A payment by credit cannot itself be refunded
   (the hub says to undo it or cancel the order).
@@ -181,6 +193,15 @@ the ledger's own trigger refuses a row without its payment.
 
 A customer's export includes their credit entries. Erasing a customer deletes them; the
 payment rows stay with the de-identified order, as its other payments do.
+
+One thing follows from that. Once a customer is erased, nothing says whose credit paid one of
+their orders, so a payment by credit still standing on such an order can no longer be undone
+or put back: the undo answers that it cannot be undone, and a later cancel leaves it standing.
+On an order that is still open the payment simply stays and the rest is paid as usual. On a
+cancelled order it waits in the day's close, like money held on any cancelled order, until a
+manager marks it kept there (nothing is handed back: the credit had no other place to go, and
+the customer asked to be forgotten). Before erasing a customer with credit still on an open
+order, a manager should undo that payment or finish the order first.
 
 ## 9. Not built
 
