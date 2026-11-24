@@ -9,7 +9,7 @@ import {
   runWindowsHelper,
   type WindowsRunner,
 } from './windows';
-import { queryEscposStatus } from './status';
+import { queryEscposStatus, type PrinterHealth } from './status';
 import { SENDABLE, type HealthProbe, type PrinterStateCache } from './printer-state';
 export type { HealthProbe } from './printer-state';
 /** A drawer fault must not stop kitchen tickets; neither queue starves the other. */
@@ -106,6 +106,30 @@ export function createHardwareSender(options: {
     ? (printer, bytes, jobId, deadline) =>
         states.sending(printer.id, () => send(printer, bytes, jobId, deadline))
     : send;
+}
+/**
+ * R-104: follows each printer's health readings and calls `release` once when one changes
+ * from a state nothing may be sent on to one that may (SENDABLE), so tickets refused before a
+ * byte was written go on the next turn instead of after the rest of their pause. A skipped
+ * reading (undefined) is no reading; the first reading after a start has nothing to compare
+ * with and releases nothing. If `release` fails, the change is seen again on the next reading.
+ */
+export function createReadyRelease(
+  release: (printerId: string) => Promise<number>,
+): (printerId: string, state: PrinterHealth | undefined) => Promise<number> {
+  const last = new Map<string, PrinterHealth>();
+  return async (printerId, state) => {
+    if (state === undefined) return 0;
+    const before = last.get(printerId);
+    last.set(printerId, state);
+    if (before === undefined || SENDABLE.has(before) || !SENDABLE.has(state)) return 0;
+    try {
+      return await release(printerId);
+    } catch (error) {
+      if (last.get(printerId) === state) last.set(printerId, before);
+      throw error;
+    }
+  };
 }
 const abortableDelay = (ms: number, signal: AbortSignal) =>
   delay(ms, undefined, { signal }).catch(() => undefined);

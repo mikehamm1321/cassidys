@@ -24,6 +24,15 @@ describe('ESC/POS status', () => {
   ] as const)('decodes %j as %s', (bytes, result) => {
     expect(decodeEscposStatus(bytes)).toBe(result);
   });
+  // The shop's POSBANK A11 Prime, its real answers to DLE EOT 1, 2 and 4 (2026-11-23). It never
+  // sets the cover bit: cover open and no paper give the same bytes, both PAPER_OUT.
+  it.each([
+    ['ready', [0x16, 0x12, 0x12], 'READY'],
+    ['cover open', [0x1e, 0x32, 0x72], 'PAPER_OUT'],
+    ['no paper, cover closed', [0x1e, 0x32, 0x72], 'PAPER_OUT'],
+  ] as const)('POSBANK A11 Prime, real answer when %s: %j is %s', (_case, bytes, result) => {
+    expect(decodeEscposStatus(bytes)).toBe(result);
+  });
   it('waits for each response before requesting the next status byte', async () => {
     const queries: number[][] = [];
     server = createServer((socket) => {

@@ -294,6 +294,28 @@ export class PrintJobStore {
       return settled;
     });
   }
+  /**
+   * R-104: the printer was seen coming back (not sendable, then sendable), so the tickets
+   * held behind a before-write refusal (paper out, cover open, switched off) are due now
+   * instead of after the rest of their pause. One statement; it touches only QUEUED jobs of
+   * this printer that a refusal put off (pushed-out `available_at`, an error recorded, not
+   * locked) and changes only `available_at`. SENDING, SENT, UNKNOWN (and its printer pause)
+   * and FAILED stay exactly as they are, so nothing that may have printed is sent again.
+   * Returns how many jobs were made due.
+   */
+  async releaseRefusedHolds(locationId: string, printerId: string, now: Date): Promise<number> {
+    const result = await this.db
+      .updateTable('print_jobs')
+      .set({ available_at: now })
+      .where('location_id', '=', locationId)
+      .where('printer_id', '=', printerId)
+      .where('status', '=', 'QUEUED')
+      .where('available_at', '>', now)
+      .where('locked_by', 'is', null)
+      .where('last_error', 'is not', null)
+      .executeTakeFirst();
+    return Number(result.numUpdatedRows);
+  }
 }
 
 /** First pause after an uncertain send; doubles per further one, up to the maximum. */

@@ -5,6 +5,7 @@ import { DrawerKicker } from './drawer';
 import {
   createHardwareSender,
   createHealthProbe,
+  createReadyRelease,
   hardwareConfig,
   runHealthLoop,
   runWorkerLoop,
@@ -48,8 +49,9 @@ try {
       log({ event: 'drawer_attention', drawerOpenId: open.id, printerId: open.printer_id, status });
     },
   });
+  const jobs = new PrintJobStore(db);
   const worker = new PrintSpooler({
-    store: new PrintJobStore(db),
+    store: jobs,
     clock: systemClock,
     locationId: location.id,
     workerId,
@@ -59,6 +61,11 @@ try {
     },
   });
   const health = new PrinterHealthStore(db, systemClock, systemIdGen);
+  // R-104: a printer seen coming back (paper changed, cover shut, switched on) prints the
+  // tickets it refused on the next turn, not after the rest of their pause (up to 60 s).
+  const releaseOnReady = createReadyRelease((printerId) =>
+    jobs.releaseRefusedHolds(location.id, printerId, systemClock.now()),
+  );
   // A3-04: printer health is its own task; it never holds a ticket or a drawer kick.
   const healthTask = runHealthLoop({
     signal: controller.signal,
@@ -86,6 +93,9 @@ try {
             state,
             checkedAt: systemClock.nowIso(),
           });
+          const released = await releaseOnReady(printer.id, state);
+          if (released > 0)
+            log({ event: 'print_released_on_ready', printerId: printer.id, jobs: released });
         }),
       );
       if (results.some((r) => r.status === 'rejected')) throw new Error('Health reading failed');
