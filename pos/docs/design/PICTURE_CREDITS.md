@@ -46,20 +46,20 @@ here; a picture without a line does not ship (`apps/pos/test/food-pictures.test.
 | site-oven-baked-sandwich.webp | Oven-baked sandwich | https://cassidyspizza.com/menu | Cassidy's Pizza | The owner's own photo from his own site, used at his request (2026-11-13) |
 | site-to-go-salad.webp | To Go salad | https://cassidyspizza.com/menu | Cassidy's Pizza | The owner's own photo from his own site, used at his request (2026-11-13) |
 | owner-hawaiian.webp | Hawaiian pizza (ham and pineapple) | Supplied by the owner, 2026-11-13 | Cassidy's Pizza | The owner's own photo, supplied by the owner, 2026-11-13 |
-| pepperoni.webp | Sliced pepperoni | https://commons.wikimedia.org/wiki/File:Lamb_pepperoni_cropped.jpg | Chiring chandan | CC BY-SA 4.0 |
-| salami.webp | Salami, whole and sliced | https://commons.wikimedia.org/wiki/File:Salami_aka.jpg | André Karwath aka Aka | CC BY-SA 2.5 |
+| pepperoni.webp | Curled pepperoni on a pizza slice (cropped square, resized to 256 x 256 WebP; an adaptation, 2026-11-24) | https://commons.wikimedia.org/wiki/File:Pepperoni_Square.jpg | VillageSquarePizza | CC BY 4.0 |
+| salami.webp | Sliced Milano salami on a board (cropped square, resized to 256 x 256 WebP; an adaptation, 2026-11-24) | https://commons.wikimedia.org/wiki/File:Salame_Milanese.jpg | Kagor | CC BY-SA 3.0 |
 | sausage.webp | Pork sausages | https://commons.wikimedia.org/wiki/File:Salsiccia_Italian_pork_sausage.jpg | Conan | CC BY 2.0 |
-| linguica.webp | Linguiça sausage | https://commons.wikimedia.org/wiki/File:Ryan_Snyder_-_Linguica_(15168085955)_(cropped).jpg | Ryan Snyder | CC BY 2.0 |
-| ham.webp | Sliced cooked ham | https://commons.wikimedia.org/wiki/File:Sliced_cooked_ham.jpg | Anna.Massini | CC BY 4.0 |
+| linguica.webp | A grilled coil of linguiça (cropped square, resized to 256 x 256 WebP; an adaptation, 2026-11-24) | https://commons.wikimedia.org/wiki/File:Lingui%C3%A7a_de_frango_fina.jpg | Afragidio | CC BY-SA 4.0 |
+| ham.webp | Diced ham (cropped square, resized to 256 x 256 WebP; an adaptation, 2026-11-24) | https://commons.wikimedia.org/wiki/File:Diced_Ham_(331496811).jpg | Mack Male | CC BY-SA 2.0 |
 | bacon.webp | A rasher of cooked bacon | https://commons.wikimedia.org/wiki/File:Made20bacon.png | Made20rder555 | Public domain |
 | chicken.webp | Grilled chicken pieces | https://commons.wikimedia.org/wiki/File:Grilled_Chicken_Breasts_(28905381261).jpg | Sharon Chen from Austin, United States | CC BY 2.0 |
 | chorizo.webp | Sliced chorizo | https://commons.wikimedia.org/wiki/File:Chorizo_(19889318133).jpg | César | CC BY-SA 2.0 |
 | anchovies.webp | Small anchovies | https://commons.wikimedia.org/wiki/File:Anchovies.jpg | DromoTetteh | CC BY-SA 4.0 |
-| mushroom.webp | White button mushrooms | https://commons.wikimedia.org/wiki/File:ChampignonMushroom.jpg | chris_73 | CC BY-SA 3.0 |
-| bell-pepper.webp | Green, yellow and red bell peppers | https://commons.wikimedia.org/wiki/File:Green-Yellow-Red-Pepper-2009.jpg | Kham Tran - www.khamtran.com | CC BY-SA 3.0 |
+| mushroom.webp | Sliced white mushrooms (cropped square, resized to 256 x 256 WebP; an adaptation, 2026-11-24) | https://commons.wikimedia.org/wiki/File:Sliced_Mushrooms_2_2018-06-17.JPG | FASTILY | CC BY-SA 4.0 |
+| bell-pepper.webp | Chopped red and green bell pepper (cropped square, resized to 256 x 256 WebP; an adaptation, 2026-11-24) | https://commons.wikimedia.org/wiki/File:Red_and_green_chopped_bell_pepper_(32906229764).jpg | terri_bateman | CC0 |
 | black-olives.webp | Pitted black olives | https://commons.wikimedia.org/wiki/File:Black_olives_(pitted)_-_Massachusetts.jpg | Daderot | CC0 |
 | tomatoes.webp | Tomatoes on the vine | https://commons.wikimedia.org/wiki/File:Tomato_je.jpg | Softeis | CC BY-SA 3.0 |
-| white-onion.webp | A yellow (white) onion | https://commons.wikimedia.org/wiki/File:Onion_on_White.JPG | Colin | CC BY-SA 3.0 |
+| white-onion.webp | Sliced white onion in a glass bowl (cropped square, resized to 256 x 256 WebP; an adaptation, 2026-11-24) | https://commons.wikimedia.org/wiki/File:Sliced_Onions.jpg | Alabama Extension (Janet Guynn) | CC0 |
 | red-onion.webp | A red onion | https://commons.wikimedia.org/wiki/File:Red_Onion_on_White.JPG | Colin | CC BY-SA 3.0 |
 | jalapeno.webp | Jalapeño peppers | https://commons.wikimedia.org/wiki/File:JalapenoPeppers.JPG | Auno3 at English Wikipedia | Public domain |
 | artichoke-hearts.webp | Marinated artichoke hearts in a jar | https://commons.wikimedia.org/wiki/File:Canned_marinated_artichoke_hearts.JPG | Dwight Burdette | CC BY 3.0 |
