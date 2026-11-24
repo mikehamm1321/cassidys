@@ -1674,6 +1674,8 @@ from them is in `docs/PROGRESS.md`, "the owner's thirteen observations". What wa
 him along the way, each with the default now in effect:
 
 ## Q-96 — A delivery sent unpaid: "Driver collects" (default built)
+**Answered by the owner, 2026-11-24: "Do what is best."** It stays as built: "Driver collects" on a delivery, "On hold" on a pickup or dine-in.
+
 He wrote: "On hold should only be for carryout or dine in." On hold was the only way to send
 a delivery that is paid at the door, so removing it outright would have left no way to take
 a phone delivery. **Built:** on a pickup or dine-in the choice is still "On hold"; on a
@@ -1683,6 +1685,8 @@ sent): say so; it is one change on the pay screen, and phone deliveries would th
 card number read to the shop's terminal or cash at the counter.
 
 ## Q-97 — Free ranch: where else it still shows
+**Answered by the owner, 2026-11-24:** "Remove from everything except the delivery receipts, they should be line items under the wings or twists, just like those other items are but without a price, tied to the wings and twist. If they want something else like marinara instead of the Ranch, the employee will have to leave a note. Only ranch added as a side should have a price." **Built** (a Fable worker). On the driver's receipt the free ranch prints under the line that earned it, as one more line of that item, with no price and no "FREE": `2x Ranch` under the wings, `2x Ranch` under the large twists. It is gone from the kitchen ticket and the wall ticket, the kitchen screens, the customer receipt, the Orders board's "Add at the counter" list, the order-history sheet, the website's cart, and the price explanation the phone agent is given. No swap button: a different sauce is a note on the line. Ranch from Sides keeps its price. The quote now records which line earned each (`complimentary[].sources`, a new optional field; no money changes: 32 hand-computed fixtures gained the field and nothing else, three new ones pin "ranch on the right line"). An order stored before tonight still prints its ranch the old way, so no slip loses one. **Consequences he should know:** on a pickup or dine-in order nothing now reminds the counter to add the ranch (a pizza's free ranch on a pickup is still counted, and shown nowhere); and the phone agent's recorded test answers must be recorded again, since the quote's explanation lost its "Free:" line (the phone agent's own repository; `packages/ordering/test/ai-parity.test.ts` is skipped where those files are absent).
+
 He wrote: "Remove the Free ranch notes, make it such that it only appears on the delivery
 ticket if the order merits it (wings and twists with their respective ranches, no free ranch
 with pizza on a delivery)." **Built:** a pizza earns no free ranch on a delivery (wings and
@@ -1718,6 +1722,8 @@ The cost: a double tap on a whole Combination now leaves a Cheese Pizza (the hea
 ticket and the price all show it). **If he prefers:** halves only.
 
 ## Q-101 — The size of the shop's screens
+**Answered by the owner, 2026-11-24:** the PrISM hardware quote is the baseline. Its screens are 15-inch touchscreens, 1024 by 768 (`docs/discovery/HARDWARE_BASELINE.md`): every screen is now checked at 1024 by 768, full screen, 100% scaling. At that size a sandwich's last page had its second row of extras and its whole "Comes with" row out of sight. Now every option of every item is in view with no scrolling (one page of one sandwich, the one with the salad side, still scrolls 52 pixels when a warning banner is up), and a check a person can run (`pnpm --filter @cassidys/test-e2e options-fit`) fails if a tile is ever covered or out of sight again: the check that would have caught R-107.
+
 The order screen was built and checked at 1024 by 768 and larger. On his father's computer
 the browser window was shorter, and the sandwich's Extras tiles slid underneath the "Comes
 with" tiles (R-107, fixed: the options now scroll, and the Cancel / Next bar stays in
@@ -1726,6 +1732,8 @@ him:** the size and scaling of the screens the shop will use; if any is that sho
 options need a compact layout of their own.
 
 ## Q-102 — Better ingredient photos: which ones
+**Answered by the owner, 2026-11-24: "First choice replacements."** Seven are replaced (pepperoni, salami, linguica, ham, mushroom, bell pepper, white onion), each the research's first choice from Wikimedia Commons, credited in `docs/design/PICTURE_CREDITS.md`. **Sausage is not:** both candidate photos are pizza slices where pepperoni shows as much as the sausage, and no square crop leaves it out; a Sausage tile that shows pepperoni would mislead. It needs the shop's own photo. Anchovies, black olives, pesto and mozzarella had no good candidate and stay.
+
 He wrote: "Improve the photos for the ingredients. They look gross. Find better photos." A
 researcher judged all 45 ingredient pictures (12 to replace) and found openly licensed
 replacements on Wikimedia Commons, each licence read on its own page, for the seven he named
@@ -1734,3 +1742,53 @@ good enough for anchovies, black olives, pesto and mozzarella. Nothing was downl
 list with links is in the session's notes (`.agent-drafts/photos/PHOTO_CANDIDATES.md` on his
 PC, not in git). **Needed from him:** yes to the first choices, or his own picks, or his own
 photos (the best pictures on the screen are the ones from his website).
+
+## The night of 2026-11-24 (the owner asleep; his answers built, and a hardening pass)
+
+Decided for him along the way, each with the default now in effect. The plan of the night is
+`docs/delegation/cards/night-2026-11-24-plan.md`.
+
+## Q-103 — A phone number from another country, typed by hand
+He asked for a fixed phone pattern, "(xxx)-xxx-xxxx". **Built:** the phone boxes show
+`(831) 555-0142` as it is typed, ten digits, nothing else. A number already stored that does
+not fit (another country's) is shown and edited exactly as stored, and a pasted or scanned
+"+44..." number is kept as it is. **Not possible any more:** typing a new number from another
+country by hand (the "+" key does nothing in the pattern). **Default:** left so. **If he wants
+it:** a small "other country" switch beside the box.
+
+## Q-104 — Coupon codes on the shop's own network; a signed-in session used from another device
+The security review of the night (`docs/audits/POS_RISK_REGISTER.md`, R-109 to R-114). Fixed
+the same night: a wrong coupon code typed on the website was answered with real ones; a locked
+employee's PIN could still be tested; junk web orders could pile up on the order screen
+without limit. **Left for him (both small, both change how screens talk to the hub, so not
+done unasked):** (a) the hub gives the whole menu, coupon codes and the shop's policies
+included, to any device on the shop's network that asks, paired or not (the website strips
+these; the hub does not): the fix is to give an unpaired device the customer's version;
+(b) once someone is signed in, their session would also work from another device on the
+network that learned its token: the fix is to accept a session only from the terminal it was
+started on. **Default:** left; terminals belong on a staff-only network (T-06).
+
+## Q-105 — The printers in the quote: the TM-U220 is a different kind of printer
+The quote lists two Epson TM-T88V (thermal, 42 characters a line: the same as the POSBANK A11
+the tickets were bench-tested on, so nothing changes) and two Epson TM-U220 (impact: pins and a
+ribbon, slower, 33 to 42 characters, and white-on-black printing is not confirmed). Our kitchen
+ticket prints NO lines and notes white on black. **Needed before a TM-U220 is trusted in the
+kitchen:** one unit on the bench, as the A11 was (R-108). **Default:** the kitchen stays on
+the printers already tested. Nothing was bought or ordered.
+
+## Q-106 — Maps and addresses: what waits for him
+A read-only review of everything that touches the map (the findings and what was fixed are in
+the session entry). **Fixed the same night, at no cost (no new paid lookup):** the order screen no longer says "we do not deliver there" when a lookup merely failed, an address is not chosen yet or the area is mis-set: each reason has its own true sentence that says what to do next (the red warning stays for an address outside the area and for a customer marked "no delivery"); a "no match" from the address service is asked again after a day, not kept for a year; one lookup for a building, not one for each apartment; the hub says on the back office's Support tab when its settings would refuse every delivery, and warns in its log when the paid-lookup key is the one sent to browsers; the dispatch board speaks in miles. **His to decide:** (a) what a manager may do when an address
+cannot be located (today: the delivery is refused; suggested: a manager's approval with
+"address not verified" on the ticket, only for a ZIP the shop delivers to); (b) whether an
+address placed by estimate along its street may be accepted when it is well inside the area
+(suggested: yes, beyond 0.15 mile from the edge); (c) two separate Mapbox keys, one for the
+hub's lookups and one for the map in the browser, and a billing alert at Mapbox (his account);
+(d) new things a driver or manager would feel, none built: one navigation link for a whole run
+in drop order, a "test this address" box on the delivery-area page, a drive-time estimate on
+the board and the driver's receipt, a monthly counter of paid lookups. **Default:** none.
+
+## Q-107 — How the screens look: what was changed, and what is only proposed
+A Sonnet helper compared our screens with seven current pizza and restaurant systems
+(`docs/audits/POS_VISUAL_BENCHMARK_2026-11.md`), style only: the layout is his and was not
+touched. **Changed (small, each seen at 1024 by 768):** a price on a picture tile is larger and sits on a white chip; a chosen tile has a gold ring as well as its fill; on Finish & pay the chosen way to pay is marked like a chosen tile and the Total is larger; "Finish & pay" fits on one line; "Sold out" is a tag, not drawn like a button; the kitchen screen's "more tickets below" strip no longer covers Start and Bump (seen with a stand-in strip, not with four real tickets). Before and after pictures: `docs/audits/ui-night-2026-11-24/`. **Proposed, not done (his taste):** a tint on the half of a tile that carries a half-and-half topping; larger photos on tiles; one band colour instead of three; softer one-line banners when several stack; flatter tiles; "Cancel item" in a red outline.
