@@ -304,6 +304,11 @@ code {
   margin: var(--ui-space-xs) 0 0;
   color: var(--ui-text-muted);
 }
+/* ADR-0019: the customer credit amount above what can be used, said in the danger colour. */
+.pos-pay-hint.pos-error {
+  color: var(--ui-danger);
+  font-weight: 700;
+}
 .pos-payrec-help {
   min-height: 3lh;
 }
@@ -1130,7 +1135,7 @@ code {
   font-weight: 700;
 }
 .pos-credit-over {
-  margin: 8px 0 0;
+  margin: 0;
   font-weight: 700;
 }
 .pos-credit-change {

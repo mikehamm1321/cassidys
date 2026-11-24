@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { OrderSnapshot } from '@cassidys/contracts';
 import { Button, Numpad, Sheet } from '@cassidys/ui';
 import { formatPhoneForDisplay } from '@cassidys/domain';
@@ -7,6 +7,8 @@ import { isConfirmed } from '../../sync/localOrder';
 import { money } from '../menuView';
 import { cashSuggestions } from '../PaySheet';
 import type { TicketLineView } from '../ticketView';
+import { OverrideSheet } from '../OverrideSheet';
+import { useFileCredit } from '../useFileCredit';
 import { useCounterCash } from './useCounterCash';
 import './finish-pay.css';
 
@@ -15,6 +17,8 @@ export type FinishChoice =
   | { method: 'HOLD' }
   | { method: 'CASH'; tenderedCents: number }
   | { method: 'CREDIT'; amountCents: number }
+  /** ADR-0019: the credit on the customer's file, all of the total or a part (a manager's PIN). */
+  | { method: 'CUSTOMER_CREDIT'; amountCents: number }
   /** The hub's own card reader (switched off at the shop, ADR-0014). */
   | { method: 'CARD' };
 
@@ -44,12 +48,17 @@ export type FinishStage =
   /** Sending the order, then recording the payment: the sheet cannot be closed. */
   | { kind: 'working' }
   /**
+   * ADR-0019: sent; the hub asked for a manager's PIN for the payment by customer credit
+   * (nothing is written yet). The PIN sheet is up; `note` when a first approval ran out.
+   */
+  | { kind: 'approving'; amountCents: number; challenge: string | undefined; note?: string }
+  /**
    * Sent (and paid, unless `paid` is null): shown while there is something to read or do
    * (change to give, the rest still due, a kitchen that does not have the order).
    */
   | ({
       kind: 'result';
-      paid: 'CASH' | 'CREDIT' | null;
+      paid: 'CASH' | 'CREDIT' | 'CUSTOMER_CREDIT' | null;
       changeCents: number;
       remainingCents: number;
       kitchen: Kitchen;
@@ -66,8 +75,18 @@ export interface FinishPaySheetProps {
   lines: readonly TicketLineView[];
   /** What this cashier may choose besides On hold. */
   offers: { cash: boolean; credit: boolean; card: boolean };
+  /**
+   * ADR-0019: the order's customer from the file, given only while the hub is here and this
+   * cashier records payments. The sheet reads the file's credit when it opens and offers
+   * "Customer credit" while there is some.
+   */
+  customer?: { customerId: string; name: string } | undefined;
   stage: FinishStage;
   onDone: (choice: FinishChoice) => void;
+  /** The manager approved the payment by customer credit (the PIN sheet's answer). */
+  onApproved?: ((overrideId: string) => void) | undefined;
+  /** The PIN sheet was closed without an approval: nothing was written. */
+  onApprovalClosed?: (() => void) | undefined;
   /** Sent, payment not recorded: try the payment again (never the send). */
   onRecordAgain: () => void;
   /** Accepted but not fired: try the FIRE again (never the submit, never the payment). */
@@ -87,7 +106,14 @@ const TYPE_LABEL: Readonly<Record<OrderSnapshot['fulfillment']['type'], string>>
   CATERING: 'Catering',
 };
 
-const KEYS: Readonly<Record<string, Method>> = { F1: 'CASH', F2: 'CREDIT', F3: 'HOLD', F4: 'CARD' };
+const KEYS: Readonly<Record<string, Method>> = {
+  F1: 'CASH',
+  F2: 'CREDIT',
+  F3: 'HOLD',
+  F4: 'CARD',
+  // ADR-0019: the next free key (the order screen behind keeps F5 to F8 off while a sheet is up).
+  F5: 'CUSTOMER_CREDIT',
+};
 
 /** What the cashier is told about the kitchen, by what the send did. */
 export function kitchenWords(kitchen: Kitchen): string {
@@ -124,8 +150,11 @@ export function FinishPaySheet({
   order,
   lines,
   offers,
+  customer,
   stage,
   onDone,
+  onApproved,
+  onApprovalClosed,
   onRecordAgain,
   onSendToKitchen,
   onNext,
@@ -150,29 +179,57 @@ export function FinishPaySheet({
   useEffect(() => {
     if (method === 'CASH' && !cashOffered) setMethod(null);
   }, [method, cashOffered]);
+  const fileNoteId = useId();
   const [digits, setDigits] = useState('');
-  const working = stage.kind === 'working';
+  // The approval step (ADR-0019) waits like the send does: nothing else can be pressed.
+  const working = stage.kind === 'working' || stage.kind === 'approving';
   const choosing = stage.kind === 'choosing';
+  /**
+   * ADR-0019: the credit on the customer's file, read when the sheet opens, only when Cash
+   * or Credit could be recorded too (the hub has the order in full, nothing queued).
+   */
+  const file = useFileCredit(
+    customer !== undefined && offers.credit && canPay ? customer.customerId : undefined,
+    1,
+  );
+  const fileCents = file.credit.state === 'known' ? file.credit.balanceCents : 0;
+  const creditOffered = customer !== undefined && offers.credit && canPay && fileCents > 0;
+  /** Never more than the file holds, never more than the total. */
+  const creditMost = total === null ? 0 : Math.min(fileCents, total);
+  // The credit's read failed or the file was emptied: the choice goes.
+  useEffect(() => {
+    if (method === 'CUSTOMER_CREDIT' && !creditOffered) setMethod(null);
+  }, [method, creditOffered]);
 
   const choose = (next: Method) => {
     if (!choosing) return;
     if (next === 'CASH' && !(cashOffered && canPay)) return;
     if (next === 'CREDIT' && !(offers.credit && canPay)) return;
+    if (next === 'CUSTOMER_CREDIT' && !creditOffered) return;
     if (next === 'CARD' && !offers.card) return;
     if (next !== method) setDigits('');
     setMethod(next);
   };
 
-  const amount = total === null ? null : entered(digits, total);
+  /** An empty pad is the default: the total, or for credit the smaller of the file and the total. */
+  const amount =
+    total === null ? null : entered(digits, method === 'CUSTOMER_CREDIT' ? creditMost : total);
   const ready =
     method === 'HOLD' ||
     method === 'CARD' ||
     (method === 'CASH' && cashOffered && amount !== null && total !== null && amount >= total) ||
-    (method === 'CREDIT' && amount !== null && total !== null && amount >= 1 && amount <= total);
+    (method === 'CREDIT' && amount !== null && total !== null && amount >= 1 && amount <= total) ||
+    (method === 'CUSTOMER_CREDIT' &&
+      creditOffered &&
+      amount !== null &&
+      Number.isSafeInteger(amount) &&
+      amount >= 1 &&
+      amount <= creditMost);
   const done = () => {
     if (!choosing || !ready) return;
     if (method === 'CASH' && amount !== null) onDone({ method, tenderedCents: amount });
-    else if (method === 'CREDIT' && amount !== null) onDone({ method, amountCents: amount });
+    else if ((method === 'CREDIT' || method === 'CUSTOMER_CREDIT') && amount !== null)
+      onDone({ method, amountCents: amount });
     else if (method === 'HOLD' || method === 'CARD') onDone({ method });
   };
 
@@ -206,7 +263,9 @@ export function FinishPaySheet({
     };
   }, []);
 
-  const customer = order.snapshot?.customer;
+  const attached = order.snapshot?.customer;
+  const displayNumber = order.snapshot?.displayNumber ?? null;
+  const orderWords = displayNumber === null ? 'this order' : `order #${String(displayNumber)}`;
   const pad = (label: string) =>
     total === null ? null : (
       <Numpad
@@ -214,7 +273,7 @@ export function FinishPaySheet({
         onChange={setDigits}
         maxLength={7}
         label={label}
-        display={money(entered(digits, total))}
+        display={money(amount ?? total)}
         displayLabel={label}
         disabled={!choosing}
         keyboardAnywhere={choosing}
@@ -322,9 +381,13 @@ export function FinishPaySheet({
                       ? stage.remainingCents > 0
                         ? 'Part paid in cash. Recorded.'
                         : 'Paid in cash. Recorded.'
-                      : stage.remainingCents > 0
-                        ? 'Part paid by credit card. Recorded.'
-                        : 'Paid by credit card. Recorded.'}
+                      : stage.paid === 'CUSTOMER_CREDIT'
+                        ? stage.remainingCents > 0
+                          ? 'Part paid with customer credit. Recorded.'
+                          : 'Paid with customer credit. Recorded.'
+                        : stage.remainingCents > 0
+                          ? 'Part paid by credit card. Recorded.'
+                          : 'Paid by credit card. Recorded.'}
                   </p>
                 )}
                 {stage.paid === null && (
@@ -384,6 +447,21 @@ export function FinishPaySheet({
                     Credit
                   </Button>
                 )}
+                {creditOffered && (
+                  <Button
+                    size="lg"
+                    variant={method === 'CUSTOMER_CREDIT' ? 'primary' : 'secondary'}
+                    aria-pressed={method === 'CUSTOMER_CREDIT'}
+                    aria-describedby={fileNoteId}
+                    shortcut="F5"
+                    disabled={working || !canPay}
+                    onClick={() => {
+                      choose('CUSTOMER_CREDIT');
+                    }}
+                  >
+                    Customer credit
+                  </Button>
+                )}
                 {offers.card && (
                   <Button
                     size="lg"
@@ -413,6 +491,11 @@ export function FinishPaySheet({
                   {delivery ? 'Driver collects' : 'On hold'}
                 </Button>
               </div>
+              {creditOffered && (
+                <p id={fileNoteId} className="pos-pay-hint">
+                  {`Customer credit: ${money(fileCents)} on file`}
+                </p>
+              )}
               {delivery && offers.cash && canPay && hubCash === false && (
                 <p className="pos-pay-hint">
                   This delivery has left with its driver, who collects its cash.
@@ -449,6 +532,27 @@ export function FinishPaySheet({
                   </p>
                 </>
               )}
+              {method === 'CUSTOMER_CREDIT' && total !== null && amount !== null && (
+                <>
+                  {pad('Customer credit to use')}
+                  <p
+                    className={
+                      amount > creditMost || amount < 1 ? 'pos-pay-hint pos-error' : 'pos-pay-hint'
+                    }
+                    role={amount > creditMost ? 'alert' : undefined}
+                  >
+                    {amount > fileCents
+                      ? `${customer?.name ?? 'The customer'} has ${money(fileCents)} credit on file: no more than that can be used.`
+                      : amount > total
+                        ? `Cannot be more than the total, ${money(total)}.`
+                        : amount < 1
+                          ? 'Type the amount of credit to use.'
+                          : amount < total
+                            ? `Done sends the order, then a manager's PIN approves ${money(amount)} of credit. The rest stays due on the order.`
+                            : `Done sends the order, then a manager's PIN approves ${money(amount)} of credit.`}
+                  </p>
+                </>
+              )}
               {method === 'HOLD' && (
                 <p className="pos-pay-hint">
                   {delivery
@@ -459,7 +563,10 @@ export function FinishPaySheet({
               {method === 'CARD' && (
                 <p className="pos-pay-hint">Done sends the order, then the card reader opens.</p>
               )}
-              {working && <p role="status">Sending the order…</p>}
+              {stage.kind === 'working' && <p role="status">Sending the order…</p>}
+              {stage.kind === 'approving' && (
+                <p role="status">Waiting for a manager&apos;s PIN for the customer credit…</p>
+              )}
             </>
           )}
         </div>
@@ -471,10 +578,10 @@ export function FinishPaySheet({
             )}
             {order.fulfillment.scheduledAt !== undefined && <span> · scheduled</span>}
           </p>
-          {customer && (
+          {attached && (
             <p className="pos-finish-pay-customer">
-              {customer.name}
-              {customer.phone && <span> · {formatPhoneForDisplay(customer.phone.number)}</span>}
+              {attached.name}
+              {attached.phone && <span> · {formatPhoneForDisplay(attached.phone.number)}</span>}
             </p>
           )}
           <ol className="pos-finish-pay-lines">
@@ -530,6 +637,22 @@ export function FinishPaySheet({
           )}
         </section>
       </div>
+      {stage.kind === 'approving' && (
+        <OverrideSheet
+          permission="CUSTOMER_CREDIT"
+          // Recorded with the approval: the amount and the order, never the customer's name.
+          what={`${money(stage.amountCents)} customer credit on ${orderWords}`}
+          shown={`${money(stage.amountCents)} of ${customer === undefined ? "the customer's" : `${customer.name}'s`} credit on ${orderWords}`}
+          note={stage.note}
+          challenge={stage.challenge}
+          onApproved={(overrideId) => {
+            onApproved?.(overrideId);
+          }}
+          onClose={() => {
+            onApprovalClosed?.();
+          }}
+        />
+      )}
     </Sheet>
   );
 }

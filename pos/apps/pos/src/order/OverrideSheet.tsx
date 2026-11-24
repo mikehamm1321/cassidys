@@ -14,6 +14,8 @@ export interface OverrideSheetProps {
    * the approval's record outlives the customer's erasure (ADR-0019). Absent: `what` is shown.
    */
   shown?: string | undefined;
+  /** Said above the PIN pad when a first approval could not be used (it ran out). */
+  note?: string | undefined;
   onApproved: (overrideId: string) => void;
   /** The change the hub asked approval for (M6-T10d); the approval is good only for it. */
   challenge?: string | undefined;
@@ -42,6 +44,7 @@ export function OverrideSheet({
   permission,
   what,
   shown,
+  note,
   challenge,
   onApproved,
   onClose,
@@ -69,6 +72,11 @@ export function OverrideSheet({
 
   return (
     <Sheet open onClose={onClose} title="Manager approval needed" side="right">
+      {note !== undefined && (
+        <p className="pos-banner pos-banner-warning" role="alert">
+          {note}
+        </p>
+      )}
       {shown === undefined ? (
         <p className="pos-override-what">
           A manager's PIN is needed to {label}: <strong>{what}</strong>.

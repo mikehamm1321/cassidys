@@ -49,6 +49,27 @@ const REASONS: readonly { reason: TenderUndoReason; label: string; help: string 
 ];
 
 /**
+ * ADR-0019: undoing a payment by customer credit moves no money either: the credit goes back
+ * on the customer's file. Each reason says so instead of naming the register or the card.
+ */
+const CREDIT_BACK = "The credit goes back on the customer's file.";
+const CREDIT_HELP: Readonly<Record<TenderUndoReason, string>> = {
+  WRONG_BUTTON: `It was paid another way. ${CREDIT_BACK} Then press Pay and choose the right one.`,
+  NOT_PAID: `It was recorded by mistake. ${CREDIT_BACK} The order will show Pay again.`,
+  MONEY_RETURNED: `The customer gets the credit back. ${CREDIT_BACK}`,
+};
+/** The hub refuses a refund of a payment by credit (TENDER_REFUND_CUSTOMER_CREDIT). */
+const CREDIT_NO_REFUND =
+  'Customer credit is not refunded: it is put back by undoing the payment or cancelling the order.';
+
+const helpFor = (payment: Payment, reason: TenderUndoReason | null): string =>
+  reason === null
+    ? 'Press what happened first.'
+    : payment.tender === 'CUSTOMER_CREDIT'
+      ? CREDIT_HELP[reason]
+      : (REASONS.find((r) => r.reason === reason)?.help ?? 'Press what happened first.');
+
+/**
  * The reasons the hub accepts for undoing this payment: its own list. A hub that does not
  * send one accepts every reason for a counter payment, and for cash a driver collected only
  * money given back (Q-81; it refuses the others with TENDER_DRIVER_CASH_RETURN_ONLY).
@@ -258,8 +279,9 @@ export function PaymentRecordSheet({
       )}
       {undone !== null && (
         <p className="pos-banner pos-banner-warning" role="status">
-          Undone: {money(undone.amountCents)} {KIND[undone.tender].toLowerCase()}. The order owes it
-          again; press Pay to record how it is really paid.
+          Undone: {money(undone.amountCents)} {KIND[undone.tender].toLowerCase()}.
+          {undone.tender === 'CUSTOMER_CREDIT' ? " The credit is back on the customer's file." : ''}{' '}
+          The order owes it again; press Pay to record how it is really paid.
         </p>
       )}
       {refundedNote !== null && refunding === null && (
@@ -343,7 +365,12 @@ export function PaymentRecordSheet({
                   {money(p.amountCents - p.refundedCents)} left of this payment
                 </p>
               )}
+              {p.tender === 'CUSTOMER_CREDIT' && !p.undone && !p.canUndo && (
+                <p className="pos-pay-hint">{CREDIT_NO_REFUND}</p>
+              )}
               {p.canRefund &&
+                // ADR-0019: never a refund of a payment by credit, whatever an answer says.
+                p.tender !== 'CUSTOMER_CREDIT' &&
                 (canRefund ? (
                   <Button
                     variant="secondary"
@@ -371,6 +398,7 @@ export function PaymentRecordSheet({
             </strong>
             : what happened?
           </p>
+          {choosing.tender === 'CUSTOMER_CREDIT' && <p className="pos-pay-hint">{CREDIT_BACK}</p>}
           <div className="pos-payrec-reasons">
             {reasonsFor(choosing).map((r) => (
               <Button
@@ -389,9 +417,7 @@ export function PaymentRecordSheet({
           </div>
           {/* Always there, with room kept for the longest text: the confirm button under it
               must not move when a reason is pressed. */}
-          <p className="pos-pay-hint pos-payrec-help">
-            {REASONS.find((r) => r.reason === reason)?.help ?? 'Press what happened first.'}
-          </p>
+          <p className="pos-pay-hint pos-payrec-help">{helpFor(choosing, reason)}</p>
           <div className="pos-payrec-confirm">
             <Button
               size="lg"

@@ -240,19 +240,22 @@ export function CreditChangeSheet({
             display={amount}
             displayLabel={adding ? 'Amount of credit' : 'Amount to take off'}
             disabled={locked}
-            quick={
-              !adding && balanceCents > 0
-                ? [{ label: `All of it ${money(balanceCents)}`, value: String(balanceCents) }]
-                : undefined
-            }
           />
-          {aboveUsual && (
-            <p id={overId} className="pos-credit-over" role="status">
-              Above the usual {money(maxGrantCents)} limit. A manager's code can approve it.
-            </p>
-          )}
         </div>
         <div className="pos-credit-reason">
+          {/* Beside the amount, not above the pad: there it pushed the pad's bottom row
+              off the sheet at 1024x768. */}
+          {!adding && balanceCents > 0 && (
+            <Button
+              variant="secondary"
+              disabled={locked}
+              onClick={() => {
+                setDigits(String(balanceCents));
+              }}
+            >
+              All of it {money(balanceCents)}
+            </Button>
+          )}
           <label className="pos-field">
             <span>Reason</span>
             <input
@@ -291,6 +294,12 @@ export function CreditChangeSheet({
           >
             {hint}
           </p>
+          {/* Beside the pad, not under it: under it the sheet cut it off at 1024x768. */}
+          {aboveUsual && (
+            <p id={overId} className="pos-credit-over" role="status">
+              Above the usual {money(maxGrantCents)} limit. A manager's code can approve it.
+            </p>
+          )}
         </div>
       </div>
       {approval !== null && press !== null && (

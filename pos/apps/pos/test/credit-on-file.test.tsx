@@ -8,7 +8,7 @@ import { OrderEntryScreen } from '../src/order/OrderEntryScreen';
 import { memoryOutbox } from '../src/outbox';
 import type { LocalOrder } from '../src/outbox/types';
 import { createOrderClient, localFromSnapshot } from '../src/sync';
-import { DOWN, draftSnapshot, envelope, FakeHub, pricedLine } from './fake-hub';
+import { DOWN, draftSnapshot, envelope, FakeHub, ORDER_ID, pricedLine } from './fake-hub';
 
 /**
  * ADR-0019, "so it is not forgotten": where the order's customer is shown on the ticket, one
@@ -57,7 +57,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderEntry(order: LocalOrder, props: { hubAway?: boolean } = {}) {
+function renderEntry(
+  order: LocalOrder,
+  props: { hubAway?: boolean; canPayByCard?: boolean; canRecordPayment?: boolean } = {},
+) {
   const client = createOrderClient(memoryOutbox());
   const ui = () => (
     <ToastProvider>
@@ -191,5 +194,42 @@ describe('"Credit on file" under the order’s customer', () => {
     for (const d of '2468') fireEvent.click(within(pin).getByRole('button', { name: d }));
     fireEvent.click(within(approval).getByRole('button', { name: 'Approve' }));
     expect(await ticket().findByText('Credit on file: $12.00')).toBeTruthy();
+  });
+  it('is read again after a cancel: the hub put the credit that paid for the order back', async () => {
+    // Browser check, 2026-11-24: the line kept the balance from before the cancel.
+    localStorage.setItem('cassidys.pos.deviceToken', 'dev-device');
+    sessionStorage.setItem('cassidys.pos.staffToken', 'dev-staff');
+    const base = orderFor(true).snapshot;
+    if (base === undefined) throw new Error('no snapshot');
+    const sent: OrderSnapshot = {
+      ...base,
+      fulfillmentStatus: 'IN_PRODUCTION',
+      paymentStatus: 'PARTIALLY_PAID',
+      displayNumber: 5,
+    };
+    const cancelled = { ...sent, revision: sent.revision + 1, fulfillmentStatus: 'CANCELLED' };
+    let balance = 200;
+    hub
+      .on('GET', CREDITS, () => credits(balance))
+      .on('POST', `/v1/orders/${ORDER_ID}/cancel`, () => {
+        // The hub takes back the $10.00 paid by credit as part of the cancel.
+        balance += 1000;
+        return { status: 200, body: cancelled };
+      })
+      .on('GET', `/v1/orders/${ORDER_ID}`, { status: 200, body: cancelled })
+      .on('GET', `/v1/orders/${ORDER_ID}/tenders`, {
+        status: 200,
+        body: { payments: [], dueCents: 0, orderRevision: cancelled.revision },
+      })
+      .install();
+    renderEntry(localFromSnapshot(sent), { canPayByCard: false, canRecordPayment: true });
+    expect(await ticket().findByText('Credit on file: $2.00')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel order' }));
+    const reasons = await screen.findByRole('dialog', { name: /Cancel order #5/ });
+    fireEvent.click(within(reasons).getByRole('button', { name: 'Duplicate order' }));
+    fireEvent.click(within(reasons).getByRole('button', { name: 'Cancel order' }));
+    expect(await ticket().findByText('Credit on file: $12.00')).toBeTruthy();
+    localStorage.clear();
+    sessionStorage.clear();
   });
 });

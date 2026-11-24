@@ -381,6 +381,14 @@ export function OrderEntryScreen({
     !hubAway
       ? `Credit on file: ${money(credits.balanceCents)}`
       : undefined;
+  /**
+   * ADR-0019: the customer whose credit the pay sheets may offer: one from the file, with
+   * the hub here (a payment by credit is never queued or noted for later).
+   */
+  const payCustomer =
+    creditCustomerId !== undefined && !hubAway && order.snapshot?.customer
+      ? { customerId: creditCustomerId, name: order.snapshot.customer.name }
+      : undefined;
   const [quantity, setQuantity] = useState(1);
   const reviewedCall = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -1086,6 +1094,7 @@ export function OrderEntryScreen({
     onPaymentTaken: (taken) => {
       onPaymentTaken?.({ orderId: order.id, ...taken, items: itemNames });
     },
+    onCreditUsed: readCredits,
   });
   const finish = finishPay.finish;
   const payStage = finishPay.stage;
@@ -1142,6 +1151,8 @@ export function OrderEntryScreen({
     setBusy(true);
     try {
       await client.discard(order, reason, overrideId);
+      // ADR-0019: the hub put back any customer credit that paid for this order.
+      readCredits();
       // Cancelled with money taken: offer the card refund before leaving the order.
       if (sent && canPayByCard && refundable(order)) {
         setBusy(false);
@@ -1846,8 +1857,12 @@ export function OrderEntryScreen({
             // The hub's own card reader, behind its switch (ADR-0014 turns it off).
             card: canPayByCard && !cardsOffline && order.queued === 0,
           }}
+          // ADR-0019: customer credit, for whoever may record a payment, with the hub here.
+          customer={recordsPayments ? payCustomer : undefined}
           stage={payStage}
           onDone={finishPay.done}
+          onApproved={finishPay.approved}
+          onApprovalClosed={finishPay.approvalClosed}
           onRecordAgain={finishPay.recordAgain}
           onSendToKitchen={finishPay.sendToKitchen}
           // Once: the second Enter of a double press finds nothing left to do.
@@ -2065,8 +2080,11 @@ export function OrderEntryScreen({
                   });
                 }
           }
-          onPaid={() => {
+          customer={payCustomer}
+          onPaid={(paid) => {
             void refresh(order);
+            // The ticket's "Credit on file" never shows what was just spent.
+            if (paid.tender === 'CUSTOMER_CREDIT') readCredits();
           }}
           onClose={() => {
             setSheet(null);
@@ -2086,6 +2104,8 @@ export function OrderEntryScreen({
           displayNumber={order.snapshot?.displayNumber ?? null}
           canRefund={canRefundPayment}
           onChanged={() => {
+            // An undo of a payment by credit puts it back on the file: the note says so.
+            readCredits();
             if (sheet.afterCancel !== true) void refresh(order);
           }}
           onClose={() => {

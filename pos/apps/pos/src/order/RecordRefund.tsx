@@ -117,7 +117,9 @@ export function RecordRefund({
             ? 'The order changed since this screen opened. Close this and open it again.'
             : error.code === 'BUSINESS_DAY_CLOSED'
               ? 'Today is closed, so nothing more can be recorded on it. Record this refund tomorrow.'
-              : error.message,
+              : error.code === 'TENDER_REFUND_CUSTOMER_CREDIT'
+                ? "Not recorded: customer credit is not refunded. Undo the payment or cancel the order to put it back on the customer's file."
+                : error.message,
         );
         onStale();
       } else setProblem(error instanceof ApiError && error.status === 401 ? SIGNED_OUT : HUB_AWAY);
