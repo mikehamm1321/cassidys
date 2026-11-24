@@ -11,7 +11,7 @@ import {
   type OrderSnapshot,
 } from '@cassidys/contracts';
 import { TenderStore, type CancelAfterSaleRefusal } from '@cassidys/database';
-import { requireStaff } from '../auth';
+import { requireStaff, type StaffPrincipal } from '../auth';
 import { ApiError, parseWith } from '../errors';
 import { commandContext } from '../orders/command-context';
 import { replanQuietly } from './dispatch-plan';
@@ -97,6 +97,44 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
     }
     return app.orders;
   };
+  /**
+   * ADR-0019: right after a cancel is saved (before the sale or after it), the hub puts back
+   * every payment by customer credit still standing on the order, in the name of the person
+   * who cancelled: nothing is handed over a counter, so nothing waits for a person. It never
+   * fails the cancel. A credit that could not be put back stays on the order's Payment sheet
+   * and holds the day's close like any money on a cancelled order; only how many and what
+   * kind of failure is logged, never the order or the customer.
+   */
+  const creditReturn = (request: FastifyRequest) => {
+    let returned = 0;
+    return {
+      afterCancel: async (cancelled: OrderSnapshot, principal: StaffPrincipal): Promise<void> => {
+        const db = app.db;
+        if (db === undefined) return;
+        try {
+          const out = await new TenderStore(db, app.clock, app.idGen).returnCreditAfterCancel(
+            app.locationId,
+            cancelled.id,
+            { employeeId: principal.employee.id, deviceId: principal.deviceId },
+          );
+          returned = out.returned.length;
+          if (out.failed.length > 0)
+            request.log.warn(
+              { failed: out.failed.length, reasons: [...new Set(out.failed.map((f) => f.reason))] },
+              'customer credit was not put back after the cancel',
+            );
+        } catch (error) {
+          request.log.warn(
+            { reason: error instanceof Error ? error.name : 'ERROR' },
+            'customer credit was not put back after the cancel',
+          );
+        }
+      },
+      /** The order as it stands once credit went back (each return is a new revision). */
+      latest: async (saved: OrderSnapshot): Promise<OrderSnapshot> =>
+        returned === 0 ? saved : ((await service().get(saved.id)) ?? saved),
+    };
+  };
 
   app.post(
     '/orders',
@@ -170,14 +208,16 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
     async (request) => {
       const { id } = parseWith(ParamsSchema, request.params, 'params');
       const body = parseWith(CancelOrderRequestSchema, request.body, 'body');
+      const credit = creditReturn(request);
       const saved = await service().cancel(
         id,
         body,
         requireStaff(request),
         commandContext(request),
+        { afterCancel: credit.afterCancel },
       );
       await kickPlanner(saved);
-      return visible(saved, request);
+      return visible(await credit.latest(saved), request);
     },
   );
 
@@ -195,7 +235,9 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
       const db = app.db;
       if (db === undefined) throw ApiError.unavailable('Cancelling needs the hub database');
       const staff = requireStaff(request);
+      const credit = creditReturn(request);
       const saved = await service().cancelAfterSale(id, body, staff, commandContext(request), {
+        afterCancel: credit.afterCancel,
         refuse: async (current) => {
           const refusal = await new TenderStore(db, app.clock, app.idGen).cancelAfterSaleRefusal(
             app.locationId,
@@ -215,10 +257,14 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
               .executeTakeFirst()
           )?.approved_by_employee_id,
       });
-      const last = saved.revision;
-      const event = (await service().events(id)).find(
-        (e) => e.revision === last && e.event.type === 'OrderCancelledAfterSale',
-      )?.event;
+      // The cancel's own event and revision, found by its kind (an order has one at most),
+      // not by the order's revision now: a return of customer credit right after the cancel
+      // (ADR-0019) moves the order on, so a replay of this request finds it further along.
+      const cancelled = (await service().events(id)).findLast(
+        (e) => e.event.type === 'OrderCancelledAfterSale',
+      );
+      const last = cancelled?.revision ?? saved.revision;
+      const event = cancelled?.event;
       // The order event is the durable record; this row puts it in the back-office audit log.
       if (event?.type === 'OrderCancelledAfterSale')
         try {
@@ -249,7 +295,7 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
           );
         }
       await kickPlanner(saved);
-      return visible(saved, request);
+      return visible(await credit.latest(saved), request);
     },
   );
 

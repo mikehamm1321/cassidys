@@ -787,7 +787,8 @@ export interface Database {
     shift_id: string | null;
     command_id: string;
     journal_id: string;
-    tender_type: 'CASH' | 'CARD_PRESENT' | 'CARD_EXTERNAL';
+    /** CUSTOMER_CREDIT (ADR-0019): paid from the credit on the customer's file. */
+    tender_type: 'CASH' | 'CARD_PRESENT' | 'CARD_EXTERNAL' | 'CUSTOMER_CREDIT';
     state: 'CAPTURED';
     amount_cents: number;
     tendered_cents: number | null;

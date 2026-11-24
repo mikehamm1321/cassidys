@@ -15,6 +15,11 @@ export const MoneyAccountSchema = z.discriminatedUnion('kind', [
       'REGISTER_CASH',
       /** M6-T06 (ADR-0014): cards charged on the shop's own card terminal, owed by its processor. */
       'EXTERNAL_CARD',
+      /**
+       * ADR-0019: customer credit used to pay orders, less what was put back. A shop-level
+       * control account like EXTERNAL_CARD; no money came in, so it is never a takings account.
+       */
+      'CUSTOMER_CREDIT_REDEEMED',
     ] as const
   ).map((kind) => z.object({ kind: z.literal(kind) }).strict()),
 ]);
@@ -39,6 +44,8 @@ export const LedgerSourceSchema = z.enum([
   'TENDER_REVERSED',
   'TENDER_CORRECTED',
   'TENDER_REFUNDED',
+  /** ADR-0019: an order paid, in part or in full, with the credit on its customer's file. */
+  'CUSTOMER_CREDIT_RECORDED',
 ]);
 /** Internal hub contract, never accepted as arbitrary postings from a client. */
 export const LedgerPostSchema = z

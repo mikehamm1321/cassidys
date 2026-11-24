@@ -66,6 +66,61 @@ export const RecordedTenderResultSchema = z
 export type RecordedTenderResult = z.infer<typeof RecordedTenderResultSchema>;
 
 /**
+ * ADR-0019 (owner, 2026-11-24): pay an order with the credit on its customer's file
+ * (POST /v1/tenders/customer-credit). Its own request, not a third value of the Cash-or-Credit
+ * choice above: that choice is also what a refund and a correction name, and credit is never
+ * either of those.
+ *
+ * `dueCents` is always sent (the balance the terminal showed); the amount is a part of it or
+ * all of it. No kind, no cash handed over, no tip, and the customer is the order's own: the
+ * terminal names none. A manager's PIN approves every one (`overrideId`); without it the hub
+ * answers 403 PERMISSION_DENIED with the challenge to approve, whoever is signed in.
+ */
+export const RecordCustomerCreditRequestSchema = z
+  .object({
+    orderId: uuid,
+    expectedRevision: z.number().int().positive(),
+    amountCents: cents,
+    dueCents: cents,
+    /** A manager's approval of exactly this payment (POST /v1/auth/override, CUSTOMER_CREDIT). */
+    overrideId: uuid.optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.amountCents > value.dueCents)
+      ctx.addIssue({ code: 'custom', message: 'Credit cannot pay more than the balance due' });
+  });
+export type RecordCustomerCreditRequest = z.infer<typeof RecordCustomerCreditRequestSchema>;
+
+export const RecordedCustomerCreditResultSchema = z
+  .object({
+    paymentId: uuid,
+    orderId: uuid,
+    orderRevision: z.number().int().positive(),
+    amountCents: cents,
+    /** What the order still owes after this payment; zero when it is paid. */
+    remainingCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+    /** What is left on the customer's file after this payment. */
+    balanceCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  })
+  .strict();
+export type RecordedCustomerCreditResult = z.infer<typeof RecordedCustomerCreditResultSchema>;
+
+/**
+ * How one payment on an order is listed (the payment sheet, the receipt). Wider than the
+ * Cash-or-Credit choice: DRIVER_CASH was collected on a driver's shift, CARD_READER by the
+ * hub's own reader, CUSTOMER_CREDIT (ADR-0019) came off the customer's file.
+ */
+export const OrderPaymentKindSchema = z.enum([
+  'CASH',
+  'CREDIT',
+  'DRIVER_CASH',
+  'CARD_READER',
+  'CUSTOMER_CREDIT',
+]);
+export type OrderPaymentKind = z.infer<typeof OrderPaymentKindSchema>;
+
+/**
  * M6-T06b: why a recorded payment is undone. Undoing never moves money by itself: it takes
  * the record back, so the books say what happened at the counter.
  * - WRONG_BUTTON: recorded as the wrong kind (Cash for a card, or the reverse); record it
@@ -101,7 +156,11 @@ export const UndoneTenderResultSchema = z
     paymentId: uuid,
     orderId: uuid,
     orderRevision: z.number().int().positive(),
-    tender: RecordedTenderSchema,
+    /**
+     * The kind of payment taken back. ADR-0019: an undone payment by customer credit says so
+     * (the credit is back on the file); it is never answered as a card.
+     */
+    tender: z.enum([...RecordedTenderSchema.options, 'CUSTOMER_CREDIT']),
     amountCents: cents,
   })
   .strict();
@@ -114,9 +173,12 @@ export const OrderTendersSchema = z
       z
         .object({
           paymentId: uuid,
-          /** DRIVER_CASH: collected on a driver's shift. CARD_READER: the hub's own reader. */
-          tender: z.enum(['CASH', 'CREDIT', 'DRIVER_CASH', 'CARD_READER']),
-          originalTender: z.enum(['CASH', 'CREDIT', 'DRIVER_CASH', 'CARD_READER']).optional(),
+          /**
+           * DRIVER_CASH: collected on a driver's shift. CARD_READER: the hub's own reader.
+           * CUSTOMER_CREDIT (ADR-0019): paid from the credit on the customer's file.
+           */
+          tender: OrderPaymentKindSchema,
+          originalTender: OrderPaymentKindSchema.optional(),
           corrections: z
             .array(
               z

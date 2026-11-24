@@ -340,6 +340,25 @@ export const OrderExternalCardRecordedSchema = z
     'Payment must fit the confirmed order total',
   );
 /**
+ * ADR-0019 (owner, 2026-11-24): the credit on the customer's file paid for this order, a part
+ * of the balance or all of it. Shaped as a recorded card payment; the hub writes it with the
+ * payment's journal and the ledger entry that takes the credit off the file. It names no
+ * customer: the order has one, and the ledger entry is the record.
+ */
+export const OrderCustomerCreditRecordedSchema = z
+  .object({
+    type: z.literal('OrderCustomerCreditRecorded'),
+    paymentId: z.uuid(),
+    amountCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    capturedCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    totalCents: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  })
+  .strict()
+  .refine(
+    (e) => e.amountCents <= e.capturedCents && e.capturedCents <= e.totalCents,
+    'Payment must fit the confirmed order total',
+  );
+/**
  * M6-T06b: a payment staff recorded was undone in full (wrong button, recorded by mistake, or
  * the money was given back). The order owes that amount again.
  */
@@ -384,6 +403,7 @@ export const OrderEventBodySchema = z.discriminatedUnion('type', [
   OrderCashCapturedSchema,
   OrderCardCapturedSchema,
   OrderExternalCardRecordedSchema,
+  OrderCustomerCreditRecordedSchema,
   OrderPaymentReversedSchema,
   OrderTenderCorrectedSchema,
   OrderTenderRefundedSchema,

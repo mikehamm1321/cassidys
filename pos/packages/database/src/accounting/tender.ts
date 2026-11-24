@@ -2,21 +2,44 @@ import { createHash } from 'node:crypto';
 import {
   OrderSnapshotSchema,
   OrderTendersSchema,
+  RecordCustomerCreditRequestSchema,
   RecordTenderRequestSchema,
+  RecordedCustomerCreditResultSchema,
   RecordedTenderResultSchema,
   UndoTenderRequestSchema,
   UndoneTenderResultSchema,
   type LedgerPost,
   type OrderEventBody,
+  type OrderSnapshot,
   type OrderTenders,
+  type RecordedCustomerCreditResult,
   type RecordedTenderResult,
+  type UndoTenderRequest,
   type UndoneTenderResult,
 } from '@cassidys/contracts';
-import { applyOrderEvent, cents, subtract, ZERO, type Clock, type IdGen } from '@cassidys/domain';
+import {
+  applyOrderEvent,
+  cents,
+  subtract,
+  ZERO,
+  type Cents,
+  type Clock,
+  type IdGen,
+} from '@cassidys/domain';
 import { receiptPayments, type ReceiptPayments } from '@cassidys/printing';
 import { sql, type Transaction } from 'kysely';
 import type { Db } from '../db';
 import type { Database } from '../schema';
+import {
+  CreditLedgerRefusal,
+  CreditPaymentError,
+  creditBalance,
+  creditPaidBy,
+  lockedCreditBalance,
+  usedOtherCustomersCredit,
+  writeCreditReturn,
+  writeCreditUse,
+} from '../customers/credit-payments';
 import { OrderStore } from '../orders/store';
 import { OutboxQueue } from '../outbox/queue';
 import { RegisterStore, type HeldDrawer } from '../register/drawer';
@@ -123,6 +146,71 @@ export interface TenderContext {
 }
 
 /**
+ * A manager approval the terminal names (POST /v1/auth/override): spent in the same
+ * transaction as the change, only from the session that asked, only for the change it hashes.
+ */
+export interface TenderApproval {
+  overrideId: string;
+  sessionId: string;
+  challenge: string;
+}
+
+/**
+ * ADR-0019: a payment by customer credit always spends a manager's approval of exactly that
+ * payment (permission CUSTOMER_CREDIT), whoever is signed in. There is no session that skips it.
+ */
+export interface CreditPaymentContext extends TenderContext {
+  approval: TenderApproval;
+}
+
+/** Who may take a recorded payment back (TenderStore.undo and the return after a cancel). */
+type UndoAuthority =
+  | { by: 'REFUND' }
+  | { by: 'APPROVAL'; approval: TenderApproval | undefined }
+  /** ADR-0019: the hub's own step right after a cancel; a payment by customer credit only. */
+  | { by: 'CANCELLED_ORDER' };
+
+/**
+ * How each recorded tender is written: its payment row, the account its journal adds to, the
+ * journal's source and reason, its order event, and what the payment list calls it. One entry
+ * per kind and no default: a payment by customer credit (ADR-0019) has its own account and
+ * source, and is never written, undone or listed as "cash, otherwise card".
+ */
+const RECORDED = {
+  CASH: {
+    row: 'CASH',
+    tender: 'CASH',
+    account: 'REGISTER_CASH',
+    source: 'COUNTER_CASH_RECORDED',
+    reason: 'Cash taken at the counter, recorded by staff',
+    event: 'OrderCashCaptured',
+  },
+  CREDIT: {
+    row: 'CARD_EXTERNAL',
+    tender: 'CREDIT',
+    account: 'EXTERNAL_CARD',
+    source: 'EXTERNAL_CARD_RECORDED',
+    reason: "Card charged on the shop's card terminal, recorded by staff",
+    event: 'OrderExternalCardRecorded',
+  },
+  CUSTOMER_CREDIT: {
+    row: 'CUSTOMER_CREDIT',
+    tender: 'CUSTOMER_CREDIT',
+    account: 'CUSTOMER_CREDIT_REDEEMED',
+    source: 'CUSTOMER_CREDIT_RECORDED',
+    reason: "Paid with the credit on the customer's file, recorded by staff",
+    event: 'OrderCustomerCreditRecorded',
+  },
+} as const;
+type RecordedKind = (typeof RECORDED)[keyof typeof RECORDED];
+/** The same table by the payment row's own kind, for taking a recorded payment back. */
+const RECORDED_ROW = {
+  CASH: RECORDED.CASH,
+  CARD_EXTERNAL: RECORDED.CREDIT,
+  CUSTOMER_CREDIT: RECORDED.CUSTOMER_CREDIT,
+} as const;
+
+/**
  * M6-T06 (ADR-0014): staff record how an order was paid. Nothing is charged here: cash goes
  * into the register and cards are charged on the shop's own card terminal. The record is
  * the employee's statement, written once with its journal, payment row, order event and
@@ -132,6 +220,10 @@ export interface TenderContext {
  * balance it showed: each part is its own record, and the order is partly paid until the
  * parts reach the total. Cash for a delivery is the driver's and is collected on the shift
  * (CashStore), never here.
+ *
+ * ADR-0019: the credit on a customer's file is a third way to pay (`recordCustomerCredit`):
+ * the same record plus the credit ledger's entry, with a manager's approval every time. It
+ * comes back by `undo`, or by `returnCreditAfterCancel` when its order is cancelled.
  */
 export class TenderStore {
   constructor(
@@ -163,14 +255,7 @@ export class TenderStore {
     const key = `tender:${createHash('sha256').update(context.key).digest('hex')}`;
     const hash = createHash('sha256').update(JSON.stringify({ request, actor })).digest('hex');
     // The order first, then the location: the order every money write takes them in.
-    const locked = await trx
-      .selectFrom('orders')
-      .select('revision')
-      .where('location_id', '=', locationId)
-      .where('id', '=', request.orderId)
-      .forUpdate()
-      .executeTakeFirst();
-    if (!locked) throw new TenderError('NOT_FOUND');
+    const lockedRevision = await this.lockOrder(trx, locationId, request.orderId);
     // M6-T11: the register's drawer, found (and its rows held) before the location is
     // locked: see RegisterStore.hold for why the order matters.
     const drawer: HeldDrawer | null =
@@ -183,103 +268,39 @@ export class TenderStore {
       .where('id', '=', locationId)
       .forNoKeyUpdate()
       .executeTakeFirstOrThrow();
-    const prior = await trx
-      .selectFrom('money_commands')
-      .select(['command_hash', 'result'])
-      .where('location_id', '=', locationId)
-      .where('command_key', '=', key)
-      .executeTakeFirst();
+    const prior = await this.savedCommand(trx, locationId, key);
     if (prior) {
       if (prior.command_hash !== hash) throw new TenderError('KEY_REUSED');
       return RecordedTenderResultSchema.parse(prior.result);
     }
-    if (locked.revision !== request.expectedRevision) throw new TenderError('CONFLICT');
-    const row = await trx
-      .selectFrom('order_revisions')
-      .select('snapshot')
-      .where('order_id', '=', request.orderId)
-      .where('revision', '=', locked.revision)
-      .executeTakeFirstOrThrow();
-    const order = OrderSnapshotSchema.parse(row.snapshot);
-    if (
-      !order.quote.ok ||
-      ['DRAFT', 'CANCELLED', 'COMPLETED'].includes(order.fulfillmentStatus) ||
-      !['UNPAID', 'PARTIALLY_PAID'].includes(order.paymentStatus)
-    )
-      throw new TenderError('ORDER_UNAVAILABLE');
-    // Q-83, Q-88: delivery cash is the driver's only once the order is on a run that is out.
-    // Read under the order lock, which DEPART also takes first, so a departure written
-    // meanwhile is seen here (and the database checks it at commit).
-    if (
-      request.tender === 'CASH' &&
-      (await driverCollects(trx, locationId, order.id, order.fulfillment.type))
-    )
-      throw new TenderError('DRIVER_COLLECTS');
-    // A card payment the hub itself is running holds part of the balance: never beside it.
-    if ((await reservedBase(trx, order.id)) > 0) throw new TenderError('CARD_PAYMENT_OPEN');
-    const sum = await trx
-      .selectFrom('payments')
-      .select(sql<string>`COALESCE(sum(amount_cents),0)::text`.as('amount'))
-      .where('order_id', '=', order.id)
-      .executeTakeFirstOrThrow();
-    const total = cents(order.quote.totalCents),
-      amount = cents(request.amountCents),
-      due = subtract(total, cents(Number(sum.amount)));
-    // What the cashier saw must be exactly what is due, and never more is recorded. A part
-    // of it (M6-T07, a split check) only when the terminal named that balance as `dueCents`;
-    // without it the payment is the whole balance or nothing.
-    if (request.dueCents === undefined ? amount !== due : request.dueCents !== due || amount > due)
-      throw new TenderError('AMOUNT_MISMATCH');
-    const capturedAfter = subtract(total, subtract(due, amount)),
-      remainingCents = subtract(due, amount);
     const cash = request.tender === 'CASH';
+    const { order, total, amount, capturedAfter, remainingCents } = await this.balanceDue(
+      trx,
+      locationId,
+      lockedRevision,
+      request,
+      cash,
+    );
     const tendered = cash ? cents(request.tenderedCents ?? request.amountCents) : null;
     const changeCents = tendered === null ? ZERO : subtract(tendered, amount);
     const commandId = this.ids.next(),
       paymentId = this.ids.next(),
       now = this.clock.now(),
       orderRevision = order.revision + 1;
-    const postings: LedgerPost['postings'] = [
-      { account: { kind: cash ? 'REGISTER_CASH' : 'EXTERNAL_CARD' }, deltaCents: amount },
-      { account: { kind: 'ORDER_CLEARING' }, deltaCents: subtract(ZERO, amount) },
-    ];
-    const journal = await new LedgerStore(this.db, this.clock, this.ids).postInTransaction(
-      trx,
-      locationId,
-      {
-        sourceType: cash ? 'COUNTER_CASH_RECORDED' : 'EXTERNAL_CARD_RECORDED',
-        sourceId: paymentId,
-        reason: cash
-          ? 'Cash taken at the counter, recorded by staff'
-          : "Card charged on the shop's card terminal, recorded by staff",
-        postings,
-      },
-      { actor, key },
-    );
-    await trx
-      .insertInto('payments')
-      .values({
-        id: paymentId,
-        location_id: locationId,
-        order_id: order.id,
-        shift_id: null,
-        command_id: commandId,
-        journal_id: journal.transactionId,
-        tender_type: cash ? 'CASH' : 'CARD_EXTERNAL',
-        state: 'CAPTURED',
-        amount_cents: amount,
-        tip_cents: 0,
-        tendered_cents: tendered,
-        change_cents: cash ? changeCents : null,
-        provider_account_id: null,
-        provider_ref: null,
-        provider_name: null,
-        provider_environment: null,
-        attempt_id: null,
-        order_revision: orderRevision,
-        captured_at: now,
-      })
-      .execute();
+    const kind = RECORDED[request.tender];
+    await this.postPayment(trx, locationId, {
+      kind,
+      actor,
+      key,
+      commandId,
+      paymentId,
+      orderId: order.id,
+      orderRevision,
+      amount,
+      tendered,
+      changeCents: cash ? changeCents : null,
+      now,
+    });
     // M6-T11: the register opens for the money: cash always; a card slip at the counter by
     // default. Not for a delivery marked Credit (its slip travels with the driver), and
     // never from a terminal without a drawer. The payment is recorded either way.
@@ -293,13 +314,214 @@ export class TenderStore {
         key: `payment:${paymentId}`,
         now,
       });
-    const event: OrderEventBody = {
-      type: cash ? 'OrderCashCaptured' : 'OrderExternalCardRecorded',
+    await this.reviseForMoney(
+      trx,
+      order,
+      {
+        type: kind.event,
+        paymentId,
+        amountCents: amount,
+        capturedCents: capturedAfter,
+        totalCents: total,
+      },
+      actor,
+      now,
+    );
+    const result: RecordedTenderResult = {
       paymentId,
+      orderId: order.id,
+      orderRevision,
+      tender: request.tender,
       amountCents: amount,
-      capturedCents: capturedAfter,
-      totalCents: total,
+      changeCents,
+      remainingCents,
     };
+    await this.saveCommand(trx, locationId, {
+      id: commandId,
+      key,
+      hash,
+      type: 'RECORD_TENDER',
+      request,
+      result,
+      actor,
+      now,
+    });
+    await OutboxQueue.enqueue(trx, {
+      id: this.ids.next(),
+      locationId,
+      topic: `money.${locationId}`,
+      eventType: 'tender.recorded',
+      payload: { commandId, paymentId, orderId: order.id, orderRevision },
+      availableAt: now,
+    });
+    return result;
+  }
+
+  // ---- what every recorded payment shares (Cash, Credit, customer credit) ------------------
+
+  /** The order's row, locked: the first lock of every money write. Answers its revision. */
+  private async lockOrder(
+    trx: Transaction<Database>,
+    locationId: string,
+    orderId: string,
+  ): Promise<number> {
+    const locked = await trx
+      .selectFrom('orders')
+      .select('revision')
+      .where('location_id', '=', locationId)
+      .where('id', '=', orderId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!locked) throw new TenderError('NOT_FOUND');
+    return locked.revision;
+  }
+
+  /** The command this key already wrote, if any: the same press again answers with it. */
+  private savedCommand(db: Db, locationId: string, key: string) {
+    return db
+      .selectFrom('money_commands')
+      .select(['command_hash', 'result'])
+      .where('location_id', '=', locationId)
+      .where('command_key', '=', key)
+      .executeTakeFirst();
+  }
+
+  /**
+   * What the order owes at the revision the terminal named, or why it cannot take a payment:
+   * the checks every recorded payment makes, in their order. `db` is the payment's own
+   * transaction (the order row locked, so `revision` is current) or the read-only check made
+   * before a manager is asked for a PIN.
+   */
+  private async balanceDue(
+    db: Transaction<Database>,
+    locationId: string,
+    revision: number,
+    request: {
+      orderId: string;
+      expectedRevision: number;
+      amountCents: number;
+      dueCents?: number | undefined;
+    },
+    /** Counter cash: the one tender a delivery out with its driver refuses. */
+    cash: boolean,
+  ): Promise<{
+    order: OrderSnapshot;
+    total: Cents;
+    amount: Cents;
+    capturedAfter: Cents;
+    remainingCents: Cents;
+  }> {
+    if (revision !== request.expectedRevision) throw new TenderError('CONFLICT');
+    const row = await db
+      .selectFrom('order_revisions')
+      .select('snapshot')
+      .where('order_id', '=', request.orderId)
+      .where('revision', '=', revision)
+      .executeTakeFirstOrThrow();
+    const order = OrderSnapshotSchema.parse(row.snapshot);
+    if (
+      !order.quote.ok ||
+      ['DRAFT', 'CANCELLED', 'COMPLETED'].includes(order.fulfillmentStatus) ||
+      !['UNPAID', 'PARTIALLY_PAID'].includes(order.paymentStatus)
+    )
+      throw new TenderError('ORDER_UNAVAILABLE');
+    // Q-83, Q-88: delivery cash is the driver's only once the order is on a run that is out.
+    // Read under the order lock, which DEPART also takes first, so a departure written
+    // meanwhile is seen here (and the database checks it at commit).
+    if (cash && (await driverCollects(db, locationId, order.id, order.fulfillment.type)))
+      throw new TenderError('DRIVER_COLLECTS');
+    // A card payment the hub itself is running holds part of the balance: never beside it.
+    if ((await reservedBase(db, order.id)) > 0) throw new TenderError('CARD_PAYMENT_OPEN');
+    const sum = await db
+      .selectFrom('payments')
+      .select(sql<string>`COALESCE(sum(amount_cents),0)::text`.as('amount'))
+      .where('order_id', '=', order.id)
+      .executeTakeFirstOrThrow();
+    const total = cents(order.quote.totalCents),
+      amount = cents(request.amountCents),
+      due = subtract(total, cents(Number(sum.amount)));
+    // What the cashier saw must be exactly what is due, and never more is recorded. A part
+    // of it (M6-T07, a split check) only when the terminal named that balance as `dueCents`;
+    // without it the payment is the whole balance or nothing.
+    if (request.dueCents === undefined ? amount !== due : request.dueCents !== due || amount > due)
+      throw new TenderError('AMOUNT_MISMATCH');
+    return {
+      order,
+      total,
+      amount,
+      capturedAfter: subtract(total, subtract(due, amount)),
+      remainingCents: subtract(due, amount),
+    };
+  }
+
+  /** The two-line journal (the tender's account plus, ORDER_CLEARING minus) and the payment row. */
+  private async postPayment(
+    trx: Transaction<Database>,
+    locationId: string,
+    p: {
+      kind: RecordedKind;
+      actor: TenderContext['actor'];
+      key: string;
+      commandId: string;
+      paymentId: string;
+      orderId: string;
+      orderRevision: number;
+      amount: Cents;
+      /** Cash only: what was handed over and the change. Null for every other tender. */
+      tendered: Cents | null;
+      changeCents: Cents | null;
+      now: Date;
+    },
+  ): Promise<void> {
+    const postings: LedgerPost['postings'] = [
+      { account: { kind: p.kind.account }, deltaCents: p.amount },
+      { account: { kind: 'ORDER_CLEARING' }, deltaCents: subtract(ZERO, p.amount) },
+    ];
+    const journal = await new LedgerStore(this.db, this.clock, this.ids).postInTransaction(
+      trx,
+      locationId,
+      {
+        sourceType: p.kind.source,
+        sourceId: p.paymentId,
+        reason: p.kind.reason,
+        postings,
+      },
+      { actor: p.actor, key: p.key },
+    );
+    await trx
+      .insertInto('payments')
+      .values({
+        id: p.paymentId,
+        location_id: locationId,
+        order_id: p.orderId,
+        shift_id: null,
+        command_id: p.commandId,
+        journal_id: journal.transactionId,
+        tender_type: p.kind.row,
+        state: 'CAPTURED',
+        amount_cents: p.amount,
+        tip_cents: 0,
+        tendered_cents: p.tendered,
+        change_cents: p.changeCents,
+        provider_account_id: null,
+        provider_ref: null,
+        provider_name: null,
+        provider_environment: null,
+        attempt_id: null,
+        order_revision: p.orderRevision,
+        captured_at: p.now,
+      })
+      .execute();
+  }
+
+  /** The order's money event, the payment status it gives, and the new revision. */
+  private async reviseForMoney(
+    trx: Transaction<Database>,
+    order: OrderSnapshot,
+    event: OrderEventBody,
+    actor: TenderContext['actor'],
+    now: Date,
+  ): Promise<void> {
     const state = applyOrderEvent(
       {
         channel: order.channel,
@@ -317,7 +539,7 @@ export class TenderStore {
       {
         snapshot: {
           ...order,
-          revision: orderRevision,
+          revision: order.revision + 1,
           paymentStatus: state.paymentStatus,
           updatedAt: now.toISOString(),
         },
@@ -326,40 +548,311 @@ export class TenderStore {
         occurredAt: now,
       },
     );
-    const result: RecordedTenderResult = {
-      paymentId,
-      orderId: order.id,
-      orderRevision,
-      tender: request.tender,
-      amountCents: amount,
-      changeCents,
-      remainingCents,
-    };
+  }
+
+  /** The money command: what was asked (its type first) and the answer a repeat gets. */
+  private async saveCommand(
+    trx: Transaction<Database>,
+    locationId: string,
+    c: {
+      id: string;
+      key: string;
+      hash: string;
+      type: 'RECORD_TENDER' | 'REVERSE_TENDER';
+      request: object;
+      result: object;
+      actor: TenderContext['actor'];
+      now: Date;
+    },
+  ): Promise<void> {
     await trx
       .insertInto('money_commands')
       .values({
-        id: commandId,
+        id: c.id,
         location_id: locationId,
         shift_id: null,
-        command_key: key,
-        command_hash: hash,
-        type: 'RECORD_TENDER',
-        request: JSON.stringify({ type: 'RECORD_TENDER', ...request }),
-        result: JSON.stringify(result),
-        actor_id: actor.employeeId,
-        device_id: actor.deviceId,
-        recorded_at: now,
+        command_key: c.key,
+        command_hash: c.hash,
+        type: c.type,
+        request: JSON.stringify({ type: c.type, ...c.request }),
+        result: JSON.stringify(c.result),
+        actor_id: c.actor.employeeId,
+        device_id: c.actor.deviceId,
+        recorded_at: c.now,
       })
       .execute();
-    await OutboxQueue.enqueue(trx, {
-      id: this.ids.next(),
-      locationId,
-      topic: `money.${locationId}`,
-      eventType: 'tender.recorded',
-      payload: { commandId, paymentId, orderId: order.id, orderRevision },
-      availableAt: now,
-    });
-    return result;
+  }
+
+  // ---- paying with customer credit (ADR-0019) ---------------------------------------------
+
+  /**
+   * The request as its command says it and as its key is bound to it: the tender by name,
+   * never the approval (an approval is spent once; the same press sent again must still
+   * match the record it made).
+   */
+  private creditCommand(raw: unknown, context: TenderContext) {
+    const { overrideId: _approval, ...named } = RecordCustomerCreditRequestSchema.parse(raw);
+    if (!context.key.trim() || context.key.length > 512) throw new TenderError('KEY_REUSED');
+    const request = { tender: 'CUSTOMER_CREDIT' as const, ...named };
+    return {
+      request,
+      key: `tender:${createHash('sha256').update(context.key).digest('hex')}`,
+      hash: createHash('sha256')
+        .update(JSON.stringify({ request, actor: context.actor }))
+        .digest('hex'),
+    };
+  }
+
+  /**
+   * Whose credit would pay, and what that file holds: the order needs a customer from the
+   * file, must not have used another customer's credit (the ledger keeps an order to one),
+   * and the file must hold the amount. The payment reads the balance under the customer's
+   * row lock; the read-only check before a PIN reads it as it stands.
+   */
+  private async creditFile(
+    db: Transaction<Database>,
+    locationId: string,
+    order: OrderSnapshot,
+    amount: Cents,
+    read: 'LOCKED' | 'AS_IT_STANDS',
+  ): Promise<{ customerId: string; balanceCents: number }> {
+    const customerId = order.customer?.customerId;
+    if (customerId === undefined) throw new CreditPaymentError('NEEDS_CUSTOMER');
+    if (await usedOtherCustomersCredit(db, locationId, order.id, customerId))
+      throw new CreditPaymentError('OTHER_CUSTOMER');
+    const balanceCents =
+      read === 'LOCKED'
+        ? await lockedCreditBalance(db, locationId, customerId)
+        : await creditBalance(db, locationId, customerId);
+    if (balanceCents === null) throw new CreditPaymentError('NEEDS_CUSTOMER');
+    if (balanceCents < amount) throw new CreditPaymentError('SHORT', balanceCents);
+    return { customerId, balanceCents };
+  }
+
+  /**
+   * The checks of `recordCustomerCredit`, read-only, for the route to run before it asks for a
+   * manager's PIN: nobody is asked to approve what would be refused. Takes no lock and writes
+   * nothing (the database's own read-only transaction); the payment makes every check again
+   * under its locks. A press this key already recorded answers with its saved record.
+   */
+  async customerCreditCheck(
+    locationId: string,
+    raw: unknown,
+    context: TenderContext,
+  ): Promise<{ balanceCents: number } | { recorded: RecordedCustomerCreditResult }> {
+    if (!context.canRecord) throw new TenderError('FORBIDDEN');
+    const { request, key, hash } = this.creditCommand(raw, context);
+    return this.db
+      .transaction()
+      .setAccessMode('read only')
+      .execute(async (trx) => {
+        const current = await trx
+          .selectFrom('orders')
+          .select('revision')
+          .where('location_id', '=', locationId)
+          .where('id', '=', request.orderId)
+          .executeTakeFirst();
+        if (!current) throw new TenderError('NOT_FOUND');
+        const prior = await this.savedCommand(trx, locationId, key);
+        if (prior) {
+          if (prior.command_hash !== hash) throw new TenderError('KEY_REUSED');
+          return { recorded: RecordedCustomerCreditResultSchema.parse(prior.result) };
+        }
+        const { order, amount } = await this.balanceDue(
+          trx,
+          locationId,
+          current.revision,
+          request,
+          false,
+        );
+        const file = await this.creditFile(trx, locationId, order, amount, 'AS_IT_STANDS');
+        return { balanceCents: file.balanceCents };
+      });
+  }
+
+  /**
+   * ADR-0019 (owner, 2026-11-24: "Full payment"): pay an order, in part or in full, with the
+   * credit on its customer's file. Recorded exactly as Cash and Credit are (money command,
+   * two-line journal, payment row, order event and revision, in one transaction the database
+   * checks at commit), plus the ledger's USE entry for the same amount and a manager's
+   * approval spent here, every time: no session skips it.
+   *
+   * The checks come in the spec's order: the order and what is due, the customer, the balance
+   * under the customer's row lock, and only then the approval, so no approval is spent on
+   * what would be refused. Lock order: the order, the shop, the customer. No cash moves: no
+   * drawer is held or opened, and the delivery-cash rule does not apply (a delivery out with
+   * its driver may be paid by credit at the counter, like Credit).
+   */
+  async recordCustomerCredit(
+    locationId: string,
+    raw: unknown,
+    context: CreditPaymentContext,
+  ): Promise<RecordedCustomerCreditResult> {
+    if (!context.canRecord) throw new TenderError('FORBIDDEN');
+    // A manager's PIN every time, whoever is signed in: without an approval nothing is tried.
+    const approval = (context as Partial<CreditPaymentContext>).approval;
+    if (approval === undefined) throw new TenderError('FORBIDDEN');
+    const { request, key, hash } = this.creditCommand(raw, context);
+    const actor = context.actor;
+    try {
+      return await this.db.transaction().execute(async (trx) => {
+        const lockedRevision = await this.lockOrder(trx, locationId, request.orderId);
+        await trx
+          .selectFrom('locations')
+          .select('id')
+          .where('id', '=', locationId)
+          .forNoKeyUpdate()
+          .executeTakeFirstOrThrow();
+        const prior = await this.savedCommand(trx, locationId, key);
+        if (prior) {
+          if (prior.command_hash !== hash) throw new TenderError('KEY_REUSED');
+          return RecordedCustomerCreditResultSchema.parse(prior.result);
+        }
+        const { order, total, amount, capturedAfter, remainingCents } = await this.balanceDue(
+          trx,
+          locationId,
+          lockedRevision,
+          request,
+          false,
+        );
+        const file = await this.creditFile(trx, locationId, order, amount, 'LOCKED');
+        const commandId = this.ids.next(),
+          paymentId = this.ids.next(),
+          now = this.clock.now(),
+          orderRevision = order.revision + 1;
+        // The approval, spent: this shop, this permission, the session that asked, exactly
+        // this payment, not used, not expired. No such row: refused, with nothing written.
+        const used = await trx
+          .updateTable('manager_overrides')
+          .set({ consumed_at: now })
+          .where('id', '=', approval.overrideId)
+          .where('location_id', '=', locationId)
+          .where('permission', '=', 'CUSTOMER_CREDIT')
+          .where('requested_by_session_id', '=', approval.sessionId)
+          .where('challenge', '=', approval.challenge)
+          .where('consumed_at', 'is', null)
+          .where('expires_at', '>', now)
+          .returning('approved_by_employee_id')
+          .executeTakeFirst();
+        if (used === undefined) throw new TenderError('APPROVAL_SPENT');
+        const approvedBy = used.approved_by_employee_id;
+        await trx
+          .insertInto('audit_logs')
+          .values({
+            id: this.ids.next(),
+            location_id: locationId,
+            occurred_at: now,
+            actor_employee_id: approvedBy,
+            device_id: actor.deviceId,
+            action: 'MANAGER_OVERRIDE_USED',
+            target_type: 'payment',
+            target_id: paymentId,
+            reason: null,
+            details: JSON.stringify({
+              overrideId: approval.overrideId,
+              permission: 'CUSTOMER_CREDIT',
+            }),
+            request_id: null,
+          })
+          .execute();
+        const kind = RECORDED.CUSTOMER_CREDIT;
+        await this.postPayment(trx, locationId, {
+          kind,
+          actor,
+          key,
+          commandId,
+          paymentId,
+          orderId: order.id,
+          orderRevision,
+          amount,
+          tendered: null,
+          changeCents: null,
+          now,
+        });
+        // After the payment row: the ledger's own rule reads it to check this entry.
+        const entryId = await writeCreditUse(trx, this.ids, {
+          locationId,
+          customerId: file.customerId,
+          orderId: order.id,
+          paymentId,
+          amountCents: amount,
+          now,
+        });
+        await this.reviseForMoney(
+          trx,
+          order,
+          {
+            type: kind.event,
+            paymentId,
+            amountCents: amount,
+            capturedCents: capturedAfter,
+            totalCents: total,
+          },
+          actor,
+          now,
+        );
+        const result: RecordedCustomerCreditResult = {
+          paymentId,
+          orderId: order.id,
+          orderRevision,
+          amountCents: amount,
+          remainingCents,
+          balanceCents: subtract(cents(file.balanceCents), amount),
+        };
+        await this.saveCommand(trx, locationId, {
+          id: commandId,
+          key,
+          hash,
+          type: 'RECORD_TENDER',
+          request,
+          result,
+          actor,
+          now,
+        });
+        await OutboxQueue.enqueue(trx, {
+          id: this.ids.next(),
+          locationId,
+          topic: `money.${locationId}`,
+          eventType: 'tender.recorded',
+          payload: { commandId, paymentId, orderId: order.id, orderRevision },
+          availableAt: now,
+        });
+        // Whose credit, how much, and who approved: ids and cents only. No name and no free
+        // text, because the audit log outlives a customer's erasure.
+        await trx
+          .insertInto('audit_logs')
+          .values({
+            id: this.ids.next(),
+            location_id: locationId,
+            occurred_at: now,
+            actor_employee_id: actor.employeeId,
+            device_id: actor.deviceId,
+            action: 'CUSTOMER_CREDIT_USED',
+            target_type: 'payment',
+            target_id: paymentId,
+            reason: null,
+            details: JSON.stringify({
+              orderId: order.id,
+              customerId: file.customerId,
+              entryId,
+              amountCents: amount,
+              approvedBy,
+              overrideId: approval.overrideId,
+            }),
+            request_id: null,
+          })
+          .execute();
+        return result;
+      });
+    } catch (error) {
+      // The ledger's own balance rule refused the entry: a race lost in spite of the lock.
+      // Nothing was saved (one transaction); the terminal is told what the file holds now.
+      if (error instanceof CreditLedgerRefusal) {
+        const balanceCents = await creditBalance(this.db, locationId, error.customerId);
+        if (balanceCents < request.amountCents) throw new CreditPaymentError('SHORT', balanceCents);
+      }
+      throw error;
+    }
   }
 
   /**
@@ -377,29 +870,42 @@ export class TenderStore {
     raw: unknown,
     context: TenderContext & {
       canRefund: boolean;
-      approval?: { overrideId: string; sessionId: string; challenge: string };
+      approval?: TenderApproval;
     },
   ): Promise<UndoneTenderResult> {
     if (!context.canRecord) throw new TenderError('FORBIDDEN');
     if (!context.canRefund && context.approval === undefined) throw new TenderError('FORBIDDEN');
     const { overrideId: _spent, ...request } = UndoTenderRequestSchema.parse(raw);
     if (!context.key.trim() || context.key.length > 512) throw new TenderError('KEY_REUSED');
-    const actor = context.actor;
-    const key = `tender-undo:${createHash('sha256').update(context.key).digest('hex')}`;
+    return this.undoWith(locationId, request, {
+      actor: context.actor,
+      key: context.key,
+      authority: context.canRefund
+        ? { by: 'REFUND' }
+        : { by: 'APPROVAL', approval: context.approval },
+    });
+  }
+
+  /**
+   * One undo, in its own transaction. `authority` says who allowed it: the session's REFUND,
+   * a manager's approval (spent here), or, for a payment by customer credit on an order just
+   * cancelled, the hub itself (`returnCreditAfterCancel`).
+   */
+  private undoWith(
+    locationId: string,
+    request: Omit<UndoTenderRequest, 'overrideId'>,
+    by: { actor: TenderContext['actor']; key: string; authority: UndoAuthority },
+  ): Promise<UndoneTenderResult> {
+    const { actor, authority } = by;
+    const key = `tender-undo:${createHash('sha256').update(by.key).digest('hex')}`;
     const hash = createHash('sha256').update(JSON.stringify({ request, actor })).digest('hex');
     return this.db.transaction().execute(async (trx) => {
-      const locked = await trx
-        .selectFrom('orders')
-        .select('revision')
-        .where('location_id', '=', locationId)
-        .where('id', '=', request.orderId)
-        .forUpdate()
-        .executeTakeFirst();
-      if (!locked) throw new TenderError('NOT_FOUND');
+      const locked = { revision: await this.lockOrder(trx, locationId, request.orderId) };
       // M6-T11: cash handed back comes out of the register; its drawer is found before the
-      // location is locked (RegisterStore.hold).
+      // location is locked (RegisterStore.hold). The hub's own return of customer credit
+      // after a cancel hands nothing over, so it holds no drawer.
       const drawer: HeldDrawer | null =
-        request.reason === 'MONEY_RETURNED'
+        request.reason === 'MONEY_RETURNED' && authority.by !== 'CANCELLED_ORDER'
           ? await RegisterStore.hold(trx, locationId, actor)
           : null;
       await trx
@@ -408,12 +914,7 @@ export class TenderStore {
         .where('id', '=', locationId)
         .forNoKeyUpdate()
         .executeTakeFirstOrThrow();
-      const prior = await trx
-        .selectFrom('money_commands')
-        .select(['command_hash', 'result'])
-        .where('location_id', '=', locationId)
-        .where('command_key', '=', key)
-        .executeTakeFirst();
+      const prior = await this.savedCommand(trx, locationId, key);
       if (prior) {
         if (prior.command_hash !== hash) throw new TenderError('KEY_REUSED');
         return UndoneTenderResultSchema.parse(prior.result);
@@ -442,19 +943,39 @@ export class TenderStore {
         .where('revision', '=', locked.revision)
         .executeTakeFirstOrThrow();
       const order = OrderSnapshotSchema.parse(row.snapshot);
+      // ADR-0019: a payment by customer credit is undone like a counter payment (it has no
+      // shift); its credit goes back on the file it came from.
+      const credit = payment.tender_type === 'CUSTOMER_CREDIT';
       const counter =
         payment.reverses_payment_id === null &&
         payment.shift_id === null &&
-        (payment.tender_type === 'CASH' || payment.tender_type === 'CARD_EXTERNAL');
+        (payment.tender_type === 'CASH' || payment.tender_type === 'CARD_EXTERNAL' || credit);
       const driverCash =
         payment.reverses_payment_id === null &&
         payment.shift_id !== null &&
         payment.tender_type === 'CASH';
+      // How this kind is written, by its own name: never "cash, otherwise card".
+      const kind =
+        payment.tender_type === 'CARD_PRESENT' ? null : RECORDED_ROW[payment.tender_type];
       if (
         !(counter || driverCash) ||
+        kind === null ||
         !order.quote.ok ||
         ['DRAFT', 'COMPLETED'].includes(order.fulfillmentStatus) ||
         !['PAID', 'PARTIALLY_PAID'].includes(order.paymentStatus)
+      )
+        throw new TenderError('NOT_UNDOABLE');
+      // The file the credit came from: the payment's own USE entry. Without it (the customer
+      // was erased since) there is nowhere to put the credit back, and nothing is undone.
+      const creditCustomer = credit ? await creditPaidBy(trx, payment.id) : undefined;
+      if (credit && creditCustomer === undefined) throw new TenderError('NOT_UNDOABLE');
+      // The return after a cancel is the hub's own step, allowed without REFUND or a PIN only
+      // because nothing is handed over a counter: it puts a customer's own credit back on
+      // their file, on an order whose cancel was itself authorized. So it is only ever a
+      // payment by customer credit, on a cancelled order, as money given back.
+      if (
+        authority.by === 'CANCELLED_ORDER' &&
+        !(credit && order.fulfillmentStatus === 'CANCELLED' && request.reason === 'MONEY_RETURNED')
       )
         throw new TenderError('NOT_UNDOABLE');
       // Q-81: cash a driver collected comes back out of the register drawer, so only once the
@@ -488,8 +1009,8 @@ export class TenderStore {
         throw new TenderError('DRIVER_SETTLED');
       const now = this.clock.now();
       let approvedBy = actor.employeeId;
-      if (!context.canRefund) {
-        const a = context.approval;
+      if (authority.by === 'APPROVAL') {
+        const a = authority.approval;
         const used =
           a === undefined
             ? undefined
@@ -544,7 +1065,7 @@ export class TenderStore {
           sourceId: reversalId,
           reason: `Recorded payment undone: ${request.reason}`,
           postings: [
-            { account: { kind: cash ? 'REGISTER_CASH' : 'EXTERNAL_CARD' }, deltaCents: minus },
+            { account: { kind: kind.account }, deltaCents: minus },
             { account: { kind: 'ORDER_CLEARING' }, deltaCents: amount },
           ],
         },
@@ -575,6 +1096,17 @@ export class TenderStore {
           captured_at: now,
         })
         .execute();
+      // ADR-0019: the credit is back on the customer's file: the ledger's RETURN entry for
+      // this reversal row (written after it: the ledger's own rule reads the row).
+      if (creditCustomer !== undefined)
+        await writeCreditReturn(trx, this.ids, {
+          locationId,
+          customerId: creditCustomer,
+          orderId: order.id,
+          paymentId: reversalId,
+          amountCents: amount,
+          now,
+        });
       // M6-T11: cash handed back comes out of the register.
       if (cash && request.reason === 'MONEY_RETURNED')
         await RegisterStore.requestOpen(trx, this.ids, {
@@ -625,7 +1157,7 @@ export class TenderStore {
         paymentId: payment.id,
         orderId: order.id,
         orderRevision,
-        tender: cash ? 'CASH' : 'CREDIT',
+        tender: kind.tender,
         amountCents: amount,
       };
       await trx
@@ -663,7 +1195,10 @@ export class TenderStore {
             amountCents: amount,
             reason: request.reason,
             approvedBy,
-            overrideId: context.canRefund ? null : (context.approval?.overrideId ?? null),
+            overrideId:
+              authority.by === 'APPROVAL' ? (authority.approval?.overrideId ?? null) : null,
+            // ADR-0019: taken back by the hub right after the order was cancelled.
+            ...(authority.by === 'CANCELLED_ORDER' ? { afterCancel: true } : {}),
           }),
           request_id: null,
         })
@@ -681,12 +1216,109 @@ export class TenderStore {
   }
 
   /**
+   * ADR-0019: right after a cancel is committed (before the sale or after it), the hub takes
+   * back every payment by customer credit still standing on that order, through the undo
+   * above, as money given back, in the name of the person who cancelled.
+   *
+   * No new approval and no REFUND permission, on purpose: nothing is handed over a counter,
+   * only the customer's own credit goes back on their file, and the cancel that leads here
+   * was itself authorized (a manager, or a manager's PIN). `undoWith` refuses this authority
+   * for anything but a payment by customer credit on a cancelled order, so it cannot be used
+   * to take back cash or a card record.
+   *
+   * One transaction per payment. A payment that cannot be put back stays standing and is
+   * reported in `failed` for the caller to log (the kind of failure only): the order's
+   * Payment sheet still lists it, and the day's close waits for it as for any money held on a
+   * cancelled order. Asked again, it finds only what is still standing.
+   */
+  async returnCreditAfterCancel(
+    locationId: string,
+    orderId: string,
+    actor: TenderContext['actor'],
+  ): Promise<{
+    returned: { paymentId: string; reversalId: string; amountCents: number }[];
+    failed: { paymentId: string; reason: string }[];
+  }> {
+    const standing = await this.db
+      .selectFrom('payments as p')
+      .innerJoin('orders as o', 'o.id', 'p.order_id')
+      .select('p.id')
+      .where('p.location_id', '=', locationId)
+      .where('p.order_id', '=', orderId)
+      .where('o.fulfillment_status', '=', 'CANCELLED')
+      .where('p.tender_type', '=', 'CUSTOMER_CREDIT')
+      .where('p.reverses_payment_id', 'is', null)
+      .where(sql<boolean>`NOT EXISTS(SELECT 1 FROM payments r WHERE r.reverses_payment_id = p.id)`)
+      .orderBy('p.order_revision')
+      .orderBy('p.id')
+      .execute();
+    const returned: { paymentId: string; reversalId: string; amountCents: number }[] = [];
+    const failed: { paymentId: string; reason: string }[] = [];
+    for (const payment of standing) {
+      try {
+        const undone = await this.returnOne(locationId, orderId, payment.id, actor);
+        if (undone !== null)
+          returned.push({
+            paymentId: undone.paymentId,
+            reversalId: undone.reversalId,
+            amountCents: undone.amountCents,
+          });
+      } catch (error) {
+        failed.push({
+          paymentId: payment.id,
+          reason: error instanceof TenderError ? error.kind : 'ERROR',
+        });
+      }
+    }
+    return { returned, failed };
+  }
+
+  /**
+   * One payment by credit of a cancelled order, taken back at the order's revision as it
+   * stands. Each return moves the revision on, and so can anything else: a stale revision
+   * is read again a few times before it counts as a failure. Null when somebody undid the
+   * payment meanwhile (nothing left to do).
+   */
+  private async returnOne(
+    locationId: string,
+    orderId: string,
+    paymentId: string,
+    actor: TenderContext['actor'],
+  ): Promise<UndoneTenderResult | null> {
+    for (let attempt = 1; ; attempt += 1) {
+      const order = await this.db
+        .selectFrom('orders')
+        .select('revision')
+        .where('location_id', '=', locationId)
+        .where('id', '=', orderId)
+        .executeTakeFirstOrThrow();
+      try {
+        return await this.undoWith(
+          locationId,
+          { paymentId, orderId, expectedRevision: order.revision, reason: 'MONEY_RETURNED' },
+          {
+            actor,
+            key: `cancel:${paymentId}:${this.ids.next()}`,
+            authority: { by: 'CANCELLED_ORDER' },
+          },
+        );
+      } catch (error) {
+        if (error instanceof TenderError && error.kind === 'ALREADY_UNDONE') return null;
+        if (!(error instanceof TenderError && error.kind === 'CONFLICT') || attempt >= 3)
+          throw error;
+      }
+    }
+  }
+
+  /**
    * Q-81: why an order that left the shop may not be re-opened and cancelled, or null. The
    * cancel moves no money; the payment record undoes each payment next, so every payment
    * still on the order must be one that can be undone there (a whole counter Cash or Credit
-   * record, or driver cash of a driver already cashed out). Read-only; the cancel's own
-   * write is refused if anything changes meanwhile, because every money write revises the
-   * order (a shift once cashed out stays so).
+   * record, or driver cash of a driver already cashed out). A payment by customer credit is
+   * no reason to refuse (ADR-0019): the hub puts it back itself right after the cancel
+   * (`returnCreditAfterCancel`). Read-only; the cancel's own write is refused if anything
+   * changes meanwhile, because every money write revises the order (a shift once cashed out
+   * stays so).
    */
   async cancelAfterSaleRefusal(
     locationId: string,
@@ -725,7 +1357,16 @@ export class TenderStore {
     // Driver cash is undone from the drawer, so only once its driver is cashed out (Q-81).
     for (const p of live)
       if (p.shift_id !== null && !(await shiftSettled(this.db, p.shift_id))) return 'DRIVER_CASH';
-    if (live.some((p) => p.tender_type !== 'CASH' && p.tender_type !== 'CARD_EXTERNAL'))
+    // ADR-0019: a payment by customer credit is put back by the hub itself after the cancel,
+    // so it is no reason to refuse. Any kind not listed here still is.
+    if (
+      live.some(
+        (p) =>
+          p.tender_type !== 'CASH' &&
+          p.tender_type !== 'CARD_EXTERNAL' &&
+          p.tender_type !== 'CUSTOMER_CREDIT',
+      )
+    )
       return 'CARD_READER';
     // Money already given back by refund can only be refunded further on a completed sale.
     const refunded = await this.db
@@ -806,6 +1447,11 @@ export class TenderStore {
         sql<boolean>`EXISTS(SELECT 1 FROM driver_cash_states d WHERE d.shift_id=p.shift_id AND d.settled_at IS NOT NULL)`.as(
           'settled',
         ),
+        // ADR-0019: a payment by credit still has the entry that says whose file it came off
+        // (gone once that customer is erased: the credit then has nowhere to go back to).
+        sql<boolean>`EXISTS(SELECT 1 FROM customer_credit_entries u WHERE u.payment_id=p.id AND u.kind='USE')`.as(
+          'credit_entry',
+        ),
       ])
       .where('p.location_id', '=', locationId)
       .where('p.order_id', '=', orderId)
@@ -854,13 +1500,17 @@ export class TenderStore {
     // a completed order whose payments were all recorded at the counter or collected in cash
     // by a driver. Cash a driver still holds is given back off that driver's hand-in (Q-89);
     // anything else comes from the register, once every driver on the order is cashed out.
+    // ADR-0019: a payment by customer credit beside them does not stop a refund of the Cash
+    // or Credit part; it is never refunded itself (`canRefund` below).
     const refundableSale =
       order.fulfillment_status === 'COMPLETED' &&
       ['PAID', 'PARTIALLY_REFUNDED'].includes(order.payment_status) &&
       rows.every(
         (r) =>
           (r.shift_id === null &&
-            (r.tender_type === 'CASH' || r.tender_type === 'CARD_EXTERNAL')) ||
+            (r.tender_type === 'CASH' ||
+              r.tender_type === 'CARD_EXTERNAL' ||
+              r.tender_type === 'CUSTOMER_CREDIT')) ||
           (r.shift_id !== null && r.tender_type === 'CASH'),
       );
     const allInTheDrawer = rows.every((r) => r.shift_id === null || r.settled);
@@ -890,24 +1540,34 @@ export class TenderStore {
         const history = corrections.filter((c) => c.payment_id === r.id);
         const returned = refunds.filter((x) => x.payment_id === r.id);
         const refundedCents = returned.reduce((n, x) => n + x.amount_cents, 0);
-        const undoable = (counter || driverUndo) && !r.undone && open && history.length === 0;
+        // ADR-0019: a payment by customer credit is undone like a counter payment, for any
+        // of the reasons, while the ledger still says whose credit it was. Never refunded.
+        const byCredit = r.tender_type === 'CUSTOMER_CREDIT';
+        const creditUndo = byCredit && r.shift_id === null && r.credit_entry;
+        const undoable =
+          (counter || creditUndo || driverUndo) && !r.undone && open && history.length === 0;
         // Cash still in the driver's hand: only as cash (a payment corrected to Credit is not).
         const heldByDriver =
           driverCash && !r.settled && (history.at(-1)?.to_tender ?? 'CASH') === 'CASH';
         const canRefund =
+          !byCredit &&
           refundableSale &&
           (heldByDriver || allInTheDrawer) &&
           !r.undone &&
           refundedCents < r.amount_cents;
         const refundsFromDriver = canRefund && heldByDriver;
+        // Each kind by its own name: a payment by customer credit is never listed as Credit,
+        // as a card on the reader, or as Cash.
         const originalTender =
           r.tender_type === 'CARD_PRESENT'
             ? 'CARD_READER'
             : r.tender_type === 'CARD_EXTERNAL'
               ? 'CREDIT'
-              : r.shift_id === null
-                ? 'CASH'
-                : 'DRIVER_CASH';
+              : r.tender_type === 'CUSTOMER_CREDIT'
+                ? 'CUSTOMER_CREDIT'
+                : r.shift_id === null
+                  ? 'CASH'
+                  : 'DRIVER_CASH';
         return {
           paymentId: r.id,
           tender: history.at(-1)?.to_tender ?? originalTender,
@@ -935,7 +1595,7 @@ export class TenderStore {
           canUndo: undoable,
           // TenderStore.undo's reason rule: driver cash only as money given back (Q-81).
           undoReasons: undoable
-            ? counter
+            ? counter || creditUndo
               ? ['WRONG_BUTTON', 'NOT_PAID', 'MONEY_RETURNED']
               : ['MONEY_RETURNED']
             : [],

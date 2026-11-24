@@ -27,6 +27,7 @@ const KIND: Readonly<Record<Payment['tender'], string>> = {
   CREDIT: 'Credit card',
   DRIVER_CASH: 'Cash collected by the driver',
   CARD_READER: 'Card on the reader',
+  CUSTOMER_CREDIT: 'Customer credit',
 };
 
 const REASONS: readonly { reason: TenderUndoReason; label: string; help: string }[] = [

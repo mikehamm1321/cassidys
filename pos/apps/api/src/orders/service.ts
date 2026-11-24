@@ -640,13 +640,39 @@ export class OrderService {
     });
   }
 
-  cancel(
+  async cancel(
     orderId: string,
     request: CancelOrderRequest,
     principal: StaffPrincipal,
     ctx: OrderCommandContext = {},
+    hooks: CancelHooks = {},
   ): Promise<OrderSnapshot> {
-    return this.once(orderId, ctx, () => this.cancelNow(orderId, request, principal, ctx));
+    const saved = await this.once(orderId, ctx, () =>
+      this.cancelNow(orderId, request, principal, ctx),
+    );
+    await this.afterCancel(saved, principal, hooks);
+    return saved;
+  }
+
+  /**
+   * ADR-0019: right after a cancel is committed (before the sale or after it, and also when
+   * a replayed request finds it already saved), the route's step for what the hub can put
+   * back by itself: payments by customer credit go back on the customer's file. The cancel
+   * stands whatever that step does; it reports its own failures. The order it revises is
+   * read again by the route: this answers the cancel's own revision.
+   */
+  private async afterCancel(
+    saved: OrderSnapshot,
+    principal: StaffPrincipal,
+    hooks: CancelHooks,
+  ): Promise<void> {
+    if (hooks.afterCancel === undefined || saved.fulfillmentStatus !== 'CANCELLED') return;
+    try {
+      await hooks.afterCancel(saved, principal);
+    } catch {
+      // The cancel is saved. A payment that was not put back stays on the order's Payment
+      // sheet, and the day's close waits for it.
+    }
   }
 
   private async cancelNow(
@@ -682,18 +708,22 @@ export class OrderService {
    * Q-81 (owner, 2026-11-22): a manager re-opens and cancels an order that has left the shop
    * or is completed. Manager approval always: ORDER_CANCEL held, or a manager's PIN for exactly
    * this order, revision and reason. `refuse` is the hub's money and day check (the route's),
-   * run before asking for a manager. Moves no money: the payment record does that next.
+   * run before asking for a manager. Moves no money: the payment record does that next
+   * (ADR-0019: except a payment by customer credit, which the hub puts back right after,
+   * see `afterCancel`).
    */
-  cancelAfterSale(
+  async cancelAfterSale(
     orderId: string,
     request: CancelOrderRequest,
     principal: StaffPrincipal,
     ctx: OrderCommandContext = {},
     hooks: CancelAfterSaleHooks = {},
   ): Promise<OrderSnapshot> {
-    return this.once(orderId, ctx, () =>
+    const saved = await this.once(orderId, ctx, () =>
       this.cancelAfterSaleNow(orderId, request, principal, ctx, hooks),
     );
+    await this.afterCancel(saved, principal, hooks);
+    return saved;
   }
 
   private async cancelAfterSaleNow(
@@ -1812,8 +1842,18 @@ function settledFree(
   return status;
 }
 
+/** What a cancel route supplies for the step right after the cancel is saved. */
+export interface CancelHooks {
+  /**
+   * ADR-0019: called once the cancel is committed, with the cancelled order and who
+   * cancelled it. Puts back what needs no person (payments by customer credit). The cancel
+   * stands whatever it does, so it handles and reports its own failures.
+   */
+  afterCancel?: (cancelled: OrderSnapshot, principal: StaffPrincipal) => Promise<void>;
+}
+
 /** What the cancel-after-sale route supplies: the hub's money/day refusal and an approver lookup. */
-export interface CancelAfterSaleHooks {
+export interface CancelAfterSaleHooks extends CancelHooks {
   /** Throws an ApiError when the order's money or day forbids the cancel (Q-81). */
   refuse?: (current: OrderSnapshot) => Promise<void>;
   /** The manager who gave an unspent approval; undefined when there is none. */

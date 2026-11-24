@@ -10,10 +10,12 @@ import { z } from 'zod';
  * never below zero. A manager's PIN approves each grant, each removal, and each time credit
  * pays for an order.
  *
- * On an order it is a PAYMENT (the owner, 2026-11-24: "Full payment"): a third recorded
- * tender beside Cash and Credit (`RecordedTenderSchema`, CUSTOMER_CREDIT). The price and the
- * tax are those of the full order; the credit pays part or all of the total. No change is
- * given and nothing goes in the cash drawer.
+ * On an order it is a PAYMENT (the owner, 2026-11-24: "Full payment"): a third kind of
+ * recorded payment beside Cash and Credit, with its own request (`tender.ts`,
+ * `RecordCustomerCreditRequestSchema`; `RecordedTenderSchema` stays Cash or Credit, since a
+ * refund and a correction name that one). The price and the tax are those of the full order;
+ * the credit pays part or all of the total. No change is given and nothing goes in the cash
+ * drawer.
  *
  * The rules in full: docs/specifications/CUSTOMER_CREDITS.md.
  */
