@@ -426,7 +426,17 @@ export function PizzaBuilder({
                 disabled={sizeSoldOut(candidate, state.sizeKey) && scopeItem !== candidate.id}
                 selected={scopeItem === candidate.id}
                 onPress={() => {
-                  dispatch({ type: 'pizza', itemId: candidate.id });
+                  // A toggle: a tap on the chosen specialty takes it off (the plain pizza).
+                  // A plain pizza has nothing to take off, so Minus goes out with it: the
+                  // grid offers toppings to add again instead of standing empty.
+                  if (
+                    mode === 'minus' &&
+                    scopeItem === candidate.id &&
+                    candidate.id !== view.baseItem.id &&
+                    !sizeSoldOut(view.baseItem, state.sizeKey)
+                  )
+                    setMode('normal');
+                  dispatch({ type: 'tapPizza', itemId: candidate.id });
                 }}
               />
             )),
@@ -563,8 +573,9 @@ export function PizzaBuilder({
       setMode((current) => (current === next ? 'normal' : next));
     };
     // A whole pizza's specialties stay on their page when one is picked (it stays in sight,
-    // as on SP-1). On a split pizza a pick goes back to the first page, where the section
-    // tiles show it and the next section is one tap away. A new size or mode starts over.
+    // as on SP-1), and when it is tapped off again. On a split pizza a pick (or taking one
+    // off) goes back to the first page, where the section tiles show it and the next section
+    // is one tap away. A new size or mode starts over.
     const specialtyPageKey = `${state.sizeKey}|${state.style ?? ''}|${state.scope}|${mode}|${state.style === null ? '' : scopeItem}`;
     const pageKey = `${state.sizeKey}|${state.style ?? ''}|${state.scope}|${scopeItem}|${mode}|${forcedGroup?.id ?? ''}`;
 
@@ -913,7 +924,7 @@ export function PizzaBuilder({
                     disabled={sizeSoldOut(candidate, state.sizeKey) && scopeItem !== candidate.id}
                     selected={scopeItem === candidate.id}
                     onPress={() => {
-                      dispatch({ type: 'pizza', itemId: candidate.id });
+                      dispatch({ type: 'tapPizza', itemId: candidate.id });
                     }}
                   />
                 ))}
