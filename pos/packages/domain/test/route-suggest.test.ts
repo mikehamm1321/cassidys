@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as fc from 'fast-check';
 import {
+  milesApartText,
   straightLineMeters,
   suggestRoutes,
   type RouteOrder,
@@ -87,7 +88,7 @@ describe('route suggestion fixtures (hand-worked)', () => {
         stops: [1, 2],
         spread: 800,
         wait: 0,
-        reason: 'same direction, 0.8 km apart',
+        reason: 'same direction, 0.5 miles apart',
       },
     ]);
   });
@@ -106,10 +107,24 @@ describe('route suggestion fixtures (hand-worked)', () => {
     const orders = [order(1, grid(1, 0)), order(2, grid(3.5, 0))];
     expect(brief(run(orders))).toEqual([alone(1), alone(2)]);
     expect(brief(run(orders, { maxSpreadMeters: 3000 }))).toEqual([
-      { kind: 'RUN', stops: [1, 2], spread: 2500, wait: 0, reason: 'same direction, 2.5 km apart' },
+      {
+        kind: 'RUN',
+        stops: [1, 2],
+        spread: 2500,
+        wait: 0,
+        reason: 'same direction, 1.6 miles apart',
+      },
     ]);
   });
 
+  it('N-9: says how far apart in miles with one decimal, a mile singular', () => {
+    // 1609.344 m to the mile, worked by hand.
+    expect(milesApartText(800)).toBe('0.5 miles apart');
+    expect(milesApartText(1609)).toBe('1.0 mile apart');
+    expect(milesApartText(3218.688)).toBe('2.0 miles apart');
+    expect(milesApartText(0)).toBe('0.0 miles apart');
+    expect(milesApartText(1000)).not.toMatch(/km/);
+  });
   it('7: a cluster of four with a cap of three leaves the farthest one alone', () => {
     // All at 2 km north; east offsets #1 0, #2 +0.3, #3 -0.5, #4 +0.9. Seed #1 (lowest number).
     // From #1: #2 0.3, #3 0.5, #4 0.9 -> take #2. Then worst distance to {#1,#2}:
@@ -128,7 +143,7 @@ describe('route suggestion fixtures (hand-worked)', () => {
         stops: [2, 1, 3],
         spread: 800,
         wait: 0,
-        reason: 'same direction, 0.8 km apart',
+        reason: 'same direction, 0.5 miles apart',
       },
       alone(4),
     ]);
@@ -144,8 +159,20 @@ describe('route suggestion fixtures (hand-worked)', () => {
       order(4, grid(2, 0.9)),
     ];
     expect(brief(run(cluster, { maxStops: 2 }))).toEqual([
-      { kind: 'RUN', stops: [1, 2], spread: 300, wait: 0, reason: 'same direction, 0.3 km apart' },
-      { kind: 'RUN', stops: [3, 4], spread: 1400, wait: 0, reason: 'same direction, 1.4 km apart' },
+      {
+        kind: 'RUN',
+        stops: [1, 2],
+        spread: 300,
+        wait: 0,
+        reason: 'same direction, 0.2 miles apart',
+      },
+      {
+        kind: 'RUN',
+        stops: [3, 4],
+        spread: 1400,
+        wait: 0,
+        reason: 'same direction, 0.9 miles apart',
+      },
     ]);
   });
 
@@ -172,7 +199,13 @@ describe('route suggestion fixtures (hand-worked)', () => {
         wait: 0,
         reason: 'address not located, send alone',
       },
-      { kind: 'RUN', stops: [2, 3], spread: 200, wait: 0, reason: 'same direction, 0.2 km apart' },
+      {
+        kind: 'RUN',
+        stops: [2, 3],
+        spread: 200,
+        wait: 0,
+        reason: 'same direction, 0.1 miles apart',
+      },
     ]);
   });
 
@@ -185,7 +218,7 @@ describe('route suggestion fixtures (hand-worked)', () => {
         stops: [10, 11],
         spread: 500,
         wait: 0,
-        reason: 'same direction, 0.5 km apart',
+        reason: 'same direction, 0.3 miles apart',
       },
       alone(12),
     ]);
@@ -200,7 +233,13 @@ describe('route suggestion fixtures (hand-worked)', () => {
       order(3, grid(1, -0.5), { promisedAt: null, placedAt: time('19:45') }),
     ];
     expect(brief(run(orders, { maxStops: 2 }))).toEqual([
-      { kind: 'RUN', stops: [2, 3], spread: 500, wait: 0, reason: 'same direction, 0.5 km apart' },
+      {
+        kind: 'RUN',
+        stops: [2, 3],
+        spread: 500,
+        wait: 0,
+        reason: 'same direction, 0.3 miles apart',
+      },
       alone(1),
     ]);
   });
@@ -213,7 +252,13 @@ describe('route suggestion fixtures (hand-worked)', () => {
       order(2, grid(1, -0.3), { promisedAt: time('20:10') }),
     ];
     expect(brief(run(orders))).toEqual([
-      { kind: 'RUN', stops: [2, 1], spread: 600, wait: 0, reason: 'same direction, 0.6 km apart' },
+      {
+        kind: 'RUN',
+        stops: [2, 1],
+        spread: 600,
+        wait: 0,
+        reason: 'same direction, 0.4 miles apart',
+      },
     ]);
   });
 
@@ -232,7 +277,7 @@ describe('route suggestion fixtures (hand-worked)', () => {
         stops: [1, 2],
         spread: 400,
         wait: 4,
-        reason: 'same direction, 0.4 km apart, wait about 4 min',
+        reason: 'same direction, 0.2 miles apart, wait about 4 min',
       },
       { kind: 'NOT_READY', stops: [3], spread: 0, wait: 10, reason: 'not ready yet' },
       { kind: 'NOT_READY', stops: [4], spread: 0, wait: null, reason: 'not ready yet' },
@@ -250,7 +295,13 @@ describe('route suggestion fixtures (hand-worked)', () => {
       order(3, grid(-1, 0, town)),
     ];
     expect(brief(run(orders, {}, town))).toEqual([
-      { kind: 'RUN', stops: [1, 2], spread: 1400, wait: 0, reason: 'same direction, 1.4 km apart' },
+      {
+        kind: 'RUN',
+        stops: [1, 2],
+        spread: 1400,
+        wait: 0,
+        reason: 'same direction, 0.9 miles apart',
+      },
       alone(3),
     ]);
   });

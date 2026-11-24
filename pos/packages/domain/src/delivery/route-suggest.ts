@@ -41,6 +41,18 @@ export interface SuggestedRun {
 const EARTH_RADIUS_METERS = 6371008.8;
 const MINUTE_MS = 60_000;
 
+/** A statute mile in metres, as the zone matcher uses. */
+const METERS_PER_MILE = 1609.344;
+
+/**
+ * N-9: how far apart a run's stops are, for the dispatcher, in miles with one decimal (the
+ * shop is in California): "0.5 miles apart", "1.0 mile apart".
+ */
+export function milesApartText(meters: number): string {
+  const miles = (meters / METERS_PER_MILE).toFixed(1);
+  return `${miles} ${miles === '1.0' ? 'mile' : 'miles'} apart`;
+}
+
 /** Straight-line distance in whole meters (rounded so ties compare exactly). */
 export function straightLineMeters(a: RoutePosition, b: RoutePosition): number {
   const rad = Math.PI / 180;
@@ -222,7 +234,7 @@ export function suggestRoutes(input: {
             orderIds: route.map((o) => o.id),
             spreadMeters: spread,
             waitMinutes: wait,
-            reason: `same direction, ${(spread / 1000).toFixed(1)} km apart${waitNote}`,
+            reason: `same direction, ${milesApartText(spread)}${waitNote}`,
           },
     );
   }

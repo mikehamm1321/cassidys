@@ -1,6 +1,12 @@
 import { createHash } from 'node:crypto';
 import { sql } from 'kysely';
-import { addressCacheKey, systemIdGen, type Clock, type IdGen } from '@cassidys/domain';
+import {
+  addressCacheKey,
+  addressCacheKeysForErasure,
+  systemIdGen,
+  type Clock,
+  type IdGen,
+} from '@cassidys/domain';
 import { CUSTOMER_MESSAGE_RETENTION_DAYS, type CustomerExport } from '@cassidys/contracts';
 import type { Db } from '../db';
 import { OutboxQueue } from '../outbox/queue';
@@ -597,7 +603,10 @@ export class PrivacyStore {
         DELETE FROM incoming_calls WHERE location_id = ${locationId}
           AND caller ->> 'phone' = ANY(${phones}::text[])`.execute(trx);
     }
-    const hashes = addresses.map(addressHash);
+    // N-9: the street key and the older key with the unit, so a row an older hub stored for
+    // this customer's flat goes too. A street key is shared by every unit of the building, so
+    // a neighbour's cached position goes with it (looked up again on their next delivery).
+    const hashes = addresses.flatMap(erasureHashes);
     if (hashes.length > 0)
       await trx
         .deleteFrom('geocode_cache')
@@ -627,27 +636,32 @@ export class PrivacyStore {
   }
 }
 
-/** The geocode cache key of a stored address (the writer: geocode-cache.ts + addressCacheKey). */
-function addressHash(a: {
+interface StoredAddress {
   line1: string;
   line2: string;
   city: string;
   region: string;
   postal_code: string;
   country: string;
-}): string {
-  return createHash('sha256')
-    .update(
-      addressCacheKey({
-        line1: a.line1,
-        line2: a.line2,
-        city: a.city,
-        region: a.region,
-        postalCode: a.postal_code,
-        country: a.country,
-      }),
-    )
-    .digest('hex');
+}
+const geocodingFields = (a: StoredAddress) => ({
+  line1: a.line1,
+  line2: a.line2,
+  city: a.city,
+  region: a.region,
+  postalCode: a.postal_code,
+  country: a.country,
+});
+const sha256 = (key: string) => createHash('sha256').update(key).digest('hex');
+
+/** The geocode cache key of a stored address (the writer: geocode-cache.ts + addressCacheKey). */
+function addressHash(a: StoredAddress): string {
+  return sha256(addressCacheKey(geocodingFields(a)));
+}
+
+/** Every cache key a stored answer for the address may be under (addressCacheKeysForErasure). */
+function erasureHashes(a: StoredAddress): string[] {
+  return addressCacheKeysForErasure(geocodingFields(a)).map(sha256);
 }
 
 /** One line of the erasure register file. */

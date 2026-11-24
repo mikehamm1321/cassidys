@@ -629,6 +629,72 @@ describe.skipIf(!base)('customer privacy: export and erase (M10-T08)', () => {
     expect(ai).toEqual([{ caller_name: null, caller_phone: null }]);
   });
 
+  // N-9 (review B2): the cache key has no unit now. Erasure removes the street row, the row a
+  // hub before N-9 stored with the unit, and nothing else.
+  it('erasing a customer with a flat removes its map lookups under the new and the old key', async () => {
+    const id = systemIdGen.next();
+    const flat = {
+      line1: '88 Synthetic Flats Road',
+      line2: 'Apt 4',
+      city: 'Watsonville',
+      region: 'CA',
+      postalCode: '95076',
+      country: 'US',
+    };
+    await new CustomerStore(db, clock, systemIdGen).save({
+      id,
+      locationId,
+      expectedVersion: 0,
+      key: `fixture-${id}`,
+      actor: { deviceId: staff.deviceId, employeeId: staff.owner.employeeId },
+      details: {
+        name: 'Flat Person',
+        notes: '',
+        flags: [],
+        phones: [{ id: systemIdGen.next(), label: 'Cell', number: '+18315550193', primary: true }],
+        addresses: [
+          { id: systemIdGen.next(), label: 'Home', ...flat, instructions: '', primary: true },
+        ],
+      },
+    });
+    const cache = new PgGeocodeCache(db, locationId);
+    const record = {
+      provider: 'synthetic',
+      storage: 'PERMANENT_ALLOWED' as const,
+      lookedUpAt: clock.now().toISOString(),
+      freshUntil: new Date(clock.now().getTime() + 86_400_000).toISOString(),
+      result: {
+        kind: 'MATCH' as const,
+        coordinates: { latitude: 36.91, longitude: -121.75 },
+        precision: 'ROOFTOP' as const,
+      },
+    };
+    // Written out by hand: the key a hub before N-9 used, with the unit in second place.
+    const oldKey = JSON.stringify([
+      '88 synthetic flats road',
+      'apt 4',
+      'watsonville',
+      'ca',
+      '95076',
+      'us',
+    ]);
+    const otherStreet = addressCacheKey({ ...flat, line1: '90 Synthetic Flats Road' });
+    await cache.put(addressCacheKey(flat), record);
+    await cache.put(oldKey, record);
+    await cache.put(otherStreet, record);
+    expect(addressCacheKey(flat)).not.toBe(oldKey);
+    expect(await cache.get(addressCacheKey({ ...flat, line2: 'Apt 9' }))).toBeDefined();
+    const erased = await post(
+      `/v1/customers/${id}/erase`,
+      { reason: 'CUSTOMER_REQUEST' },
+      staff.owner.headers,
+    );
+    expect(erased.statusCode).toBe(200);
+    expect(await cache.get(addressCacheKey(flat))).toBeUndefined();
+    expect(await cache.get(oldKey)).toBeUndefined();
+    expect(await cache.get(otherStreet)).toBeDefined();
+  });
+
   it('the sweep keeps a stale map lookup for an address a customer still has', async () => {
     const id = await customer('Map Person', '+18315550191');
     const stored = (await new CustomerStore(db, clock, systemIdGen).get(locationId, id))?.details

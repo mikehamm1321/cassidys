@@ -271,7 +271,7 @@ describe.skipIf(!base)('route suggestions (read-only, dispatch board rights)', (
           ],
           spreadMeters: 400,
           waitMinutes: 0,
-          reason: 'same direction, 0.4 km apart',
+          reason: 'same direction, 0.2 miles apart',
         },
         {
           kind: 'ALONE',

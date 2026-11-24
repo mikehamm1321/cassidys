@@ -1,6 +1,7 @@
 import {
   dropOrder,
   metersApart,
+  milesApartText,
   sameDirection,
   straightLineMeters,
   suggestRoutes,
@@ -162,7 +163,7 @@ export function planDispatch(input: {
       for (const b of members) if (a !== b) spread = Math.max(spread, metersApart(a, b));
     return {
       wait,
-      reason: `same direction, ${(spread / 1000).toFixed(1)} km apart${waitNote}`,
+      reason: `same direction, ${milesApartText(spread)}${waitNote}`,
     };
   };
 

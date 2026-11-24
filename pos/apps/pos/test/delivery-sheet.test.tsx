@@ -133,29 +133,118 @@ it.each(['OUTSIDE', 'AMBIGUOUS', 'BLOCKED'] as const)(
 
 // Owner, 2026-11-14: "a bland simple line saying outside of the delivery area, it needs to
 // have a red x or something as soon as the address is selected".
+// N-9 (review A1): the shop refusing is OUTSIDE (outside every zone, or inside a no-delivery
+// cut-out) or a customer it has marked "no delivery"; every other BLOCKED reason is a lookup or
+// setup matter and gets no red alert (the cases below).
 it.each([
-  ['OUTSIDE', { status: 'OUTSIDE' }],
-  ['BLOCKED', { status: 'BLOCKED', reason: 'NO_DELIVERY' }],
-] as const)('%s: a red alert says we do not deliver there, first on the sheet', (_, verdict) => {
+  ['OUTSIDE', { status: 'OUTSIDE' }, 'Outside the delivery area.'],
+  [
+    'BLOCKED',
+    { status: 'BLOCKED', reason: 'NO_DELIVERY' },
+    'This customer is marked no delivery. Offer pickup, or ask a manager.',
+  ],
+] as const)(
+  '%s: a red alert says we do not deliver there, first on the sheet',
+  (_, verdict, line) => {
+    const base = snapshot();
+    if (!base.delivery) throw new Error('Missing evidence');
+    base.delivery.eligibility = verdict;
+    const actions = callbacks();
+    render(<DeliverySheet order={localFromSnapshot(base)} {...actions} />);
+    const dialog = screen.getByRole('dialog');
+    const alert = within(dialog).getByRole('alert', { name: 'We do not deliver to this address' });
+    expect(alert.className).toContain('pos-delivery-refused');
+    // The X is a picture for sighted staff; the words carry the meaning for everyone.
+    expect(alert.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(within(alert).getByText(/Tell the customer/)).toBeTruthy();
+    // First thing in the details, above the address itself.
+    const details = dialog.querySelector('.pos-delivery-details');
+    expect(details?.firstElementChild).toBe(alert);
+    // Pickup is the way forward, so it is the main action; the order cannot go on as delivery.
+    const pickup = within(dialog).getByRole('button', { name: 'Change to pickup' });
+    expect(pickup.className).toContain('ui-button-primary');
+    fireEvent.click(pickup);
+    expect(actions.onPickup).toHaveBeenCalledOnce();
+    // The heading line agrees with the alert, and the pin is the refused one.
+    expect(within(dialog).getByText(line)).toBeTruthy();
+    expect(dialog.textContent).not.toContain('Inside an area the shop does not deliver to');
+    expect(dialog.querySelector('.pos-map-row')?.className).toContain('pos-status-refused');
+  },
+);
+
+// N-9 (review A1): what the hub's message under it says, for each reason it can give.
+const HUB_MESSAGES = {
+  CUSTOMER_REQUIRED: 'Select a customer and delivery address.',
+  ADDRESS_REQUIRED: 'Select a saved delivery address.',
+  NO_DELIVERY:
+    'This customer is marked no delivery. Choose pickup or ask a manager to review the customer profile.',
+  ZONE_CONFIGURATION: 'Delivery areas need configuration. Ask a manager or choose pickup.',
+  ADDRESS_UNRESOLVED: 'The saved address could not be matched to a delivery area.',
+  IMPRECISE_LOCATION: 'The address location is not precise enough to confirm delivery.',
+  LOCATION_UNRESOLVED: 'Address lookup is unavailable or unresolved. Choose pickup or try again.',
+  INVALID_LOCATION: 'The saved address location needs to be checked again.',
+} as const;
+it.each([
+  ['CUSTOMER_REQUIRED', 'No customer selected yet. Select the customer and their address.'],
+  ['ADDRESS_REQUIRED', 'No delivery address selected yet. Select one to check delivery.'],
+  [
+    'ZONE_CONFIGURATION',
+    'The delivery area is not set up correctly. Ask a manager, or offer pickup.',
+  ],
+  [
+    'ADDRESS_UNRESOLVED',
+    'The address could not be matched to a delivery area. Check the street, city and ZIP.',
+  ],
+  [
+    'IMPRECISE_LOCATION',
+    'The address could not be pinned to the building. Check the house number, or offer pickup.',
+  ],
+  [
+    'LOCATION_UNRESOLVED',
+    'The address could not be located. Check the street and number, or try again.',
+  ],
+  [
+    'INVALID_LOCATION',
+    'The saved location for this address needs checking. Press Check address again.',
+  ],
+] as const)('BLOCKED %s says what is true, not that the shop does not deliver', (reason, line) => {
   const base = snapshot();
   if (!base.delivery) throw new Error('Missing evidence');
-  base.delivery.eligibility = verdict;
-  const actions = callbacks();
-  render(<DeliverySheet order={localFromSnapshot(base)} {...actions} />);
+  base.delivery.eligibility = { status: 'BLOCKED', reason };
+  base.quote = {
+    ok: false,
+    errors: [{ code: 'DELIVERY_UNRESOLVED', message: HUB_MESSAGES[reason], suggestions: [] }],
+  };
+  render(<DeliverySheet order={localFromSnapshot(base)} {...callbacks()} />);
   const dialog = screen.getByRole('dialog');
-  const alert = within(dialog).getByRole('alert', { name: 'We do not deliver to this address' });
-  expect(alert.className).toContain('pos-delivery-refused');
-  // The X is a picture for sighted staff; the words carry the meaning for everyone.
-  expect(alert.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
-  expect(within(alert).getByText(/Tell the customer/)).toBeTruthy();
-  // First thing in the details, above the address itself.
-  const details = dialog.querySelector('.pos-delivery-details');
-  expect(details?.firstElementChild).toBe(alert);
-  // Pickup is the way forward, so it is the main action; the order cannot go on as delivery.
-  const pickup = within(dialog).getByRole('button', { name: 'Change to pickup' });
-  expect(pickup.className).toContain('ui-button-primary');
-  fireEvent.click(pickup);
-  expect(actions.onPickup).toHaveBeenCalledOnce();
+  expect(within(dialog).getByText(line)).toBeTruthy();
+  // The hub's own message is still shown under it.
+  expect(within(dialog).getByText(HUB_MESSAGES[reason])).toBeTruthy();
+  expect(dialog.textContent).not.toMatch(/do(es)? not deliver/i);
+  expect(
+    within(dialog).queryByRole('alert', { name: 'We do not deliver to this address' }),
+  ).toBeNull();
+  expect(dialog.querySelector('.pos-delivery-refused')).toBeNull();
+  // The pin is not drawn as refused.
+  expect(dialog.querySelector('.pos-map-row')?.className).toContain('pos-status-delivery');
+  // Delivery cannot go on, so pickup is still the main action.
+  expect(within(dialog).getByRole('button', { name: 'Change to pickup' }).className).toContain(
+    'ui-button-primary',
+  );
+});
+
+it('with no address chosen, an old BLOCKED verdict reads as "no address yet"', () => {
+  const base = snapshot();
+  if (!base.customer || !base.delivery) throw new Error('Missing fixture');
+  const { address: _address, ...customer } = base.customer;
+  base.customer = customer;
+  base.delivery.eligibility = { status: 'BLOCKED', reason: 'LOCATION_UNRESOLVED' };
+  render(<DeliverySheet order={localFromSnapshot(base)} {...callbacks()} />);
+  const dialog = screen.getByRole('dialog');
+  expect(
+    within(dialog).getByText('No delivery address selected yet. Select one to check delivery.'),
+  ).toBeTruthy();
+  expect(dialog.textContent).not.toMatch(/do(es)? not deliver|could not be located/i);
 });
 
 it('an address inside the area has no alert and pickup stays a quiet button', () => {

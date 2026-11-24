@@ -1,4 +1,4 @@
-import type { AddressLocation, OrderCustomer } from '@cassidys/contracts';
+import type { AddressLocation, OrderCustomer, OrderSnapshot } from '@cassidys/contracts';
 import { Button, Sheet } from '@cassidys/ui';
 import { useMapConfig, usePublishedDeliveryArea } from '../api/maps';
 import { MapPanel } from '../maps/MapPanel';
@@ -91,6 +91,31 @@ function DeliveryMap({
   );
 }
 
+type BlockedReason = Extract<
+  NonNullable<NonNullable<OrderSnapshot['delivery']>['eligibility']>,
+  { status: 'BLOCKED' }
+>['reason'];
+
+/**
+ * N-9 (review A1): the Delivery check line for each reason the hub can block delivery. None of
+ * them says the shop does not deliver there (only OUTSIDE may), and each agrees with the hub's
+ * message shown under it (OrderService delivery messages) and says what the cashier does next.
+ */
+const BLOCKED_LINES: Record<BlockedReason, string> = {
+  CUSTOMER_REQUIRED: 'No customer selected yet. Select the customer and their address.',
+  ADDRESS_REQUIRED: 'No delivery address selected yet. Select one to check delivery.',
+  NO_DELIVERY: 'This customer is marked no delivery. Offer pickup, or ask a manager.',
+  ZONE_CONFIGURATION: 'The delivery area is not set up correctly. Ask a manager, or offer pickup.',
+  ADDRESS_UNRESOLVED:
+    'The address could not be matched to a delivery area. Check the street, city and ZIP.',
+  IMPRECISE_LOCATION:
+    'The address could not be pinned to the building. Check the house number, or offer pickup.',
+  LOCATION_UNRESOLVED:
+    'The address could not be located. Check the street and number, or try again.',
+  INVALID_LOCATION:
+    'The saved location for this address needs checking. Press Check address again.',
+};
+
 /** Displays only the hub's saved evidence and amounts. Mutations use the parent order client. */
 export function DeliverySheet({
   order,
@@ -115,15 +140,19 @@ export function DeliverySheet({
   const deliveryFee = quote?.ok ? quote.fees.find((fee) => fee.kind === 'DELIVERY') : undefined;
   const draft = !order.snapshot || order.snapshot.fulfillmentStatus === 'DRAFT';
   const location = delivery?.location;
-  // The hub says the shop does not go there: outside every zone, or inside a no-delivery shape.
-  // Only about the address now on the order: an older verdict kept after the customer was
-  // changed to one with no address is not "we do not deliver to this address".
-  const refused =
-    address !== undefined &&
-    (eligibility?.status === 'OUTSIDE' || eligibility?.status === 'BLOCKED');
-  // No address to deliver to (or one the shop does not go to): the order can only go on as
-  // pickup or dine-in, so those are the main actions (owner, 2026-11-14).
-  const noWay = refused || (confirmed && address === undefined);
+  // The hub says the shop does not go there: outside every zone, or inside a no-delivery shape
+  // (both are OUTSIDE). Only about the address now on the order: an older verdict kept after the
+  // customer was changed to one with no address is not "we do not deliver to this address".
+  // A BLOCKED answer is not a refusal of the address (N-9, review A1): the lookup failed, the
+  // address is missing or imprecise, or the area is misconfigured. The one exception is a
+  // customer the shop has marked "no delivery": that is the shop refusing, and it keeps the red
+  // alert it had before (lead, 2026-11-24: the earlier test pinned it on purpose).
+  const flagged = eligibility?.status === 'BLOCKED' && eligibility.reason === 'NO_DELIVERY';
+  const refused = address !== undefined && (eligibility?.status === 'OUTSIDE' || flagged);
+  const blocked = address !== undefined && eligibility?.status === 'BLOCKED';
+  // No address to deliver to (or one the shop does not or cannot go to now): the order can only
+  // go on as pickup or dine-in, so those are the main actions (owner, 2026-11-14).
+  const noWay = refused || blocked || (confirmed && address === undefined);
   return (
     <Sheet
       open
@@ -231,13 +260,15 @@ export function DeliverySheet({
               </>
             ) : (
               <p>
-                {eligibility?.status === 'OUTSIDE'
-                  ? 'Outside the delivery area.'
-                  : eligibility?.status === 'BLOCKED'
-                    ? 'Inside an area the shop does not deliver to.'
-                    : eligibility?.status === 'AMBIGUOUS'
-                      ? 'Delivery areas overlap; a manager needs to correct the configuration.'
-                      : 'Delivery is not confirmed.'}
+                {address === undefined
+                  ? BLOCKED_LINES.ADDRESS_REQUIRED
+                  : eligibility?.status === 'OUTSIDE'
+                    ? 'Outside the delivery area.'
+                    : eligibility?.status === 'BLOCKED'
+                      ? BLOCKED_LINES[eligibility.reason]
+                      : eligibility?.status === 'AMBIGUOUS'
+                        ? 'Delivery areas overlap; a manager needs to correct the configuration.'
+                        : 'Delivery is not confirmed.'}
               </p>
             )}
             {quote && !quote.ok && (

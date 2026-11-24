@@ -114,3 +114,20 @@ there; spending is the owner's decision (H-SPEND).
   fraction of that.
 - Follow-ups: Q-68 (the owner's switches); the Mapbox adapter sits in `apps/api` beside the
   Twilio provider rather than in `packages/integrations` as GEOCODING.md first planned.
+
+## Update 2026-11-24 (N-9, after the maps review)
+
+- A stored "no match" or "ambiguous" answer is asked again after one day; a located address
+  keeps the year (`geocodeFreshForSeconds`, packages/domain).
+- The stored-lookup cache key leaves out the unit (line 2), which is never sent to Mapbox:
+  every flat of one building is one paid lookup. An address without a unit keeps its old
+  key; a row stored with a unit is no longer read (one more lookup, then swept as an orphan
+  once stale). No migration. Erasing a customer removes both the new and the old key.
+- Order saves share one lookup service per hub, so two terminals saving one new address at
+  once make one paid lookup.
+- At start-up the hub logs a warning, and opens a Support incident, when the published
+  delivery area needs stored positions (a circle, a drawn shape or a cut-out) and no stored
+  lookup is built; and logs a warning when the paid lookup key is also the map key.
+- The delivery sheet no longer says "the shop does not deliver to" for a lookup, setup or
+  customer problem; only an address outside the area says so.
+- Route suggestions say miles, not kilometres.
