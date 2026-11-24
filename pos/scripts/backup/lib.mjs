@@ -53,9 +53,12 @@ export function detectRunner(container = process.env.PG_CONTAINER ?? 'cassidys-p
 /** Build argv for a client tool under the chosen runner. */
 function command(runner, tool, args, conn, stdinMode) {
   if (runner.kind === 'native') {
+    // A tool is a path (the real case) or [command, ...leadingArgs] (tests run fake tools as
+    // `node fake-script`, which spawns the same on Windows and Linux).
+    const [cmd, ...lead] = [runner.tools?.[tool] ?? tool].flat();
     return {
-      cmd: runner.tools?.[tool] ?? tool,
-      args,
+      cmd,
+      args: [...lead, ...args],
       env: { ...process.env, PGPASSWORD: conn.password },
     };
   }

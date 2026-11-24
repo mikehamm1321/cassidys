@@ -117,18 +117,24 @@ describe('which log files can hold the window', () => {
 function memoryFs(files: Record<string, { text: string; mtimeMs?: number }>, chunk = 7) {
   const opened: string[] = [];
   const written: Record<string, string> = {};
+  // The code under test joins paths with node:path (backslashes on Windows, where the hub
+  // runs); the files below are written with '/', so both separators mean the same here.
+  const norm = (p: string) => p.replace(/\\/g, '/');
   const fs: DiagnoseFs = {
-    list: (dir) =>
-      Object.keys(files)
+    list: (rawDir) => {
+      const dir = norm(rawDir);
+      return Object.keys(files)
         .filter((p) => p.startsWith(`${dir}/`) && !p.slice(dir.length + 1).includes('/'))
-        .map((p) => p.slice(dir.length + 1)),
-    stat: (path) => {
-      const f = files[path];
+        .map((p) => p.slice(dir.length + 1));
+    },
+    stat: (rawPath) => {
+      const f = files[norm(rawPath)];
       return f === undefined
         ? undefined
         : { size: Buffer.byteLength(f.text), mtimeMs: f.mtimeMs ?? 0 };
     },
-    chunks: async function* (path, start) {
+    chunks: async function* (rawPath, start) {
+      const path = norm(rawPath);
       opened.push(path);
       const bytes = Buffer.from(files[path]?.text ?? '');
       for (let i = start; i < bytes.length; i += chunk) {
@@ -137,7 +143,7 @@ function memoryFs(files: Record<string, { text: string; mtimeMs?: number }>, chu
       }
     },
     writeAtomic: (path, text) => {
-      written[path] = text;
+      written[norm(path)] = text;
     },
   };
   return { fs, opened, written };

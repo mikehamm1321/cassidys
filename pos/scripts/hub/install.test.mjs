@@ -139,7 +139,11 @@ test(
         '-Once',
       ]);
       assert.equal(r.status, 0, r.stderr);
-      assert.equal(readFileSync(log, 'utf8').trim(), `stop file: ${stop} exists: false`);
+      // Node may also log that the repo has no .env; only the program's own line is compared.
+      const lines = readFileSync(log, 'utf8')
+        .split(/\r?\n/)
+        .filter((l) => l.startsWith('stop file:'));
+      assert.deepEqual(lines, [`stop file: ${stop} exists: false`]);
       assert.equal(existsSync(join(dir, 'hub.hold')), false);
     } finally {
       rmSync(dir, { recursive: true, force: true });

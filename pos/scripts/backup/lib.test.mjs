@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
-  chmodSync,
   existsSync,
   mkdtempSync,
   readdirSync,
@@ -23,9 +22,9 @@ const conn = { user: 'u', password: 'p', host: 'localhost', port: '5432', databa
 
 function fakeTool(dir, name, body) {
   const file = join(dir, name);
-  writeFileSync(file, `#!/usr/bin/env node\n${body}\n`);
-  chmodSync(file, 0o755);
-  return file;
+  // No shebang or chmod: Windows cannot spawn a script, so the tool is `node <file>`.
+  writeFileSync(file, `${body}\n`);
+  return [process.execPath, file];
 }
 function withDir(fn) {
   const dir = mkdtempSync(join(tmpdir(), 'cassidys-lib-test-'));
