@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { maskCardNumbers } from './card-numbers';
+import { CUSTOMER_CREDIT_ORDER_MAX_CENTS } from './customer-credit';
 import {
   ChannelSchema,
   FulfillmentTypeSchema,
@@ -77,6 +78,15 @@ export const CartSchema = z.object({
         reason: z.string().min(1),
       }),
     ])
+    .optional(),
+  /**
+   * Credit from the customer's own file to take off this order (ADR-0019): up to this many
+   * cents. Staff only, and each time it is put on or raised a manager's PIN approves it; the
+   * hub checks the file holds that much. The engine takes it last of the discounts and never
+   * more than the food and drink still to pay for, so no change is ever owed.
+   */
+  customerCredit: z
+    .object({ cents: z.number().int().min(1).max(CUSTOMER_CREDIT_ORDER_MAX_CENTS) })
     .optional(),
 });
 export type Cart = z.infer<typeof CartSchema>;

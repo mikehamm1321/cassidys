@@ -1165,6 +1165,25 @@ export interface Database {
     created_at: Timestamp;
     seq: Generated<number>;
   };
+  /** ADR-0019: the customer credit ledger (GRANT, REMOVE, USE, RETURN); append-only. */
+  customer_credit_entries: {
+    id: string;
+    location_id: string;
+    customer_id: string;
+    kind: 'GRANT' | 'REMOVE' | 'USE' | 'RETURN';
+    /** Signed whole cents (bigint in the database: read through `Number`). */
+    cents: number;
+    order_id: string | null;
+    order_revision: number | null;
+    reason: string | null;
+    employee_id: string | null;
+    approved_by_employee_id: string | null;
+    override_id: string | null;
+    device_id: string | null;
+    request_key: string | null;
+    created_at: Timestamp;
+    seq: Generated<number>;
+  };
   /** M8-T07: order texts to a customer, one per (order, kind); a durable send queue. */
   customer_messages: {
     id: string;

@@ -148,7 +148,12 @@ export const AiCartLineSchema = CartLineSchema.extend({
  * staff decision and coupons wait for the owner's coupon rules (Q-05), so an agent can
  * send neither; unknown fields are refused.
  */
-export const AiCartSchema = CartSchema.omit({ manualDiscount: true, couponCodes: true })
+export const AiCartSchema = CartSchema.omit({
+  manualDiscount: true,
+  couponCodes: true,
+  // ADR-0019: a customer's credit is put on an order by staff, with a manager's PIN.
+  customerCredit: true,
+})
   .extend({ lines: z.array(AiCartLineSchema).min(1).max(200) })
   .strict();
 

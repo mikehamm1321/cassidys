@@ -116,6 +116,7 @@ export const OrderLineInputSchema = CartLineSchema.required({ lineId: true });
 export type OrderLineInput = z.infer<typeof OrderLineInputSchema>;
 
 const ManualDiscountSchema = CartSchema.shape.manualDiscount.unwrap();
+const CustomerCreditOnOrderSchema = CartSchema.shape.customerCredit.unwrap();
 
 // ---- Event bodies (what a client sends; the hub adds the envelope) ------------
 
@@ -144,6 +145,8 @@ export const AdjustmentAppliedSchema = z.object({
   adjustment: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('COUPON'), code: z.string().min(1).max(32) }),
     z.object({ kind: z.literal('MANUAL'), discount: ManualDiscountSchema }),
+    // ADR-0019: put the customer's credit on the order, or change how much (replaces it).
+    z.object({ kind: z.literal('CUSTOMER_CREDIT'), credit: CustomerCreditOnOrderSchema }),
   ]),
 });
 export const AdjustmentRemovedSchema = z.object({
@@ -151,6 +154,7 @@ export const AdjustmentRemovedSchema = z.object({
   adjustment: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('COUPON'), code: z.string().min(1).max(32) }),
     z.object({ kind: z.literal('MANUAL') }),
+    z.object({ kind: z.literal('CUSTOMER_CREDIT') }),
   ]),
 });
 /** "No ranch": decline (or restore) a complimentary item the order earns (menu.complimentary). */
