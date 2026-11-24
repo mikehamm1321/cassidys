@@ -237,6 +237,19 @@ test(
       // kysely_migration is what makes the hub run them again, and they are IF NOT EXISTS.
       // A later migration that adds a table or a column must be undone here too, and one
       // that replaces a function or a check: those run their own down() SQL, newest first.
+      // ADR-0019's three migrations (2026-11-24). 2026112403 only replaces the close's guard
+      // with CREATE OR REPLACE and its guard still takes every older close, so running it again
+      // on the restored copy is the same as running it the first time: it is left in place
+      // (its down() is built from parts that downSql cannot read). 2026112402's down() puts
+      // back the payment checks and functions; then the credit ledger of 2026112401, which has
+      // no down() on purpose (credit is never dropped by a rollback), is removed by hand here.
+      await q(old, downSql('2026112402_customer_credit_tender'));
+      await q(
+        old,
+        `drop table customer_credit_entries;
+         drop function customer_credit_entry_rules(), customer_credit_delete_only_on_erasure();
+         update roles set permissions = permissions - 'CUSTOMER_CREDIT'`,
+      );
       for (const name of [
         // Q-89's driver cash entry: its down() puts back the checks and functions before it.
         '2026112303_cash_returned_by_driver',
