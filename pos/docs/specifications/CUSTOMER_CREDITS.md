@@ -4,19 +4,26 @@ The owner, 2026-11-24: "for credits on customer files, I want the system to trac
 them with manager codes, for example a burnt pizza they get a credit on their account. Manager
 password approves credit, selects dollar amount, then to apply manager code to apply."
 
+And, to the five decisions put to him (Q-108 to Q-112): **"Full payment, limit $100 or custom
+with manager code approval, everything else you decided is fine. Approved."**
+
 Decision record: `docs/decisions/ADR-0019-customer-credits.md`. Shapes:
-`packages/contracts/src/customer-credit.ts`. Table:
-`packages/database/migrations/2026112401_customer_credits.ts`. Open questions: Q-108 to Q-112.
+`packages/contracts/src/customer-credit.ts`. Ledger table:
+`packages/database/migrations/2026112401_customer_credits.ts`. Payments in general:
+`PAYMENTS_SPEC.md`, "Recorded payments: Cash and Credit".
 
 ## 1. What it is
 
 A credit is dollars kept on a customer's file, in whole cents. The file shows what is there
-now and every change: who gave it, which manager approved, why, and which orders used it.
+now and every change: who gave it, which manager approved, why, and which orders it paid for.
 
-It is not a gift card (gift cards stay out, Q-24), not loyalty points, and not a way to pay:
-on an order it comes off like a discount. "Customer credits (refund or review)" in the
-accounting export (`ACCOUNTING_EXPORT.md`) is a different thing: money taken beyond what an
-order owes.
+On an order a credit is a **way to pay**, beside Cash and Credit: the price and the tax are
+those of the full order, and the credit pays part or all of the total. A $12.00 credit on a
+$21.89 pizza: tax on $21.89, total $24.02, $12.00 paid by credit, $12.02 still to pay.
+
+It is not a gift card (gift cards stay out, Q-24), not loyalty points, and not a discount.
+"Customer credits (refund or review)" in the accounting export (`ACCOUNTING_EXPORT.md`) is a
+different thing: money taken beyond what an order owes.
 
 ## 2. The ledger
 
@@ -27,32 +34,44 @@ when the customer is erased). The balance is the sum of a customer's rows.
 |---|---|---|---|
 | GRANT | + | a manager gives credit | a manager's PIN, an amount, a reason |
 | REMOVE | − | a manager takes credit back off the file | a manager's PIN, an amount, a reason |
-| USE | − | an order that has been sent takes credit | (the PIN was given when it was put on the order) |
-| RETURN | + | that order gives credit back | nothing: it follows the order |
+| USE | − | a payment by credit is recorded on an order | a manager's PIN, on the payment |
+| RETURN | + | that payment is taken back (undone, or the order was cancelled) | what the undo needs |
 
-The database refuses: a balance below zero; an order returning more than it used; an order
-using two customers' credit; a second row for the same request; a second change for the same
-order revision.
+The database refuses: a balance below zero (it takes the customer's row lock first, so two
+terminals cannot both spend the same credit); a USE or RETURN row that does not match its
+payment row (a payment by customer credit, the same order, the same amount with the sign
+turned); an order returning more than it used; an order using two customers' credit; a second
+row for one request, one approval or one payment row.
 
 ## 3. A manager's PIN, every time
 
 The permission is `CUSTOMER_CREDIT` (managers and the owner). The hub asks for a holder's PIN
-on every grant, every removal, and every time credit is put on an order or raised, **whoever
-is signed in**: a manager at their own terminal types their PIN too. The approval is the
-existing one (POST /v1/auth/override): it is bound to the exact change (who, how much, why),
-lasts 90 seconds, works once, and names the manager.
+on every grant, every removal and every payment by credit, **whoever is signed in**: a manager
+at their own terminal types their PIN too. The approval is the existing one
+(POST /v1/auth/override): it is bound to the exact change, lasts 90 seconds, works once, and
+names the manager.
 
-The order at the terminal: the amount and the reason are entered first, then the PIN. The PIN
-sheet says what is being approved ("$12.00 credit for Dana R."), so the manager approves an
-amount they can see.
+At the terminal the amount (and for a grant the reason) is entered first, then the PIN. The
+PIN sheet says what is being approved ("$12.00 credit for Dana R."), so the manager approves
+an amount they can see. Without an approval the hub answers 403 `PERMISSION_DENIED` with
+details `{ permission: 'CUSTOMER_CREDIT', overridable: true, challenge, ... }`; the challenge
+is `sha256(canonicalJson({ permission: 'CUSTOMER_CREDIT', change }))` with `change`:
 
-Lowering the credit on an order, or taking it off, needs no PIN.
+| Action | `change` |
+|---|---|
+| give | `{ action: 'GRANT', customerId, cents, reason, orderId: orderId ?? null, overLimit }` |
+| remove | `{ action: 'REMOVE', customerId, cents, reason, orderId: null, overLimit: false }` |
+| pay | `{ action: 'PAY', orderId, expectedRevision, amountCents, dueCents }` |
 
 ## 4. Giving and removing
 
 - **Give:** POST /v1/customers/:customerId/credits `{ cents, reason, orderId? }`.
-  - `cents` from 1 to the hub's limit for one grant: `CUSTOMER_CREDIT_MAX_GRANT_CENTS`, default
-    10,000 ($100.00, Q-109); above it: 422 `CUSTOMER_CREDIT_OVER_LIMIT`.
+  - The usual limit for one grant is `CUSTOMER_CREDIT_MAX_GRANT_CENTS`, default 10,000
+    ($100.00). **Above it the grant is not refused** (the owner: "limit $100 or custom with
+    manager code approval"): the 403 that asks for the PIN carries `overLimit: true` and
+    `maxGrantCents`, the screens say "above the usual $100.00 limit", the approval is bound to
+    `overLimit`, and the audit row keeps it. One grant above $1,000.00
+    (`CUSTOMER_CREDIT_HARD_MAX_CENTS`) is refused as a typing mistake.
   - `reason`: 1 to 200 characters, the manager's words ("burnt pizza, order 1042").
   - `orderId`, optional: the order that went wrong; it must be an order of this customer.
 - **Remove:** POST /v1/customers/:customerId/credits/remove `{ cents, reason }`, never more
@@ -62,75 +81,108 @@ Lowering the credit on an order, or taking it off, needs no PIN.
   `CUSTOMER_CREDIT_REMOVED`) with the amount, the customer, who was signed in and who
   approved, and **never the reason text** (the audit log outlives a customer's erasure).
 - **Read:** GET /v1/customers/:customerId/credits (anyone who may see customers): the balance,
-  the newest 100 entries, the hub's limit for one grant.
+  the newest 100 entries, the usual limit for one grant.
 
-## 5. Putting credit on an order
+## 5. Paying with credit
 
-The cart carries `customerCredit: { cents }` ("up to this much"), put on, changed and taken off
-by order events (`AdjustmentApplied` / `AdjustmentRemoved`, kind `CUSTOMER_CREDIT`). One credit
-an order; putting it on again changes the amount.
+### The request
 
-The hub, on every create and revise:
+`POST /v1/tenders/customer-credit` (permission `PAYMENT_RECORD`, idempotent exactly as
+`POST /v1/tenders`, plus the PIN of section 3):
+`{ orderId, expectedRevision, amountCents, dueCents, overrideId? }`.
 
-1. **Staff only.** An order from the website, the phone agent or any integration can never
-   carry credit (403, as for manual discounts); their cart schemas refuse the field too.
-2. **A customer from the file.** No customer on the order: 422
-   `CUSTOMER_CREDIT_NEEDS_CUSTOMER`. The customer of an order that carries credit cannot be
-   changed or taken off: 409 `CUSTOMER_CREDIT_IN_USE` ("take the credit off first").
-3. **The PIN.** When a change puts credit on, or raises `cents` above what the saved order
-   had: an approval of `CUSTOMER_CREDIT` bound to that change, whoever is signed in.
-4. **Enough on the file.** `cents` may not be more than the balance plus what this order
-   already uses: 409 `CUSTOMER_CREDIT_SHORT` with `{ balanceCents }`. (For a draft this is a
-   courtesy check; the ledger decides when the order is sent.)
+- `dueCents` is always sent: the balance the terminal showed. `amountCents` is from 1 cent up
+  to it: a part of the balance, or all of it.
+- The hub records it only when the order is at that revision, `dueCents` is exactly its own
+  balance (the total less every payment row), the order has a customer from the file
+  (else 422 `CUSTOMER_CREDIT_NEEDS_CUSTOMER`), and that customer's file holds at least
+  `amountCents` (else 409 `CUSTOMER_CREDIT_SHORT` with `{ balanceCents }`).
+- The refusals of a recorded payment apply unchanged: `TENDER_CONFLICT`,
+  `TENDER_AMOUNT_MISMATCH`, `TENDER_ORDER_UNAVAILABLE` (draft, cancelled, completed, already
+  paid), `TENDER_CARD_PAYMENT_OPEN`, `TENDER_KEY_REUSED`. `TENDER_DRIVER_COLLECTS` does not
+  (that rule is about cash): a delivery may be paid by credit at the counter at any time
+  after it is sent, like Credit.
+- Answer: `{ paymentId, orderId, orderRevision, amountCents, remainingCents, balanceCents }`
+  (`balanceCents`: what is left on the customer's file).
+- The checks come in this order: the request's shape; the order and what is due; the
+  customer and the balance; **then** the PIN. No manager is asked to approve what would be
+  refused.
 
-### What it does to the price (the pricing engine, the one place)
+### What one payment by credit writes (one transaction)
 
-After automatic deals, combos, coupons and the manual discount; before fees and tax:
+1. the approval, spent (same session, same challenge, not expired, not used);
+2. the money command `RECORD_TENDER` (its request names `tender: 'CUSTOMER_CREDIT'`);
+3. a two-line journal: `CUSTOMER_CREDIT_REDEEMED` plus, `ORDER_CLEARING` minus; source
+   `CUSTOMER_CREDIT_RECORDED`;
+4. the payment row: `tender_type = 'CUSTOMER_CREDIT'`, no shift, no tendered or change
+   amounts, no tip, no provider;
+5. the ledger row: USE, minus the amount, `payment_id` = that payment row;
+6. the order event `OrderCustomerCreditRecorded` (shaped as `OrderExternalCardRecorded`) and
+   the new revision, PAID when the payments reach the total, else PARTIALLY_PAID;
+7. the outbox event the other tenders write, and an audit row `CUSTOMER_CREDIT_USED` (the
+   amount, the order, the customer, who was signed in, who approved).
 
-- the base is what is still to pay on the food and drink (the same base the manual discount
-  uses, after it);
-- applied = the smaller of `cents` and the base; spread over the lines as discounts are;
-- one adjustment: `{ id: 'customer-credit', kind: 'CUSTOMER_CREDIT', label: 'Customer credit',
-  cents: -applied }`. It is part of `discountCents`;
-- it never comes off the delivery fee, never off tax, never makes a total negative, and no
-  change is owed. With nothing to take it off, there is no adjustment and a warning says so;
-- it combines with any coupon or discount (it is the customer's own balance, not a second
-  offer);
-- tax is worked out on what is left, as for the shop's other discounts (**Q-108**).
+The cash drawer does not open. The kitchen is not told. The database checks the set at commit
+(the recorded-payment trigger, extended: the command, the journal with this account and
+source, the event, the whole-or-part rule, **and** the ledger row for this payment and this
+order's customer). A payment row of this kind without its ledger row cannot be committed, and
+the ledger's own trigger refuses a row without its payment.
 
-### When the credit is really taken
+### Taking it back
 
-- **A draft takes nothing.** The file's balance does not move while the order is being rung up.
-- **A live order** (sent; not a draft, not cancelled): in the same transaction as each saved
-  revision, the hub makes the ledger equal to what that revision's quote uses: a USE row for
-  more, a RETURN row for less, nothing when unchanged.
-- **Not enough when it is sent** (another order spent it meanwhile): the send is refused, 409
-  `CUSTOMER_CREDIT_SHORT` with what is left; nothing is saved.
-- **Cancelled** (before or after the sale): all of it goes back, in the cancel's transaction.
-- A refund of what the customer paid returns no credit (Q-110).
-- An order covered in full owes nothing and settles as COMPED, like any order discounted to
-  zero.
+- **Undo** (`POST /v1/tenders/undo`, its rules unchanged: PAYMENT_RECORD and REFUND, or a
+  manager's PIN; not on a completed order): the reversal row of the same kind with the amount
+  negative, the `TENDER_REVERSED` journal on `CUSTOMER_CREDIT_REDEEMED`, the event, the audit
+  row, **and a ledger RETURN row** for the reversal row. The customer has the credit again;
+  the order owes that amount again.
+- **Cancel** (before or after the sale): right after the cancel is committed the hub takes
+  back every payment by credit still standing on that order, through the same undo (reason
+  `MONEY_RETURNED`), as the person who cancelled, with no further PIN: nothing is handed over
+  a counter. Should that step fail, the cancel stands, the order's Payment sheet shows the
+  payment to undo by hand, and the day's close waits for it as it does for cash held on a
+  cancelled order. A cancel after the sale is not refused because the order was paid by
+  credit.
+- **Refund:** a refund of a Cash or Credit payment works as before on an order that also has
+  a payment by credit, and returns no credit. A payment by credit cannot itself be refunded
+  (the hub says to undo it or cancel the order).
+- **Correction** (Cash to Credit or back): never for a payment by credit.
 
-## 6. Where it shows
+## 6. The day's books
+
+- **Daily close:** one more line, "Customer credit" (payments by credit less the ones taken
+  back, that day), beside Cash, Credit and Online. It is not part of the shop's takings
+  (`shopNetCents`): no money came in. The database's check of a saved close learns the new
+  key.
+- **Operations report and its CSV:** its own tender row, "Customer credit".
+- **Journal export:** `CUSTOMER_CREDIT_REDEEMED` maps to its own account, "Customer credit
+  redeemed"; the export still balances and still refuses an account it does not know.
+- **Settlements** (the card batch against the Credit line): unchanged; a payment by credit is
+  never counted as a card.
+- **Driver cash:** a payment by credit lowers what the driver collects, as any payment does;
+  it is not in `creditCents` (that is cards).
+
+## 7. Where it shows
 
 - **Customer's file** (the customer sheet): the balance; "Add credit" (amount, reason, then the
-  PIN); the history, newest first; "Remove credit" for a manager's correction.
-- **Order screen:** no new control on the screen itself. Credit is put on from the existing
-  **Discounts** sheet (a tile that says what is on the file), and the ticket shows it with the
-  order's other discounts. Where the order's customer is shown, a short note says when there
-  is credit on the file, so it is not forgotten.
-- **Receipts:** "Customer credit" with the other pricing details, on the customer's receipt
-  and the driver's. Kitchen tickets and screens: nothing.
-- **Reports:** its own row among the discounts ("Customer credit").
-- **Away from the hub:** credit cannot be given, removed or put on an order (it needs the
-  balance and the approval); an order that already carries it keeps it.
+  PIN); "Remove credit"; the history, newest first.
+- **Order screen:** no new control on the screen itself. Where the order's customer is shown,
+  one line says when there is credit on the file.
+- **Paying:** in the pay sheet and in Finish & pay, "Customer credit" is offered beside Cash
+  and Credit when the order's customer has credit: the amount (the smaller of the balance and
+  what is due, or less), then the PIN. What is left is paid by Cash or Credit as a split is.
+- **The order's Payment sheet:** the payment is listed as "Customer credit" and can be undone
+  there.
+- **Receipts:** "Customer credit" with its amount among the payments, on the customer's
+  receipt and the driver's; the driver's receipt collects only what is still due.
+- **Away from the hub:** credit cannot be given, removed or used to pay; nothing is queued or
+  noted for later.
 
-## 7. Privacy
+## 8. Privacy
 
 A customer's export includes their credit entries. Erasing a customer deletes them; the
-adjustment stays on the de-identified order, as its other amounts do.
+payment rows stay with the de-identified order, as its other payments do.
 
-## 8. Not built
+## 9. Not built
 
-Expiry (Q-111), credit as a way to pay (Q-108), use on website or phone-agent orders, moving
-credit between customers, credit for anyone not on the file, a report of credits by manager.
+Expiry (Q-111: never), use on website or phone-agent orders, moving credit between customers,
+credit for anyone not on the file, a report of credits by manager, a refund back to credit.
