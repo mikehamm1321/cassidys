@@ -261,7 +261,10 @@ describe.skipIf(!base)('AI call transcripts and the AI order review (M7-T11)', (
       lines: [{ speaker: 'CALLER', text: 'my card is 5500 0000 0000 0004' }],
     });
     expect([different.statusCode, code(different)]).toEqual([409, 'AI_TRANSCRIPT_EXISTS']);
-    expect(different.body).not.toContain('5500');
+    // The card digits as a value of their own; an id in the answer may hold "5500" by chance
+    // (R-116).
+    expect(different.body).not.toMatch(/(?<![0-9A-Za-z.-])5500(?![0-9A-Za-z-])/);
+    expect(different.body).not.toContain('0000 0000');
     const count = await db.selectFrom('ai_transcripts').select('order_id').execute();
     expect(count.filter((r) => r.order_id === order.orderId)).toHaveLength(1);
   });
