@@ -227,10 +227,15 @@ describe('recording how an order was paid (M6-T06)', () => {
     await waitFor(() => {
       expect(within(sheet).queryByRole('button', { name: 'Exact $21.89' })).toBeNull();
     });
-    expect(hub.callsTo('GET', LIST)).toHaveLength(2);
+    // The sheet says "Asking the hub what is still due…" while its second read is on the way:
+    // wait for that read's answer before counting it (on a busy PC the line below was looked
+    // for a moment too early and the test failed, 2026-11-24; nothing it checks has changed).
     expect(
-      within(sheet).getByText('This delivery has left with its driver, who collects its cash.'),
+      await within(sheet).findByText(
+        'This delivery has left with its driver, who collects its cash.',
+      ),
     ).toBeTruthy();
+    expect(hub.callsTo('GET', LIST)).toHaveLength(2);
     expect(button(sheet, 'Credit').disabled).toBe(false);
   });
 
