@@ -114,7 +114,10 @@ describe.skipIf(!base)('print manager against PostgreSQL', () => {
       headers: staff.cashier.headers,
     });
     expect(reply.statusCode).toBe(200);
-    expect(reply.json()).toMatchObject({ state: 'down', message: 'Fake printer: Out of paper' });
+    expect(reply.json()).toMatchObject({
+      state: 'down',
+      message: 'Fake printer: Out of paper or cover open',
+    });
     expect(reply.body).not.toContain('127.0.0.1');
     expect(reply.body).not.toContain(foreignPrinter);
     const manager = await app.inject({

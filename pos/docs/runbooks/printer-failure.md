@@ -8,7 +8,7 @@ so the kitchen can keep cooking from the screen while a printer is fixed.
 - The **Printer** light in the header turns red (down) or amber (needs attention), with a banner
   under the header. The banner says what is wrong. It starts with the printer's own name as it
   was set up ("Kitchen" below):
-  - "Kitchen: Out of paper", "Cover open", "Offline", "Queue paused", "Printer error" (red);
+  - "Kitchen: Out of paper or cover open", "Cover open", "Offline", "Queue paused", "Printer error" (red);
   - "Kitchen: Paper low", or "N print jobs retrying; check printer and paper" (amber);
   - "N failed, N uncertain print jobs; ask a manager to check paper before retrying" (red);
   - "N print jobs waiting on disabled printers; ask a manager to check routing" (red): tickets
@@ -25,7 +25,7 @@ so the kitchen can keep cooking from the screen while a printer is fixed.
 1. **Paper, cover, power, cable.** Fix the printer itself. Jobs that had not started printing
    are retried by the hub on their own, a minute apart at most, for as long as it takes (a
    paper change no longer turns them failed). Meanwhile the light is red with the fault's name
-   ("Kitchen: Out of paper") when the printer reports what is wrong, or amber ("retrying")
+   ("Kitchen: Out of paper or cover open") when the printer reports what is wrong, or amber ("retrying")
    when it does not; it turns green when the tickets go through. A job only fails by itself
    when it can never print as set up (a broken ticket or a printer set up wrong).
    After an **uncertain** job the hub pauses that printer's queue for 15 seconds (longer if it

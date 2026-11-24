@@ -143,7 +143,7 @@ it('shows paper faults in the header and gives managers a direct recovery path',
     status: 200,
     body: {
       state: 'down',
-      message: 'Kitchen: Out of paper',
+      message: 'Kitchen: Out of paper or cover open',
       queued: 2,
       attention: 2,
       serverTime: new Date().toISOString(),
@@ -152,7 +152,7 @@ it('shows paper faults in the header and gives managers a direct recovery path',
   }));
   hub.on('GET', '/v1/printing', () => ({ status: 200, body: { printers: [], jobs: [] } }));
   await signIn();
-  expect(await screen.findByText('Kitchen: Out of paper')).toBeTruthy();
+  expect(await screen.findByText('Kitchen: Out of paper or cover open')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /Printer: Down/ }));
   expect(await screen.findByRole('heading', { name: 'Print manager' })).toBeTruthy();
 });

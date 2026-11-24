@@ -15,7 +15,9 @@ afterEach(cleanup);
 describe('the first line of a printer warning', () => {
   it('is the first thing the hub says, whole', () => {
     expect(printerAlertLine(LONG)).toBe(FIRST);
-    expect(printerAlertLine('Kitchen: Out of paper')).toBe('Kitchen: Out of paper');
+    expect(printerAlertLine('Kitchen: Out of paper or cover open')).toBe(
+      'Kitchen: Out of paper or cover open',
+    );
     expect(
       printerAlertLine(
         '3 tickets waiting to print, the oldest for 4 minutes. Check the printer and its paper; if every printer is waiting, restart the printing service.',
@@ -60,8 +62,8 @@ describe('the printer warning under the header', () => {
   });
 
   it('a short warning with nothing more to show has no Details for a cashier', () => {
-    render(<PrinterAlert message="Kitchen: Out of paper" />);
-    expect(screen.getByRole('alert').textContent).toContain('Kitchen: Out of paper');
+    render(<PrinterAlert message="Kitchen: Out of paper or cover open" />);
+    expect(screen.getByRole('alert').textContent).toContain('Kitchen: Out of paper or cover open');
     expect(screen.queryByRole('button')).toBeNull();
   });
 });

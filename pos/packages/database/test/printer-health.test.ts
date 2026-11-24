@@ -57,7 +57,7 @@ describe.skipIf(!base)('durable printer health and alerts', () => {
     await store.record(loc, printer, 'PAPER_OUT', clock.now());
     expect(await store.summary(loc)).toMatchObject({
       state: 'down',
-      message: 'Kitchen fake: Out of paper',
+      message: 'Kitchen fake: Out of paper or cover open',
     });
     clock.advanceMinutes(1);
     await store.record(loc, printer, 'READY', clock.now());
@@ -224,7 +224,7 @@ describe.skipIf(!base)('durable printer health and alerts', () => {
       const summary = await store.summary(s.location);
       expect(summary.state).toBe('down');
       expect(summary.message).toBe(
-        `Make line: Out of paper. Also: 1 ticket waiting to print, the oldest for less than 1 minute. ${action}`,
+        `Make line: Out of paper or cover open. Also: 1 ticket waiting to print, the oldest for less than 1 minute. ${action}`,
       );
     });
   });

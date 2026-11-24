@@ -49,7 +49,7 @@ describe('print manager', () => {
     printer.checkedAt = '2026-11-07T18:00:00Z';
     vi.mocked(getPrintManager).mockResolvedValue(fault);
     mount();
-    expect(await screen.findByText('Out of paper')).toBeTruthy();
+    expect(await screen.findByText('Out of paper or cover open')).toBeTruthy();
     expect(screen.getByText(/Last checked:/)).toBeTruthy();
   });
   it('shows honest status and only legal actions', async () => {

@@ -40,7 +40,7 @@ export const PRINTER_HEALTH_LABELS: Record<z.infer<typeof PrinterHealthViewSchem
   READY: 'Ready',
   QUEUE_READY: 'Windows queue ready; physical status unavailable',
   PAPER_LOW: 'Paper low',
-  PAPER_OUT: 'Out of paper',
+  PAPER_OUT: 'Out of paper or cover open',
   COVER_OPEN: 'Cover open',
   OFFLINE: 'Offline',
   PAUSED: 'Queue paused',
