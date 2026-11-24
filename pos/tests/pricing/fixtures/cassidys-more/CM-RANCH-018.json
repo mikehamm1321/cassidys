@@ -1,0 +1,57 @@
+{
+  "id": "CM-RANCH-018",
+  "description": "Pickup, wings rung up before two pizza lines: the order's one is on the first pizza line, listed in the cart's order (owner, 2026-11-24)",
+  "status": "placeholder",
+  "tags": ["complimentary:order", "complimentary:per-unit", "tax:half-up"],
+  "notes": [
+    "Each order of 5 wings 1: on w, the first line of the cart",
+    "Any pizza, however many: 1 for the whole order, counted once, on the first pizza line (p); none on x, the second pizza line",
+    "By line, in the cart's order: 1 on w; 1 on p. Total 2",
+    "Subtotal: 5 wings 899 + Large cheese 2189 + Extra Large cheese 2669 = 5757",
+    "Tax 9.75%: 5757 × 0.0975 = 561.3075 → 561; total 5757 + 561 = 6318"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-24T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "w",
+        "itemId": "wings_5",
+        "variantId": "regular"
+      },
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "x",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 5757,
+    "taxCents": 561,
+    "totalCents": 6318,
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 2,
+        "declined": false,
+        "sources": [
+          { "lineId": "w", "quantity": 1 },
+          { "lineId": "p", "quantity": 1 }
+        ]
+      }
+    ]
+  }
+}

@@ -1053,16 +1053,7 @@ function CartView({
         ))}
       {ok !== null && (
         <dl className="shop-totals">
-          {ok.complimentary
-            .filter((c) => !c.declined && c.quantity > 0)
-            .map((c) => (
-              <div key={c.ruleId}>
-                <dt>
-                  Free: {c.quantity} × {c.label}
-                </dt>
-                <dd>$0.00</dd>
-              </div>
-            ))}
+          {/* Owner 2026-11-24: free items are named on the driver's receipt only, not here. */}
           <div>
             <dt>Subtotal</dt>
             <dd>{formatCents(cents(ok.subtotalCents))}</dd>

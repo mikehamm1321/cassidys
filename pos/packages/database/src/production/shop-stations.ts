@@ -35,10 +35,10 @@ export const isDriversStation = (station: { name: string }): boolean =>
 export const RECEIPT_ONLY_CATEGORY_IDS: readonly string[] = ['drinks'];
 /**
  * THE marker for "not made in the kitchen: added up front" (owner 2026-11-22, Q-78): a menu
- * category whose `kitchenStation` is `none` (any case or spacing). Its lines and free items go
- * on no kitchen ticket or kitchen screen unless a route names the category or the item; they
- * print on the receipt and the driver's slip and show on the counter's order board. Salads,
- * sides and drinks at Cassidy's. The back office sets it by typing `none` in "Kitchen station".
+ * category whose `kitchenStation` is `none` (any case or spacing). Its lines go on no kitchen
+ * ticket or kitchen screen unless a route names the category or the item; they print on the
+ * receipt and the driver's slip and show on the counter's order board. Salads, sides and
+ * drinks at Cassidy's. The back office sets it by typing `none` in "Kitchen station".
  */
 export const RECEIPT_ONLY_STATION = 'none';
 export const FRONT_OF_HOUSE_STATION = RECEIPT_ONLY_STATION;
@@ -152,13 +152,14 @@ export async function loadStationRoutes(
 }
 
 /**
- * Q-78: what the person up front adds to the bag: each line no kitchen station makes, then
- * every free item (none may be left off: the free ranch is never on a kitchen ticket).
+ * Q-78: what the person up front adds to the bag: each line no kitchen station makes.
+ *
+ * Free items are not listed (owner 2026-11-24: "Remove from everything except the delivery
+ * receipts"). Both readers of this list only show it: the order board, and the driver's
+ * receipt, which prints a delivery's free items from the quote itself, under the line that
+ * earned each (`driverReceipt`).
  */
-export function counterItems(
-  quote: Pick<QuoteOk, 'lines' | 'complimentary'>,
-  routes: StationRoutes,
-): CounterItem[] {
+export function counterItems(quote: Pick<QuoteOk, 'lines'>, routes: StationRoutes): CounterItem[] {
   const { frontOfHouse } = stationRouting(routes);
   const items: CounterItem[] = [];
   for (const line of quote.lines) {
@@ -175,31 +176,17 @@ export function counterItems(
       ...(details.length > 0 ? { details } : {}),
     });
   }
-  for (const free of quote.complimentary)
-    if (!free.declined && free.quantity > 0)
-      items.push({ quantity: free.quantity, name: free.label, free: true });
   return items;
 }
 
 /**
- * True when some line (or free item naming a menu item) goes to a kitchen station. False:
- * nothing to make, so the order is ready for the counter as soon as it is sent (Q-78).
+ * True when some line goes to a kitchen station. False: nothing to make, so the order is
+ * ready for the counter as soon as it is sent (Q-78). A free item is no kitchen work: since
+ * 2026-11-24 it is on no kitchen ticket or screen, so nothing could be bumped for it.
  */
-export function hasKitchenFood(
-  quote: Pick<QuoteOk, 'lines' | 'complimentary'>,
-  routes: StationRoutes,
-): boolean {
+export function hasKitchenFood(quote: Pick<QuoteOk, 'lines'>, routes: StationRoutes): boolean {
   const { frontOfHouse } = stationRouting(routes);
-  return (
-    quote.lines.some((line) => !frontOfHouse(line.itemId)) ||
-    quote.complimentary.some(
-      (free) =>
-        !free.declined &&
-        free.quantity > 0 &&
-        free.itemId !== undefined &&
-        !frontOfHouse(free.itemId),
-    )
-  );
+  return quote.lines.some((line) => !frontOfHouse(line.itemId));
 }
 
 /**
@@ -276,7 +263,7 @@ export async function orderHasKitchenFood(
   db: Pick<Kysely<Database>, 'selectFrom'>,
   locationId: string,
   menuVersionId: string,
-  quote: Pick<QuoteOk, 'lines' | 'complimentary'>,
+  quote: Pick<QuoteOk, 'lines'>,
 ): Promise<boolean> {
   const routes = (await loadStationRoutes(db, locationId, [menuVersionId])).routes(menuVersionId);
   return routes === undefined || hasKitchenFood(quote, routes);

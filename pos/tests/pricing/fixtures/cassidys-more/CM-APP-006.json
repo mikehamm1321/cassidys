@@ -8,7 +8,8 @@
   "notes": [
     "Garlic Twists Large 899 (§4)",
     "Free ranch: each large garlic twist +2; no pizza → 2",
-    "Tax 9.75%: 899 × 0.0975 = 87.6525 → 88; total 987"
+    "Tax 9.75%: 899 × 0.0975 = 87.6525 → 88; total 987",
+    "By line: 2 on t (large twists)"
   ],
   "menu": {
     "kind": "cassidys"
@@ -42,7 +43,8 @@
       {
         "ruleId": "ranch",
         "quantity": 2,
-        "declined": false
+        "declined": false,
+        "sources": [{ "lineId": "t", "quantity": 2 }]
       }
     ]
   }

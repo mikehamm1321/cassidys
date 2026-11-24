@@ -9,7 +9,8 @@
     "PERCENT is applied per line, each rounded half-up: 3429 × 0.15 = 514.35 → 514; 1699 × 0.15 = 254.85 → 255; 499 × 0.15 = 74.85 → 75; discount 844 (5627 × 0.15 = 844.05 → 844 agrees)",
     "Taxable: 2915 + 1444 + 424 = 4783",
     "Tax 9.75% once on the order: 4783 × 0.0975 = 466.3425 → 466; total 4783 + 466 = 5249",
-    "Per tax category would give the same: food 4359 → 425.0025 → 425, beverage 424 → 41.3400 → 41, sum 466"
+    "Per tax category would give the same: food 4359 → 425.0025 → 425, beverage 424 → 41.3400 → 41, sum 466",
+    "Free ranch by line: 1 on p (the order's one, the pizza line); 2 on w (10 wings); none on the soda"
   ],
   "menu": {
     "kind": "cassidys"
@@ -80,7 +81,11 @@
       {
         "ruleId": "ranch",
         "quantity": 3,
-        "declined": false
+        "declined": false,
+        "sources": [
+          { "lineId": "p", "quantity": 1 },
+          { "lineId": "w", "quantity": 2 }
+        ]
       }
     ]
   }

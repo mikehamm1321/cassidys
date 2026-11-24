@@ -77,7 +77,9 @@ const sameLineSeen = (a: KitchenLine, b: KitchenLine): boolean =>
   stored(lineSeen(a)) === stored(lineSeen(b));
 /**
  * What a station's cooks read off its ticket, to decide whether it changed. Not the delivery
- * zone (on no ticket) and not recipe ounces (a recipe edit is not an order change, A3-02).
+ * zone (on no ticket), not recipe ounces (a recipe edit is not an order change, A3-02) and
+ * not free items (owner 2026-11-24: on no kitchen ticket or screen; a ticket stored before
+ * that may still list some, and compares equal all the same).
  */
 function seenByCooks(order: KitchenOrder): string {
   const { type, tableNumber, scheduledAt, note } = order.fulfillment;
@@ -85,7 +87,6 @@ function seenByCooks(order: KitchenOrder): string {
     displayNumber: order.displayNumber,
     fulfillment: { type, tableNumber, scheduledAt, note },
     lines: order.lines.map(lineSeen),
-    complimentary: order.complimentary,
     specials: order.specials,
   });
 }
@@ -105,8 +106,6 @@ function kitchenOrder(
   snapshot: OrderSnapshot,
   lineIds: ReadonlySet<string>,
   recipes?: RecipeContext,
-  /** Which free items this station gets (by rule); absent: all of them. */
-  freeHere?: (ruleId: string) => boolean,
 ): KitchenOrder {
   if (!snapshot.quote.ok)
     throw new ProductionRoutingError('Kitchen routing requires a priced order');
@@ -134,14 +133,10 @@ function kitchenOrder(
           input === undefined ? undefined : (kitchenAmounts(input) ?? itemKitchenAmounts(input));
         return { lineId, quantity, kitchen, ...(amounts === undefined ? {} : { amounts }) };
       }),
-    complimentary: snapshot.quote.complimentary
-      .filter((c) => freeHere?.(c.ruleId) ?? true)
-      .map(({ ruleId, label, quantity, declined }) => ({
-        ruleId,
-        label,
-        quantity,
-        declined,
-      })),
+    // Owner 2026-11-24: no station is told of a free item (they are named on the driver's
+    // receipt, which reads the order's quote, never this copy). The key stays: a kitchen
+    // order is stored and served in this shape (contracts `KitchenOrderSchema`).
+    complimentary: [],
     // Wave 21: a lunch special's name above its lines, on each station that gets one of them.
     // Only this ticket's lines, and only when there is one: a ticket printed before is
     // compared with this one (`stable`), and an order without a special must compare equal.
@@ -345,8 +340,6 @@ export async function routeProduction(
   };
   const kitchenIds = new Set(kitchen.map((st) => st.id));
   const kitchenRules = rules.filter((rule) => kitchenIds.has(rule.station_id));
-  // Which kitchen stations get each free item (by rule id); one not listed goes on none.
-  const freeAt = new Map<string, Set<string>>();
   if (!cancelling && !foodUnchanged) {
     if (kitchenFood && kitchen.length > 0 && kitchenRules.length === 0)
       // Routing never set up (no route on any station turned on): a configuration fault, not
@@ -354,19 +347,10 @@ export async function routeProduction(
       throw new ProductionRoutingError(
         'Kitchen routing is not set up: No kitchen station has a route. Load the printer file (hub:setup printers), then send again',
       );
+    // Only lines are routed. A free item goes to no station and makes no ticket of its own
+    // (owner 2026-11-24); a delivery's are on the driver's receipt, from the quote.
     for (const line of s.quote.lines)
       for (const stationId of stationsFor(line.itemId)) routeTo(stationId, line.lineId);
-    // Q-78: a free item that names a menu item is made where that item is made (a free side
-    // is added up front: no kitchen ticket); one naming no item is added up front too. The
-    // receipt, the driver's slip and the counter list always have it.
-    for (const free of s.quote.complimentary) {
-      if (free.itemId === undefined || free.declined || free.quantity < 1) continue;
-      const at = stationsFor(free.itemId);
-      if (at.length === 0) continue;
-      freeAt.set(free.ruleId, new Set(at));
-      // The station that makes it gets a ticket, even with no other food on this order.
-      for (const stationId of at) routeTo(stationId);
-    }
   }
   // Every delivery order: the whole order, drinks too, on the driver's receipt.
   if (!cancelling && !advance && s.fulfillment.type === 'DELIVERY')
@@ -417,12 +401,7 @@ export async function routeProduction(
     const fresh = () =>
       drivers
         ? kitchenOrder(s, lineIds ?? new Set())
-        : kitchenOrder(
-            s,
-            lineIds ?? new Set(),
-            recipes,
-            (ruleId) => freeAt.get(ruleId)?.has(station.id) ?? false,
-          );
+        : kitchenOrder(s, lineIds ?? new Set(), recipes);
     const order =
       cancelling && previous
         ? previous

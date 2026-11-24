@@ -8,7 +8,8 @@
   "notes": [
     "1 with the pizza + 2 per order of 10 wings = 3",
     "Subtotal 2189 + 1699 = 3888",
-    "Tax 9.75%: 3888 × 0.0975 = 379.0800 → 379; total 4267"
+    "Tax 9.75%: 3888 × 0.0975 = 379.0800 → 379; total 4267",
+    "By line: 1 on a (the order's one, the pizza line); 2 on w (10 wings)"
   ],
   "menu": {
     "kind": "cassidys"
@@ -41,7 +42,11 @@
       {
         "ruleId": "ranch",
         "quantity": 3,
-        "declined": false
+        "declined": false,
+        "sources": [
+          { "lineId": "a", "quantity": 1 },
+          { "lineId": "w", "quantity": 2 }
+        ]
       }
     ]
   }

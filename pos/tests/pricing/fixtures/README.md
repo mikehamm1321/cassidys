@@ -25,6 +25,15 @@ with the engine and compares. Fixtures are the owner-readable spec of how Cassid
 7. **Free items:** `expected.complimentary`, when given, is the whole list. A free item the
    engine gives that the fixture does not name is a mismatch, so `"complimentary": []` says
    the order earns none (a delivery with only a pizza). Leave the key out to not check them.
+   Each free item named also says **which lines earned it** (`sources`, required; owner,
+   2026-11-24: the driver's receipt prints free ranch under the line it comes with):
+   `"sources": [{ "lineId": "p", "quantity": 1 }, { "lineId": "w", "quantity": 4 }]`. It is
+   the whole list, in the cart's line order, compared exactly. Work it out by hand: a
+   per-unit grant counts on each line it matches, times that line's quantity; a per-order
+   grant counts once, on the first line it matches; a line earning from two grants is one
+   entry. A declined rule is `"sources": []`. A cart line with no `lineId` is `line-N` (its
+   position, from 1). The counts must add up to `quantity` or the fixture is refused. Say
+   the split in `notes`.
 
 ## Placeholder menu quick reference
 

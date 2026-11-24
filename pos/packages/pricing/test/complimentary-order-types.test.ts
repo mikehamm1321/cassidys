@@ -117,9 +117,12 @@ describe('free ranch on a delivery (owner, 2026-11-23)', () => {
         quantity: 2,
         declined: false,
         reasons: ['2 with Regular Buffalo Wings, 10 pc'],
+        sources: [{ lineId: 'w', quantity: 2 }],
       },
     ]);
-    expect(q.explanation.at(-1)).toBe('Free: 2 × Ranch (2 with Regular Buffalo Wings, 10 pc)');
+    // Owner, 2026-11-24: the explanation no longer names free items; it ends at the total.
+    expect(q.explanation.some((l) => /free:|ranch/i.test(l))).toBe(false);
+    expect(q.explanation.at(-1)).toBe('Total $50.35');
     // 2189 + 1699 = 3888, + 700 fee; tax 9.75% of 4588 = 447.33 → 447.
     expect(q.totalCents).toBe(3888 + 700 + 447);
   });
@@ -163,6 +166,7 @@ describe('free ranch off a delivery is as it was', () => {
         quantity: 1,
         declined: false,
         reasons: ['1 with the pizza'],
+        sources: [{ lineId: 'p', quantity: 1 }],
       },
     ]);
     // 2669; tax 9.75% = 260.2275 → 260. No fee off a delivery.
@@ -210,9 +214,11 @@ describe('a declined rule', () => {
         quantity: 0,
         declined: true,
         reasons: ['declined (2 with Regular Buffalo Wings, 10 pc)'],
+        sources: [],
       },
     ]);
-    expect(q.explanation.at(-1)).toBe('No ranch (declined)');
+    // Owner, 2026-11-24: nothing about free items in the explanation, declined or not.
+    expect(q.explanation.some((l) => /ranch|declined/i.test(l))).toBe(false);
     expect(q.totalCents).toBe(quote('DELIVERY', [LARGE_CHEESE, WINGS_10]).totalCents);
   });
 
@@ -229,6 +235,7 @@ describe('a declined rule', () => {
         quantity: 0,
         declined: true,
         reasons: ['declined (1 with the pizza)'],
+        sources: [],
       },
     ]);
   });
@@ -261,6 +268,7 @@ describe('the limit is data on the grant', () => {
         quantity: 1,
         declined: false,
         reasons: ['1 with the pizza'],
+        sources: [{ lineId: 'p', quantity: 1 }],
       },
     ]);
   });

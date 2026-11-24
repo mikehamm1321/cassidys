@@ -122,7 +122,7 @@ export function Ticket({
           <section aria-label="Changes">
             <h3>Changes</h3>
             {t.changes.length === 0 && (
-              <p>Note or complimentary items changed. Check current instructions below.</p>
+              <p>Note or order details changed. Check current instructions below.</p>
             )}
             {t.changes.map((line) => (
               <div key={line.lineId}>
@@ -146,12 +146,7 @@ export function Ticket({
             </div>
           ))}
           {t.order.lines.length === 0 && <p>No items remain for this station.</p>}
-          {t.order.complimentary.map((line) => (
-            <p key={line.ruleId}>
-              {line.declined ? 'NO ' : ''}
-              {line.quantity} × {line.label} (free with the order)
-            </p>
-          ))}
+          {/* Owner 2026-11-24: free items (`order.complimentary`) are not shown here. */}
         </section>
       </div>
       {scrolls && <small>Scroll ticket for full instructions</small>}

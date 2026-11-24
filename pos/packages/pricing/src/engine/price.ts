@@ -122,14 +122,10 @@ export function price(cart: Cart, menu: MenuDocument, ctx: PricingContext): Quot
   }
   explanation.push(`Total ${formatCents(total)}`);
 
+  // Owner, 2026-11-24: free items are named on the driver's receipt only. The explanation
+  // (read to callers by the phone agent) says nothing about them; the count, the reasons and
+  // which line earned each stay in `complimentary`.
   const complimentary = computeComplimentary(cart, resolved, menu, ctx.fulfillmentType);
-  for (const c of complimentary) {
-    explanation.push(
-      c.declined
-        ? `No ${c.label.toLowerCase()} (declined)`
-        : `Free: ${String(c.quantity)} × ${c.label} (${c.reasons.join('; ')})`,
-    );
-  }
 
   if (menu.status === 'placeholder') {
     warnings.push('Menu prices are placeholders (not yet verified by the owner)');

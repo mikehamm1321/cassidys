@@ -199,6 +199,8 @@ const cases: {
     body: ['1x Cafe "special" - 1/2 cheese @'],
   },
   {
+    // Owner, 2026-11-24: free items are named on the driver's receipt only. The hub's
+    // list may still be on the order; the kitchen ticket does not print it.
     name: 'complimentary from hub',
     order: {
       ...base,
@@ -207,7 +209,7 @@ const cases: {
         { ruleId: 'declined', label: 'RANCH', quantity: 0, declined: true },
       ],
     },
-    body: ['1x LG CHEESE', '3x RANCH (FREE)'],
+    body: ['1x LG CHEESE'],
   },
 ];
 
@@ -270,7 +272,7 @@ describe('kitchen ticket layouts', () => {
     expect(() => kitchenTicket(base, { ...options, reprintReason: ' ' })).toThrow();
     expect(() => kitchenTicket({ ...base, lines: [line('X', 0)] }, options)).toThrow();
   });
-  it('suppresses unchanged instructions and shows note/complimentary removals', () => {
+  it('suppresses unchanged instructions and shows note removals, nothing about free items', () => {
     const previous = {
       ...base,
       fulfillment: { type: 'PICKUP' as const, note: 'ALLERGY: nuts' },
@@ -279,7 +281,8 @@ describe('kitchen ticket layouts', () => {
     const doc = kitchenTicket(base, { ...options, previous });
     expect(textPreview(doc)).not.toContain('1x LG CHEESE');
     expect(textPreview(doc)).toContain('REMOVE ORDER NOTE: ALLERGY: nuts');
-    expect(textPreview(doc)).toContain('REMOVE 1x RANCH (FREE)');
+    // Owner, 2026-11-24: a free item that went away is not kitchen news.
+    expect(textPreview(doc)).not.toMatch(/RANCH|FREE/);
     expect(textPreview(kitchenTicket(base, { ...options, cancelled: true }))).toContain(
       '*** CANCELLED ***',
     );

@@ -247,6 +247,10 @@ describe.skipIf(!base)('customer order history and current-menu repeat preview',
       changeCents: 400,
     });
     expect(result.notices.join(' ')).toMatch(/discount/i);
+    // Owner 2026-11-24: free items are named on the driver's receipt only. The cashier reads
+    // these notices on the repeat review; they say what is recalculated and name no free item.
+    expect(result.notices).toContain('Current prices, tax and fees are recalculated by the hub.');
+    expect(result.notices.join(' ')).not.toMatch(/complimentary|free|ranch/i);
     expect((await preview()).json<RepeatPreview>().previewHash).toBe(result.previewHash);
     for (const old of [source, target]) {
       const current = await app.inject({

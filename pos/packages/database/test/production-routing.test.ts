@@ -1210,7 +1210,10 @@ describe.skipIf(!base)('atomic production routing', () => {
     }
   });
 
-  it("compares only this station's free items", async () => {
+  // Owner 2026-11-24: free items are named on the driver's receipt only. No station's
+  // ticket carries one, and a change in them alone changes no ticket. (Until then a free item
+  // was on the ticket of the station making the item it names, and compared there.)
+  it('puts free items on no station ticket, and a change in them alone makes no ticket', async () => {
     const free = (quantity: number, itemId?: string) => ({
       ruleId: itemId ? 'wing_ranch' : 'house_mints',
       label: itemId ? 'RANCH' : 'MINTS',
@@ -1229,18 +1232,73 @@ describe.skipIf(!base)('atomic production routing', () => {
     let s = await fireWith(quoteWith(d, 1));
     const fired = await tickets(s.id);
     const at = (station: string) => fired.find((t) => t.station_id === station)!;
-    // Wings, and their ranch, are made at Expo here. Q-78 (owner 2026-11-22): mints name no
-    // item, so they are added up front and go on no kitchen ticket (was: every station).
-    expect((await payloadOf(at(make).id)).complimentary.map((c) => c.ruleId)).toEqual([]);
-    expect((await payloadOf(at(expo).id)).complimentary.map((c) => c.ruleId).sort()).toEqual([
-      'wing_ranch',
-    ]);
+    // Wings are made at Expo here; their ranch names the wings item, the mints no item.
+    expect((await payloadOf(at(make).id)).complimentary).toEqual([]);
+    expect((await payloadOf(at(expo).id)).complimentary).toEqual([]);
+    for (const job of await jobs(s.id))
+      expect(textPreview(job.document as TicketDocument)).not.toMatch(/RANCH|MINTS|FREE/);
+    const before = (await tickets(s.id)).length;
     s = await change(s, [{ type: 'FulfillmentSet', fulfillment: s.fulfillment }], quoteWith(s, 2));
-    // (Another test adds a station that takes everything: only Make and Expo are checked.)
-    const after = (await tickets(s.id)).filter((t) => t.order_revision === s.revision);
-    expect(after.map((t) => t.station_id).filter((id) => id === make || id === expo)).toEqual([
-      expo,
-    ]);
+    // One more ranch, the same food: no station has anything new to read.
+    expect(await tickets(s.id)).toHaveLength(before);
+    expect((await tickets(s.id)).filter((t) => t.order_revision === s.revision)).toEqual([]);
+  });
+
+  it('a ticket stored before 2026-11-24, listing a free item, is not printed again for that alone', async () => {
+    let s = await fire();
+    // A write that changes nothing a cook reads makes no ticket; the old copies take its revision.
+    s = await change(s, [{ type: 'FulfillmentSet', fulfillment: s.fulfillment }]);
+    const real = await tickets(s.id);
+    expect(real.length).toBeGreaterThan(0);
+    expect(real.every((t) => t.order_revision === s.revision - 1)).toBe(true);
+    // As the hub stored a station's copy of the order before that day: each station's latest
+    // ticket lists the free item it was told of. (Events are append-only, so these are new
+    // rows, written as that hub wrote them.)
+    const old = [{ ruleId: 'wing_ranch', label: 'RANCH', quantity: 2, declined: false }];
+    for (const ticket of real) {
+      const event = await db
+        .selectFrom('production_events')
+        .selectAll()
+        .where('ticket_id', '=', ticket.id)
+        .where('seq', '=', 1)
+        .executeTakeFirstOrThrow();
+      const id = systemIdGen.next();
+      await db
+        .insertInto('production_tickets')
+        .values({ ...ticket, id, order_revision: s.revision, kind: 'MODIFIED' })
+        .execute();
+      await db
+        .insertInto('production_events')
+        .values({
+          ...event,
+          id: systemIdGen.next(),
+          ticket_id: id,
+          payload: JSON.stringify({
+            order: { ...(event.payload as { order: object }).order, complimentary: old },
+            previousTicketId: ticket.id,
+          }),
+          idempotency_key: `${s.id}/${ticket.station_id}/${String(s.revision)}`,
+        })
+        .execute();
+      expect((await payloadOf(id)).complimentary).toEqual(old);
+    }
+    const before = (await tickets(s.id)).length;
+    expect(before).toBe(real.length * 2);
+    // The same order saved again: this station's new copy would list no free item, and that
+    // alone is nothing a cook reads. No new ticket.
+    s = await change(s, [{ type: 'FulfillmentSet', fulfillment: s.fulfillment }]);
+    expect(await tickets(s.id)).toHaveLength(before);
+    // A real change still prints, and its paper says nothing of the free item going away.
+    s = await change(
+      s,
+      [{ type: 'FulfillmentSet', fulfillment: s.fulfillment }],
+      withLines(s, [line('pizza', 'pizza_cheese', 'LG PIZZA'), line('wings', 'wings', 'WINGS X')]),
+    );
+    const changed = (await tickets(s.id)).filter((t) => t.order_revision === s.revision);
+    expect(changed.length).toBeGreaterThan(0);
+    expect(changed.every((t) => t.kind === 'MODIFIED')).toBe(true);
+    for (const job of await jobs(s.id))
+      expect(textPreview(job.document as TicketDocument)).not.toMatch(/RANCH|FREE/);
   });
 
   // A3-07: a cancelled card stays where the cook was looking until someone taps "Got it".

@@ -22,6 +22,10 @@ export interface KitchenOrder {
   lines: (Pick<PricedLine, 'lineId' | 'quantity' | 'kitchen'> & {
     amounts?: KitchenLineAmounts;
   })[];
+  /**
+   * Part of a kitchen order as it is stored and served (contracts `KitchenOrderSchema`).
+   * Never printed: owner, 2026-11-24, free items are named on the driver's receipt only.
+   */
   complimentary: Pick<ComplimentaryLine, 'ruleId' | 'label' | 'quantity' | 'declined'>[];
   /**
    * The specials on the order (a lunch special's lines), from `kitchenSpecials`. Optional:
@@ -211,7 +215,7 @@ const sameLine = (a: KitchenOrder['lines'][number], b: KitchenOrder['lines'][num
   JSON.stringify([a.quantity, a.kitchen.name, a.kitchen.modifiers, a.kitchen.note ?? '']) ===
   JSON.stringify([b.quantity, b.kitchen.name, b.kitchen.modifiers, b.kitchen.note ?? '']);
 
-/** Caller supplies only routed lines and already-computed complimentary quantities.
+/** Caller supplies only routed lines. Free items (`complimentary`) are not printed.
  * The hub's kitchen labels already include NO/XTRA/etc; never prepend them again.
  */
 export function kitchenTicket(order: KitchenOrder, options: KitchenTicketOptions): TicketDocument {
@@ -368,30 +372,6 @@ export function kitchenTicket(order: KitchenOrder, options: KitchenTicketOptions
       emit(current, previous ? 'ADD ' : '');
     }
   }
-  const freebies = (source: KitchenOrder) =>
-    source.complimentary.filter((c) => !c.declined && c.quantity > 0);
-  for (const old of previous ? freebies(previous) : []) {
-    if (
-      !freebies(order).some(
-        (c) => c.ruleId === old.ruleId && c.quantity === old.quantity && c.label === old.label,
-      )
-    )
-      critical(`REMOVE ${old.quantity}x ${old.label} (FREE)`);
-  }
-  for (const current of freebies(order)) {
-    if (!Number.isSafeInteger(current.quantity))
-      throw new RangeError('Invalid complimentary quantity');
-    if (
-      !previous ||
-      !freebies(previous).some(
-        (c) =>
-          c.ruleId === current.ruleId &&
-          c.quantity === current.quantity &&
-          c.label === current.label,
-      )
-    )
-      add(`${previous ? 'ADD ' : ''}${current.quantity}x ${current.label} (FREE)`, true);
-  }
   const oldNote = previous?.fulfillment.note;
   const note = order.fulfillment.note;
   if (oldNote && oldNote !== note) critical(`REMOVE ORDER NOTE: ${oldNote}`);
@@ -470,8 +450,6 @@ function advanceTicket(order: KitchenOrder, options: KitchenTicketOptions): Tick
     if (line.kitchen.note)
       appendText(doc, `NOTE: ${line.kitchen.note}`, { bold: true, invert: true }, '  ');
   }
-  for (const c of order.complimentary)
-    if (!c.declined && c.quantity > 0) add(`${String(c.quantity)}x ${c.label} (FREE)`, true);
   if (order.fulfillment.note) add(`ORDER NOTE: ${order.fulfillment.note}`, true, true);
   if (!down) add('Prints again on the day, at the first sign-in');
   return doc;

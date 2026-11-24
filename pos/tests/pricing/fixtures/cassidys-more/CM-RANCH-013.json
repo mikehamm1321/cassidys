@@ -11,7 +11,8 @@
   "notes": [
     "Would earn the wings' 2 (the pizza earns none on a delivery); declined → quantity 0, declined true",
     "Money is as CM-RANCH-007: subtotal 2189 + 1699 = 3888; fee 700",
-    "Tax 9.75%: 4588 × 0.0975 = 447.3300 → 447; total 5035"
+    "Tax 9.75%: 4588 × 0.0975 = 447.3300 → 447; total 5035",
+    "By line: declined, so no line is named"
   ],
   "menu": {
     "kind": "cassidys"
@@ -53,7 +54,8 @@
       {
         "ruleId": "ranch",
         "quantity": 0,
-        "declined": true
+        "declined": true,
+        "sources": []
       }
     ]
   }

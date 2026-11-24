@@ -13,7 +13,8 @@
     "Pizza on a delivery 0 + each large garlic twist 2 = 2",
     "Subtotal: Medium cheese 1679 + large twists 899 = 2578 (over the 2500 delivery minimum)",
     "Delivery fee 700, taxed with the food: 2578 + 700 = 3278",
-    "Tax 9.75%: 3278 × 0.0975 = 319.6050 → 320; total 2578 + 700 + 320 = 3598"
+    "Tax 9.75%: 3278 × 0.0975 = 319.6050 → 320; total 2578 + 700 + 320 = 3598",
+    "By line: 2 on t (large twists); none on p (a pizza earns none on a delivery)"
   ],
   "menu": {
     "kind": "cassidys"
@@ -54,7 +55,8 @@
       {
         "ruleId": "ranch",
         "quantity": 2,
-        "declined": false
+        "declined": false,
+        "sources": [{ "lineId": "t", "quantity": 2 }]
       }
     ]
   }

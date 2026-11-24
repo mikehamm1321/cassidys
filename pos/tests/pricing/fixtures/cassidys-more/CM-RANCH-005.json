@@ -8,7 +8,8 @@
   "notes": [
     "Would earn 1 (pizza) + 2 (10 wings) = 3; declined → quantity 0, declined true",
     "Subtotal: Large cheese 2189 + 10 wings 1699 = 3888",
-    "Tax 9.75%: 3888 × 0.0975 = 379.0800 → 379; total 4267"
+    "Tax 9.75%: 3888 × 0.0975 = 379.0800 → 379; total 4267",
+    "By line: declined, so no line is named"
   ],
   "menu": {
     "kind": "cassidys"
@@ -42,7 +43,8 @@
       {
         "ruleId": "ranch",
         "quantity": 0,
-        "declined": true
+        "declined": true,
+        "sources": []
       }
     ]
   }

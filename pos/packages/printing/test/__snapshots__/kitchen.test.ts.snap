@@ -31,8 +31,7 @@ exports[`kitchen ticket layouts > complimentary from hub 1`] = `
 "PICKUP #42
 MAKE LINE
 SENT 18:05
-1x LG CHEESE
-3x RANCH (FREE)"
+1x LG CHEESE"
 `;
 
 exports[`kitchen ticket layouts > delivery promised time 1`] = `

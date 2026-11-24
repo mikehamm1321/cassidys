@@ -20,6 +20,7 @@ import { createDb, type Db } from '../src/db';
 import { resetAndMigrate } from '../src/migrate';
 import { OrderStore } from '../src/orders/store';
 import { applyHardwareConfig } from '../src/production/hardware-config';
+import { PrintManagerStore } from '../src/production/manager';
 
 /**
  * Owner 2026-11-22 (Q-78): "the kitchen should only print items that are relevant to the
@@ -61,7 +62,13 @@ describe.skipIf(!base)('kitchen food on kitchen tickets, the rest at the counter
     toppingCount: 0,
     kitchen: { name, modifiers },
   });
-  const free = (ruleId: string, label: string, quantity: number, itemId?: string) =>
+  const free = (
+    ruleId: string,
+    label: string,
+    quantity: number,
+    itemId?: string,
+    sources?: ComplimentaryLine['sources'],
+  ) =>
     ({
       ruleId,
       label,
@@ -69,6 +76,7 @@ describe.skipIf(!base)('kitchen food on kitchen tickets, the rest at the counter
       quantity,
       declined: false,
       reasons: ['with the order'],
+      ...(sources === undefined ? {} : { sources }),
     }) satisfies ComplimentaryLine;
   const PIZZA = priced('pizza', 'pizza_cheese', 'LG CHEESE PIZZA', 2099);
   const WINGS = priced('wings', 'wings_5', 'WINGS 5PC', 899);
@@ -78,7 +86,20 @@ describe.skipIf(!base)('kitchen food on kitchen tickets, the rest at the counter
   ]);
   const SIDE = priced('side', 'sd_ranch', 'SIDE OF RANCH', 75);
   const SODA = priced('soda', 'soda_2l', '2 LITER SODA', 499);
+  /** As every quote stored before 2026-11-24 has it: a count, and no line named. */
   const RANCH = free('ranch', 'Ranch', 2);
+  /** As the engine gives it since: 1 with 5 wings, on the wings line. */
+  const WINGS_RANCH = free('ranch', 'Ranch', 1, undefined, [{ lineId: 'wings', quantity: 1 }]);
+  /** On a pickup: the order's one on the pizza line, and the wings' one. */
+  const PICKUP_RANCH = free('ranch', 'Ranch', 2, undefined, [
+    { lineId: 'pizza', quantity: 1 },
+    { lineId: 'wings', quantity: 1 },
+  ]);
+  const COUNTER = [
+    { quantity: 2, name: 'SALAD', details: ['Ranch dressing'] },
+    { quantity: 1, name: 'SIDE OF RANCH' },
+    { quantity: 1, name: '2 LITER SODA' },
+  ];
   const customer: OrderCustomer = {
     customerId,
     customerVersion: 1,
@@ -217,6 +238,34 @@ describe.skipIf(!base)('kitchen food on kitchen tickets, the rest at the counter
       .execute();
   }
   const summary = async (id: string) => (await store.list(loc)).find((o) => o.id === id);
+  /** A manager's reprint of the order's first driver slip, as text. */
+  async function reprintSlip(orderId: string): Promise<string[]> {
+    const first = await db
+      .selectFrom('print_jobs as j')
+      .innerJoin('production_tickets as t', 't.id', 'j.ticket_id')
+      .innerJoin('kitchen_stations as s', 's.id', 't.station_id')
+      .select('j.id')
+      .where('t.order_id', '=', orderId)
+      .where('s.name', '=', 'Drivers')
+      .where('j.reprint_of', 'is', null)
+      .orderBy('t.order_revision')
+      .executeTakeFirstOrThrow();
+    await db.updateTable('print_jobs').set({ status: 'SENT' }).where('id', '=', first.id).execute();
+    const { jobId } = await new PrintManagerStore(db, clock, systemIdGen).act({
+      locationId: loc,
+      targetId: first.id,
+      key: systemIdGen.next(),
+      reason: 'Driver lost it',
+      actor,
+      action: 'REPRINT',
+    });
+    const copy = await db
+      .selectFrom('print_jobs')
+      .select('document')
+      .where('id', '=', jobId)
+      .executeTakeFirstOrThrow();
+    return textPreview(copy.document as TicketDocument).split('\n');
+  }
 
   beforeAll(async () => {
     db = createDb({
@@ -318,7 +367,7 @@ describe.skipIf(!base)('kitchen food on kitchen tickets, the rest at the counter
 
   it('ALL is all kitchen food: no salads, sides, drinks or free ranch on the kitchen ticket or screen', async () => {
     const s = await fire('PICKUP', [PIZZA, WINGS, SANDWICH, SALAD, SIDE, SODA], {
-      complimentary: [RANCH],
+      complimentary: [PICKUP_RANCH],
     });
     const [kitchen, ...more] = of(await paper(s.id), 'Kitchen');
     expect(more).toEqual([]);
@@ -331,6 +380,8 @@ describe.skipIf(!base)('kitchen food on kitchen tickets, the rest at the counter
       lines: [{ lineId: 'pizza' }, { lineId: 'wings' }, { lineId: 'sandwich' }],
       complimentary: [],
     });
+    // Owner 2026-11-24: the board's counter list is what was bought; no free ranch on it.
+    expect((await summary(s.id))?.counterItems).toEqual(COUNTER);
   });
 
   it('a route naming a front-of-house category still sends it there, and only there', async () => {
@@ -344,30 +395,31 @@ describe.skipIf(!base)('kitchen food on kitchen tickets, the rest at the counter
     expect((await summary(s.id))?.counterItems).toEqual([{ quantity: 1, name: '2 LITER SODA' }]);
   });
 
-  it('a free item follows the item it names; one naming no item goes on no kitchen ticket', async () => {
+  // Owner 2026-11-24: free items are named on the driver's receipt only. (Until then a free
+  // item naming a menu item was printed where that item is made, on a ticket of its own if
+  // need be, and every free item was on the counter list.)
+  it('a free item is on no kitchen ticket and makes none, even one naming an item a station makes', async () => {
     await only('Make line', 'Fryer');
     const s = await fire('PICKUP', [PIZZA, SALAD], {
       complimentary: [
         RANCH,
         free('side_ranch', 'Side ranch', 1, 'sd_ranch'),
+        // Bread sticks are fryer food; given free, they are still no fryer ticket.
         free('sticks', 'Bread Sticks', 1, 'breadsticks'),
       ],
     });
     const rows = await paper(s.id);
-    expect(rows.map((r) => r.station)).toEqual(['Make line', 'Fryer']);
+    expect(rows.map((r) => r.station)).toEqual(['Make line']);
     const [make] = of(rows, 'Make line');
     expect(make).toContain('1x LG CHEESE PIZZA');
-    expect(make).not.toContain('FREE');
-    // The fryer makes the free bread sticks: its own ticket, though no other food is there.
-    const [fryer] = of(rows, 'Fryer');
-    expect(fryer).toContain('1x Bread Sticks (FREE)');
-    expect(fryer).not.toContain('Ranch');
-    // None is left off: every free item is on the counter list.
+    for (const word of ['FREE', 'Ranch', 'Bread Sticks']) expect(make).not.toContain(word);
+    // The kitchen screens are told of none either.
+    const shown = await screens(s.id);
+    expect(shown.map((t) => t.station)).toEqual(['Make line']);
+    expect(JSON.parse(shown[0]?.order ?? '{}')).toMatchObject({ complimentary: [] });
+    // Nor is one on the counter list: only the salad, which was bought and is added up front.
     expect((await summary(s.id))?.counterItems).toEqual([
       { quantity: 2, name: 'SALAD', details: ['Ranch dressing'] },
-      { quantity: 2, name: 'Ranch', free: true },
-      { quantity: 1, name: 'Side ranch', free: true },
-      { quantity: 1, name: 'Bread Sticks', free: true },
     ]);
   });
 
@@ -379,14 +431,15 @@ describe.skipIf(!base)('kitchen food on kitchen tickets, the rest at the counter
       await store.hasKitchenFood(loc, menu, quote([SALAD, SODA], { complimentary: [RANCH] })),
     ).toBe(false);
     expect(await store.hasKitchenFood(loc, menu, quote([SALAD, WINGS]))).toBe(true);
-    // A free item the kitchen makes is kitchen work too.
+    // Owner 2026-11-24: a free item is on no kitchen ticket, so it is not kitchen work: an
+    // order with nothing else to make must not wait on a bump that cannot come.
     expect(
       await store.hasKitchenFood(
         loc,
         menu,
         quote([SALAD], { complimentary: [free('sticks', 'Bread Sticks', 1, 'breadsticks')] }),
       ),
-    ).toBe(true);
+    ).toBe(false);
     // Not refused when routing was never set up or no kitchen station is on: nothing goes there.
     await db.updateTable('routing_rules').set({ enabled: false }).execute();
     expect((await fire('PICKUP', [SALAD])).fulfillmentStatus).toBe('IN_PRODUCTION');
@@ -397,6 +450,8 @@ describe.skipIf(!base)('kitchen food on kitchen tickets, the rest at the counter
     await expect(fire('PICKUP', [PIZZA])).rejects.toThrow(/No kitchen station is turned on/);
   });
 
+  // The free ranch here is as a quote stored before 2026-11-24 has it (no line named): it
+  // prints in the block, marked FREE, as it did.
   it('a delivery of salads only: the driver slip, no kitchen ticket', async () => {
     const s = await fire('DELIVERY', [SALAD, SODA], { complimentary: [RANCH] });
     const rows = await paper(s.id);
@@ -408,6 +463,110 @@ describe.skipIf(!base)('kitchen food on kitchen tickets, the rest at the counter
     );
   });
 
+  it("a delivery's free ranch prints under the wings that earned it, never in ADD AT COUNTER", async () => {
+    const s = await fire('DELIVERY', [PIZZA, WINGS, SALAD, SIDE, SODA], {
+      complimentary: [WINGS_RANCH],
+    });
+    const rows = await paper(s.id);
+    const [slip] = of(rows, 'Drivers');
+    const lines = (slip ?? '').split('\n');
+    const wings = lines.findIndex((l) => /^1x WINGS 5PC +\$8\.99$/.test(l));
+    expect(wings).toBeGreaterThan(0);
+    // Under the wings, as an option line: no price, no "(FREE)"; then the next item.
+    expect(lines[wings + 1]).toBe('  1x Ranch');
+    expect(lines[wings + 2]).toMatch(/^2x SALAD +\$19\.58$/);
+    expect(lines[wings - 1]).toMatch(/^1x LG CHEESE PIZZA +\$20\.99$/);
+    const at = lines.indexOf('ADD AT COUNTER');
+    expect(at).toBeGreaterThan(wings);
+    expect(lines.slice(at + 1, lines.indexOf('-'.repeat(48), at))).toEqual([
+      '2x SALAD',
+      '  Ranch dressing',
+      '1x SIDE OF RANCH',
+      '1x 2 LITER SODA',
+    ]);
+    expect(slip).not.toContain('FREE');
+    // The Ranch that was bought is a priced line, as before.
+    expect(lines.some((l) => /^1x SIDE OF RANCH +\$0\.75$/.test(l))).toBe(true);
+    // The only other "Ranch" is the salad's dressing: under the salad, and in the block.
+    expect(lines.filter((l) => l.includes('Ranch'))).toEqual([
+      '  1x Ranch',
+      '  Ranch dressing',
+      '  Ranch dressing',
+    ]);
+    // 2099 + 899 + 1958 + 75 + 499 = 5530: no free item is money.
+    expect(slip).toMatch(/TOTAL +\$55\.30/);
+    const [kitchen] = of(rows, 'Kitchen');
+    expect(kitchen).not.toMatch(/Ranch|FREE|SALAD/);
+    expect((await summary(s.id))?.counterItems).toEqual(COUNTER);
+    // A manager's reprint is the same slip under its banner.
+    const copy = await reprintSlip(s.id);
+    expect(copy[0]).toBe('** REPRINT **');
+    expect(copy.slice(copy.indexOf('DRIVER RECEIPT'))).toEqual(
+      lines.slice(lines.indexOf('DRIVER RECEIPT')),
+    );
+  });
+
+  it('wings and a pizza only: the ranch under the wings and no ADD AT COUNTER block at all', async () => {
+    const s = await fire('DELIVERY', [PIZZA, WINGS], { complimentary: [WINGS_RANCH] });
+    const [slip] = of(await paper(s.id), 'Drivers');
+    const lines = (slip ?? '').split('\n');
+    const wings = lines.findIndex((l) => l.startsWith('1x WINGS 5PC'));
+    expect(lines.slice(wings, wings + 3)).toEqual([
+      expect.stringMatching(/^1x WINGS 5PC +\$8\.99$/),
+      '  1x Ranch',
+      '-'.repeat(48),
+    ]);
+    expect(slip).not.toContain('ADD AT COUNTER');
+    expect(slip).not.toContain('FREE');
+    expect((await summary(s.id))?.counterItems).toBeUndefined();
+  });
+
+  it('a pickup of the same food shows free ranch on no paper, no screen and no counter list', async () => {
+    const s = await fire('PICKUP', [PIZZA, WINGS], { complimentary: [PICKUP_RANCH] });
+    const rows = await paper(s.id);
+    expect(rows.map((r) => r.station)).toEqual(['Kitchen']);
+    expect(rows[0]?.text).toContain('1x WINGS 5PC');
+    expect(rows[0]?.text).not.toMatch(/Ranch|FREE/);
+    for (const screen of await screens(s.id)) expect(screen.order).not.toMatch(/Ranch/);
+    expect((await summary(s.id))?.counterItems).toBeUndefined();
+    // The quote still says what the order earns: only what is shown changed.
+    expect(s.quote.ok ? s.quote.complimentary : []).toEqual([PICKUP_RANCH]);
+  });
+
+  it('a change in the free items alone is no kitchen news; the driver gets a changed slip', async () => {
+    let s = await fire('DELIVERY', [PIZZA, WINGS], { complimentary: [WINGS_RANCH] });
+    expect(of(await paper(s.id), 'Drivers')[0]).toContain('  1x Ranch');
+    // "No ranch" recorded afterwards (the phone agent still can): the food is the same.
+    s = await change(s, [{ type: 'ComplimentaryChanged', ruleId: 'ranch', declined: true }], {
+      quote: quote([PIZZA, WINGS], {
+        complimentary: [{ ...WINGS_RANCH, quantity: 0, declined: true, sources: [] }],
+      }),
+    });
+    const rows = await paper(s.id);
+    expect(of(rows, 'Kitchen')).toHaveLength(1);
+    expect(await screens(s.id)).toHaveLength(1);
+    const slips = of(rows, 'Drivers');
+    expect(slips).toHaveLength(2);
+    expect(slips[1]?.split('\n')[0]).toBe('*** CHANGED: USE THIS ONE ***');
+    expect(slips[1]).not.toContain('Ranch');
+  });
+
+  it('a reprint of a slip whose quote names no line still lists its free ranch, as it printed', async () => {
+    const s = await fire('DELIVERY', [PIZZA, WINGS], { complimentary: [RANCH] });
+    const [slip] = of(await paper(s.id), 'Drivers');
+    const copy = await reprintSlip(s.id);
+    expect(copy[0]).toBe('** REPRINT **');
+    const at = copy.indexOf('ADD AT COUNTER');
+    expect(copy.slice(at - 1, at + 3)).toEqual([
+      '-'.repeat(48),
+      'ADD AT COUNTER',
+      '2x Ranch (FREE)',
+      '-'.repeat(48),
+    ]);
+    expect(copy.slice(copy.indexOf('DRIVER RECEIPT'))).toEqual((slip ?? '').split('\n'));
+  });
+
+  // The quote here is as one stored before 2026-11-24 (its free ranch names no line).
   it("the driver's slip lists every line, the counter's under ADD AT COUNTER, with discounts and total", async () => {
     const manual: Adjustment = {
       id: 'manual:1',
@@ -494,9 +653,9 @@ describe.skipIf(!base)('kitchen food on kitchen tickets, the rest at the counter
     });
     expect(of(await paper(s.id), 'Kitchen')).toHaveLength(1);
     expect(await screens(s.id)).toHaveLength(1);
+    // Owner 2026-11-24: the free ranch is not on the counter list.
     expect((await summary(s.id))?.counterItems).toEqual([
       { quantity: 2, name: 'SALAD', details: ['Ranch dressing'] },
-      { quantity: 2, name: 'Ranch', free: true },
     ]);
     // Wings added: the kitchen gets a MODIFIED ticket with the wings only.
     s = await change(s, [{ type: 'FulfillmentSet', fulfillment: s.fulfillment }], {

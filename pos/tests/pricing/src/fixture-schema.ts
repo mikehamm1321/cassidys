@@ -61,6 +61,32 @@ export const ExpectedAdjustmentSchema = z.object({
   cents: z.number().int(),
 });
 
+/**
+ * One free item the order earns. `sources` is required (owner, 2026-11-24: the driver's
+ * receipt prints free ranch under the line that earned it): which lines earned it and how
+ * many each, the whole list in the cart's line order, worked out by hand like every other
+ * number here. A per-unit grant counts on each line it matches, times the line's quantity; a
+ * per-order grant counts once, on the first line it matches. `[]` for a declined rule. A
+ * line with no `lineId` in the cart is `line-N` (its position, from 1). The counts must add
+ * up to `quantity`, or the fixture contradicts itself and is refused.
+ */
+export const ExpectedComplimentarySchema = z
+  .object({
+    ruleId: z.string(),
+    quantity: z.number().int().min(0),
+    declined: z.boolean().optional(),
+    sources: z.array(z.object({ lineId: z.string().min(1), quantity: z.number().int().min(1) })),
+  })
+  .superRefine((free, ctx) => {
+    const sum = free.sources.reduce((n, s) => n + s.quantity, 0);
+    if (sum !== free.quantity)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['sources'],
+        message: `sources add up to ${String(sum)}, not the quantity ${String(free.quantity)}`,
+      });
+  });
+
 export const ExpectedOkSchema = z.object({
   ok: z.literal(true),
   subtotalCents: z.number().int(),
@@ -80,15 +106,7 @@ export const ExpectedOkSchema = z.object({
    * list: a free item the engine gives that is not named here is a mismatch, so `[]` says the
    * order earns none (a delivery with only a pizza; owner, 2026-11-23).
    */
-  complimentary: z
-    .array(
-      z.object({
-        ruleId: z.string(),
-        quantity: z.number().int().min(0),
-        declined: z.boolean().optional(),
-      }),
-    )
-    .optional(),
+  complimentary: z.array(ExpectedComplimentarySchema).optional(),
 });
 
 export const ExpectedFailSchema = z.object({

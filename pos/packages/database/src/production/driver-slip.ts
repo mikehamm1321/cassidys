@@ -60,7 +60,9 @@ export async function driverSlip(
           s.locationId,
           s.id,
         );
-  // Q-78: the same counter list the order board shows, from the hub's own routing.
+  // Q-78: the same counter list the order board shows, from the hub's own routing. Free
+  // items are not in it: the receipt prints them from the quote, under the line that earned
+  // each (owner 2026-11-24), or as before for a quote stored without that.
   const routes = s.quote.ok
     ? (await loadStationRoutes(trx, s.locationId, [s.menuVersionId])).routes(s.menuVersionId)
     : undefined;

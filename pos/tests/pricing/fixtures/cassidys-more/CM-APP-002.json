@@ -8,7 +8,8 @@
   "notes": [
     "Wings 10 pc 1699 (§4); the wing style is a free choice",
     "Free ranch: each order of 10 wings +2; no pizza → 2",
-    "Tax 9.75%: 1699 × 0.0975 = 165.6525 → 166; total 1865"
+    "Tax 9.75%: 1699 × 0.0975 = 165.6525 → 166; total 1865",
+    "By line: 2 on w (10 wings)"
   ],
   "menu": {
     "kind": "cassidys"
@@ -47,7 +48,8 @@
       {
         "ruleId": "ranch",
         "quantity": 2,
-        "declined": false
+        "declined": false,
+        "sources": [{ "lineId": "w", "quantity": 2 }]
       }
     ]
   }

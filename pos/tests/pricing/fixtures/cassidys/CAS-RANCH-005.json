@@ -8,7 +8,8 @@
   "notes": [
     "Large pizza would earn 1; the cart declines the ranch rule → quantity 0, flagged declined",
     "Subtotal 2189",
-    "Tax 9.75%: 2189 × 0.0975 = 213.4275 → 213; total 2402"
+    "Tax 9.75%: 2189 × 0.0975 = 213.4275 → 213; total 2402",
+    "By line: declined, so no line is named"
   ],
   "menu": {
     "kind": "cassidys"
@@ -37,7 +38,8 @@
       {
         "ruleId": "ranch",
         "quantity": 0,
-        "declined": true
+        "declined": true,
+        "sources": []
       }
     ]
   }

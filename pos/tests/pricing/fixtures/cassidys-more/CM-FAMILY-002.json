@@ -17,7 +17,8 @@
     "Subtotal 3409 + 1929 + 1798 + 899 + 807 = 8842",
     "Free ranch: 1 for the pizzas + 2 × 1 for two orders of 5 wings + 2 for the large twists = 5",
     "Tax 9.75% once on the order: 8842 × 0.0975 = 862.0950 → 862; total 9704",
-    "Per tax category would give the same: food 8035 → 783.4125 → 783, beverage 807 → 78.6825 → 79, sum 862."
+    "Per tax category would give the same: food 8035 → 783.4125 → 783, beverage 807 → 78.6825 → 79, sum 862.",
+    "Free ranch by line: 1 on a (the order's one, the first pizza line; none on b); 2 x 1 = 2 on w (two orders of 5 wings); 2 on t (large twists)"
   ],
   "menu": {
     "kind": "cassidys"
@@ -102,7 +103,12 @@
       {
         "ruleId": "ranch",
         "quantity": 5,
-        "declined": false
+        "declined": false,
+        "sources": [
+          { "lineId": "a", "quantity": 1 },
+          { "lineId": "w", "quantity": 2 },
+          { "lineId": "t", "quantity": 2 }
+        ]
       }
     ]
   }

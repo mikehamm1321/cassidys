@@ -7,17 +7,24 @@ import { OrdersBoard } from '../src/board/OrdersBoard';
 import { FakeHub, draftSnapshot, pricedLine } from './fake-hub';
 
 /**
- * Owner 2026-11-22 (Q-78): salads, sides, drinks and free items are not on kitchen tickets;
- * they "be on the screen up front while on hold till the customer comes to pick it up so that
- * the cashier can see it". The hub sends the list (`counterItems`); the board shows it.
+ * Owner 2026-11-22 (Q-78): salads, sides and drinks are not on kitchen tickets; they "be on
+ * the screen up front while on hold till the customer comes to pick it up so that the cashier
+ * can see it". The hub sends the list (`counterItems`); the board shows it.
+ *
+ * Owner 2026-11-24, about free ranch: "Remove from everything except the delivery receipts".
+ * The hub no longer lists free items; an entry marked `free` (a hub not yet updated) is not
+ * shown either. A Ranch that was bought is a side like any other.
  */
 const menu = cassidysMenu('loc_hub');
 const COUNTER = [
   { quantity: 2, name: 'Salad', details: ['Ranch'] },
   { quantity: 1, name: '2 Liter Soda', details: ['Coke'] },
+  { quantity: 1, name: 'Ranch' },
+  // What a hub of the day before would still send: never shown.
   { quantity: 2, name: 'Ranch', free: true },
 ];
-const TEXT = 'Add at the counter: 2× Salad (Ranch), 1× 2 Liter Soda (Coke), 2× Ranch (free)';
+const SHOWN = '2× Salad (Ranch), 1× 2 Liter Soda (Coke), 1× Ranch';
+const TEXT = `Add at the counter: ${SHOWN}`;
 
 function summary(over: Partial<OrderSummary> & { id: string }): OrderSummary {
   return {
@@ -98,11 +105,21 @@ describe('the counter list on the orders board (Q-78)', () => {
   it('shows what to add at the counter on the row, without opening the order', async () => {
     const waiting = await row(21);
     expect(waiting.textContent).toContain(TEXT);
-    expect(waiting.getAttribute('aria-label')).toContain(
-      'add at the counter: 2× Salad (Ranch), 1× 2 Liter Soda (Coke), 2× Ranch (free)',
-    );
-    // A delivery waiting for its driver: the free ranch to put in the bag.
-    expect((await row(22)).textContent).toContain('Add at the counter: 1× Ranch (free)');
+    expect(waiting.getAttribute('aria-label')).toContain(`add at the counter: ${SHOWN}`);
+    // Neither the row nor its spoken name mentions a free item.
+    expect(waiting.textContent).not.toMatch(/free|2× Ranch/i);
+    expect(waiting.getAttribute('aria-label')).not.toMatch(/free|2× Ranch/i);
+  });
+
+  it('shows nothing for a delivery whose only counter entry is free ranch', async () => {
+    const driver = await row(22);
+    expect(driver.textContent).not.toContain('Add at the counter');
+    expect(driver.textContent).not.toMatch(/Ranch|free/i);
+    expect(driver.getAttribute('aria-label')).not.toMatch(/add at the counter|ranch|free/i);
+    // Nor in its sheet.
+    fireEvent.click(driver);
+    await screen.findByRole('dialog');
+    expect(screen.queryByRole('region', { name: 'Add at the counter' })).toBeNull();
   });
 
   it('shows nothing for an order with nothing to add, or one already handed over', async () => {
@@ -117,6 +134,7 @@ describe('the counter list on the orders board (Q-78)', () => {
       within(list)
         .getAllByRole('listitem')
         .map((li) => li.textContent),
-    ).toEqual(['2× Salad (Ranch)', '1× 2 Liter Soda (Coke)', '2× Ranch (free)']);
+    ).toEqual(['2× Salad (Ranch)', '1× 2 Liter Soda (Coke)', '1× Ranch']);
+    expect(list.textContent).not.toMatch(/free/i);
   });
 });

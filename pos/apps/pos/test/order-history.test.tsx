@@ -167,6 +167,37 @@ describe('customer order history and repeat review', () => {
       cart: preview.cart,
     });
   });
+  // Owner 2026-11-24, about free ranch: "Remove from everything except the delivery receipts".
+  it('shows no free item in either quote of the comparison; fees and discounts stay', async () => {
+    const free = (quantity: number, sources?: { lineId: string; quantity: number }[]) => ({
+      ruleId: 'ranch',
+      label: 'Ranch',
+      quantity,
+      declined: false,
+      reasons: ['with the order'],
+      ...(sources === undefined ? {} : { sources }),
+    });
+    const fee = { kind: 'DELIVERY' as const, label: 'Delivery fee', cents: 700, taxable: true };
+    vi.mocked(getRepeatPreview).mockResolvedValue({
+      ...preview,
+      // The earlier order was stored before the quote named its lines.
+      previousQuote: { ...preview.previousQuote, complimentary: [free(3)], fees: [fee] },
+      quote: {
+        ...preview.quote,
+        complimentary: [free(2, [{ lineId: 'repeat-1', quantity: 2 }])],
+        fees: [fee],
+      } as RepeatPreview['quote'],
+    });
+    mount();
+    await review();
+    const comparison = screen.getByRole('region', { name: 'Repeat comparison' });
+    expect(comparison.textContent).not.toMatch(/Included|Ranch|free/i);
+    for (const title of ['Previous order', 'Current order']) {
+      const card = screen.getByRole('region', { name: title });
+      expect(card.textContent).toContain('Delivery fee: $7.00');
+      expect(card.querySelectorAll('small')).toHaveLength(1);
+    }
+  });
   it('keeps unavailable selections visible and blocks confirmation', async () => {
     vi.mocked(getRepeatPreview).mockResolvedValue({
       ...preview,

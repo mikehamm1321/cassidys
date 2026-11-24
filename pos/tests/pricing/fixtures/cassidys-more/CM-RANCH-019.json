@@ -1,0 +1,49 @@
+{
+  "id": "CM-RANCH-019",
+  "description": "Lines sent with no id of their own: the free ranch names them as the quote does, line-1 and line-2 (owner, 2026-11-24)",
+  "status": "placeholder",
+  "tags": ["complimentary:per-unit", "tax:half-up"],
+  "notes": [
+    "A cart line with no lineId is line-N in the quote, N its position from 1",
+    "Each order of 10 wings 2: on line-1. Each large twists 2: on line-2. Total 4",
+    "Subtotal: 10 wings 1699 + Large Garlic Twists 899 = 2598",
+    "Tax 9.75%: 2598 × 0.0975 = 253.3050 → 253; total 2598 + 253 = 2851"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-24T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "itemId": "wings_10",
+        "variantId": "regular"
+      },
+      {
+        "itemId": "garlic_twists",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2598,
+    "taxCents": 253,
+    "totalCents": 2851,
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 4,
+        "declined": false,
+        "sources": [
+          { "lineId": "line-1", "quantity": 2 },
+          { "lineId": "line-2", "quantity": 2 }
+        ]
+      }
+    ]
+  }
+}

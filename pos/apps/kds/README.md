@@ -8,8 +8,8 @@ locally; staff credentials are per tab, with the hub-provided idle lock.
 The hub supplies enabled stations, immutable price-free ticket instructions, latest
 revisions and all-day counts. Choose a station; active work and recent cancellations
 stay visible, and Finished shows completed tickets from the last 24 hours. MODIFIED
-tickets show changed/removed work plus current instructions. Complimentary items
-are labeled as order context, not added to station all-day counts. A capped queue
+tickets show changed/removed work plus current instructions. Free items are not
+shown (owner, 2026-11-24) and were never in the all-day counts. A capped queue
 explicitly warns that counts are partial. The app never prices orders.
 
 Start/Bump/Recall require KITCHEN_BUMP. Arrows select and focus a ticket; Enter bumps

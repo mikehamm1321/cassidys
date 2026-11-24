@@ -40,7 +40,7 @@ hub time and target fulfillment context. The reply contains the previous quote,
 current quote or structured pricing errors, per-line post-discount/pre-tax price
 differences and total difference in integer cents. Removed/unavailable selections
 remain visible and block repeat; they are never silently dropped or substituted.
-New tax, fees and complimentary items are computed under existing menu configuration.
+New tax, fees and free items are computed under existing menu configuration (free items are counted, and since 2026-11-24 shown on the driver's receipt only).
 This does not establish a new real pricing policy.
 
 The preview hash binds source/target IDs and revisions, latest menu, prepared cart

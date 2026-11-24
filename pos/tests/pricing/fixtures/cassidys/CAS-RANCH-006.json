@@ -8,7 +8,8 @@
   "notes": [
     "Large twists 2 + small twists 1 = 3; no pizza",
     "Subtotal 899 + 499 = 1398",
-    "Tax 9.75%: 1398 × 0.0975 = 136.3050 → 136; total 1534"
+    "Tax 9.75%: 1398 × 0.0975 = 136.3050 → 136; total 1534",
+    "By line: 2 on t1 (large twists); 1 on t2 (small twists)"
   ],
   "menu": {
     "kind": "cassidys"
@@ -41,7 +42,11 @@
       {
         "ruleId": "ranch",
         "quantity": 3,
-        "declined": false
+        "declined": false,
+        "sources": [
+          { "lineId": "t1", "quantity": 2 },
+          { "lineId": "t2", "quantity": 1 }
+        ]
       }
     ]
   }

@@ -67,7 +67,8 @@ export async function prepareRepeat(
   const quote = priced.ok ? { ...priced, menuVersionId: menu.id } : priced;
   const notices = [
     'The new draft keeps its selected customer, contact details and fulfillment time.',
-    'Current prices, tax, fees and complimentary items are recalculated by the hub.',
+    // Shown to the cashier on the repeat review. Owner 2026-11-24: no screen names free items.
+    'Current prices, tax and fees are recalculated by the hub.',
     'Review item recipes and saved line notes before sending this order.',
   ];
   if (
