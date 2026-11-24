@@ -133,9 +133,9 @@ it.each(['OUTSIDE', 'AMBIGUOUS', 'BLOCKED'] as const)(
 
 // Owner, 2026-11-14: "a bland simple line saying outside of the delivery area, it needs to
 // have a red x or something as soon as the address is selected".
-// N-9 (review A1): the shop refusing is OUTSIDE (outside every zone, or inside a no-delivery
-// cut-out) or a customer it has marked "no delivery"; every other BLOCKED reason is a lookup or
-// setup matter and gets no red alert (the cases below).
+// The rows here are the shop refusing outright: OUTSIDE (outside every zone, or inside a
+// no-delivery cut-out) and a customer it has marked "no delivery". The red alert for an address
+// the map lookup cannot place is in the cases below.
 it.each([
   ['OUTSIDE', { status: 'OUTSIDE' }, 'Outside the delivery area.'],
   [
@@ -207,7 +207,12 @@ it.each([
     'INVALID_LOCATION',
     'The saved location for this address needs checking. Press Check address again.',
   ],
-] as const)('BLOCKED %s says what is true, not that the shop does not deliver', (reason, line) => {
+] as const)('BLOCKED %s: the red alert, and under it the line that says why', (reason, line) => {
+  // The owner, 2026-11-24, after a night's change had taken the alert off these: "Why doesn't a
+  // failed Maps address say no delivery anymore? We need to say we don't deliver there." An
+  // address the hub cannot confirm gets the same red alert as one outside the area; the line in
+  // the Delivery check still says what went wrong, so the cashier can check the street or try
+  // again before the customer hangs up.
   const base = snapshot();
   if (!base.delivery) throw new Error('Missing evidence');
   base.delivery.eligibility = { status: 'BLOCKED', reason };
@@ -220,14 +225,16 @@ it.each([
   expect(within(dialog).getByText(line)).toBeTruthy();
   // The hub's own message is still shown under it.
   expect(within(dialog).getByText(HUB_MESSAGES[reason])).toBeTruthy();
-  expect(dialog.textContent).not.toMatch(/do(es)? not deliver/i);
-  expect(
-    within(dialog).queryByRole('alert', { name: 'We do not deliver to this address' }),
-  ).toBeNull();
-  expect(dialog.querySelector('.pos-delivery-refused')).toBeNull();
-  // The pin is not drawn as refused.
-  expect(dialog.querySelector('.pos-map-row')?.className).toContain('pos-status-delivery');
-  // Delivery cannot go on, so pickup is still the main action.
+  const alert = within(dialog).getByRole('alert', { name: 'We do not deliver to this address' });
+  expect(alert.className).toContain('pos-delivery-refused');
+  expect(within(alert).getByText(/Tell the customer/)).toBeTruthy();
+  // First thing in the details, above the address itself.
+  expect(dialog.querySelector('.pos-delivery-details')?.firstElementChild).toBe(alert);
+  // The old line was not true of a failed lookup and stays gone; the alert carries the message.
+  expect(dialog.textContent).not.toContain('Inside an area the shop does not deliver to');
+  // The pin is drawn as refused.
+  expect(dialog.querySelector('.pos-map-row')?.className).toContain('pos-status-refused');
+  // Delivery cannot go on, so pickup is the main action.
   expect(within(dialog).getByRole('button', { name: 'Change to pickup' }).className).toContain(
     'ui-button-primary',
   );

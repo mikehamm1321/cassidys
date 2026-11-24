@@ -128,6 +128,9 @@ there; spending is the owner's decision (H-SPEND).
 - At start-up the hub logs a warning, and opens a Support incident, when the published
   delivery area needs stored positions (a circle, a drawn shape or a cut-out) and no stored
   lookup is built; and logs a warning when the paid lookup key is also the map key.
-- The delivery sheet no longer says "the shop does not deliver to" for a lookup, setup or
-  customer problem; only an address outside the area says so.
+- The delivery sheet's Delivery check line says what went wrong for each reason the hub
+  blocks a delivery (it said "inside an area the shop does not deliver to" for all of them).
+  The red "We do not deliver to this address" alert shows for every one of them, as before:
+  the night's change had taken it off the lookup and setup cases, and the owner had it put
+  back the same morning ("We need to say we don't deliver there").
 - Route suggestions say miles, not kilometres.

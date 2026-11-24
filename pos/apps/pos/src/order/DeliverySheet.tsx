@@ -97,9 +97,10 @@ type BlockedReason = Extract<
 >['reason'];
 
 /**
- * N-9 (review A1): the Delivery check line for each reason the hub can block delivery. None of
- * them says the shop does not deliver there (only OUTSIDE may), and each agrees with the hub's
- * message shown under it (OrderService delivery messages) and says what the cashier does next.
+ * N-9 (review A1): the Delivery check line for each reason the hub can block delivery: what
+ * went wrong and what the cashier does next, in agreement with the hub's message shown under
+ * it (OrderService delivery messages). The red "We do not deliver to this address" alert above
+ * it is shown for every one of them (the owner, 2026-11-24); this line is the why.
  */
 const BLOCKED_LINES: Record<BlockedReason, string> = {
   CUSTOMER_REQUIRED: 'No customer selected yet. Select the customer and their address.',
@@ -140,19 +141,21 @@ export function DeliverySheet({
   const deliveryFee = quote?.ok ? quote.fees.find((fee) => fee.kind === 'DELIVERY') : undefined;
   const draft = !order.snapshot || order.snapshot.fulfillmentStatus === 'DRAFT';
   const location = delivery?.location;
-  // The hub says the shop does not go there: outside every zone, or inside a no-delivery shape
-  // (both are OUTSIDE). Only about the address now on the order: an older verdict kept after the
-  // customer was changed to one with no address is not "we do not deliver to this address".
-  // A BLOCKED answer is not a refusal of the address (N-9, review A1): the lookup failed, the
-  // address is missing or imprecise, or the area is misconfigured. The one exception is a
-  // customer the shop has marked "no delivery": that is the shop refusing, and it keeps the red
-  // alert it had before (lead, 2026-11-24: the earlier test pinned it on purpose).
-  const flagged = eligibility?.status === 'BLOCKED' && eligibility.reason === 'NO_DELIVERY';
-  const refused = address !== undefined && (eligibility?.status === 'OUTSIDE' || flagged);
-  const blocked = address !== undefined && eligibility?.status === 'BLOCKED';
-  // No address to deliver to (or one the shop does not or cannot go to now): the order can only
-  // go on as pickup or dine-in, so those are the main actions (owner, 2026-11-14).
-  const noWay = refused || blocked || (confirmed && address === undefined);
+  // The shop does not deliver to the address on the order: it is outside every zone or inside
+  // a no-delivery shape (OUTSIDE), or the hub cannot confirm it (BLOCKED: the map lookup could
+  // not place it, it is too rough, the area is mis-set, the customer is marked no delivery).
+  // All of them get the red alert. The owner, 2026-11-24, when a night's change had left it for
+  // OUTSIDE and a marked customer only: "Why doesn't a failed Maps address say no delivery
+  // anymore? We need to say we don't deliver there." The line in the Delivery check still says
+  // which it is (BLOCKED_LINES), so the cashier can check the street or try again.
+  // Only about the address now on the order: an older verdict kept after the customer was
+  // changed to one with no address is not "we do not deliver to this address".
+  const refused =
+    address !== undefined &&
+    (eligibility?.status === 'OUTSIDE' || eligibility?.status === 'BLOCKED');
+  // No address to deliver to (or one the shop does not go to): the order can only go on as
+  // pickup or dine-in, so those are the main actions (owner, 2026-11-14).
+  const noWay = refused || (confirmed && address === undefined);
   return (
     <Sheet
       open
