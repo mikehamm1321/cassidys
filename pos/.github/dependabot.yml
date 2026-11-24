@@ -1,0 +1,21 @@
+# Proposes dependency updates as pull requests (the owner said yes on 2026-11-23). Weekly and
+# grouped, so it is a few pull requests a week, not one for each package. Nothing merges by
+# itself: each one runs the check and waits for the owner.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2

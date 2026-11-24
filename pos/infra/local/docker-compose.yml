@@ -14,8 +14,10 @@ services:
       POSTGRES_USER: cassidys
       POSTGRES_PASSWORD: cassidys
       POSTGRES_DB: cassidys_dev
+    # Loopback only: the dev database's password is in this file, so it must not be
+    # reachable from other devices on the LAN.
     ports:
-      - '5432:5432'
+      - '127.0.0.1:5432:5432'
     volumes:
       - cassidys-pgdata:/var/lib/postgresql/data
       - ./init:/docker-entrypoint-initdb.d:ro

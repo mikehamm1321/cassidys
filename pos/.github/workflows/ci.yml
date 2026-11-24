@@ -121,3 +121,27 @@ jobs:
           node-version-file: .node-version
       - name: Dependency audit
         run: pnpm audit --prod --audit-level high
+
+  # The shop's hub is a Windows PC, and six tests written on Linux failed only on Windows for
+  # four days before anyone saw it (R-105, 2026-11-23). This job runs, on Windows, what needs
+  # no database: the script tests (backup, install, the hub's service wrapper) and the tests
+  # of the two services that run on the hub (their PostgreSQL suites skip themselves here).
+  # The whole suite with its database stays in the job above.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      CI: true
+      TURBO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Script tests
+        run: pnpm test:scripts
+      - name: Hub service tests that need no database
+        run: pnpm --filter @cassidys/service-worker --filter @cassidys/service-hardware test
