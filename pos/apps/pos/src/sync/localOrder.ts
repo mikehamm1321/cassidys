@@ -119,7 +119,10 @@ export function foldOrderEdits(
   // Selection references need the hub's CRM snapshot and do not change the local cart.
   const folded = applyOrderEvents(
     state,
-    events.filter((event) => event.type !== 'CustomerSelected' && event.type !== 'CustomerTyped'),
+    events
+      .filter((event) => event.type !== 'CustomerSelected' && event.type !== 'CustomerTyped')
+      // Note 9: a staff confirmation is judged by the hub against its own delivery check.
+      .filter((event) => event.type !== 'DeliveryAreaConfirmed'),
   );
   return { cart: folded.cart, fulfillment: folded.fulfillment };
 }

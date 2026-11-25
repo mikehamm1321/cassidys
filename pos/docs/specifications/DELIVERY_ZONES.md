@@ -66,12 +66,28 @@ because overlapping active zones make every address AMBIGUOUS. It takes effect w
 is published, through the same draft/publish path and permissions as every menu edit. "Turn
 the radius off" switches that zone off in the draft. With no radius set nothing changes.
 
-When an address cannot be located the existing blocked reasons apply unchanged: no lookup
-service or no match is unresolved location (ADDRESS), a street, ZIP or town centre instead of
-a rooftop match is imprecise, and neither can become an accepted delivery order. Last-known
-rooftop coordinates are still used while the service is down. Until a service is chosen, a
-radius therefore blocks every new delivery address; Q-67 proposes a manager approval for
-unchecked distances, not built in this wave.
+When an address cannot be located the hub still blocks it first: no lookup service or no
+match is unresolved location (ADDRESS), and a street, ZIP or town centre instead of a rooftop
+match is imprecise. Last-known rooftop coordinates are still used while the service is down.
+
+**Staff confirmation (owner's note 9, 2026-11-25).** "Not located" is not "outside". For the
+"could not check" reasons (`ADDRESS_UNRESOLVED`, `IMPRECISE_LOCATION`, `LOCATION_UNRESOLVED`,
+`INVALID_LOCATION`) the hub marks the verdict `confirmable: true` when the published menu has
+exactly one active zone and no active no-delivery shape. The POS then shows an amber "Could not
+check this address" with a Deliver here button; staff look at the map and tap it. That sends the
+order edit `DeliveryAreaConfirmed { reason }`: no coordinates, the order event's envelope keeps
+who, which terminal and when, and the revise call's Idempotency-Key makes a resend safe. The
+hub accepts it only where its last check offered it, for the reason the cashier saw; it then
+prices the delivery with that zone's own fee and minimum (`MATCH` with `confirmedByStaff:
+true`) and keeps the confirmation with the order's delivery evidence (`staffConfirmation`:
+reason, address id, customer version) while the address stays the same. A changed address or
+customer file is checked afresh. The hub refuses a confirmation (422
+`DELIVERY_NOT_CONFIRMABLE`) for an address it placed `OUTSIDE`, for `AMBIGUOUS`, with several
+active zones (the fee would be a guess) and with any active no-delivery shape (the POS map does
+not draw them, ADR-0017). If the hub later places the address outside, the confirmation no
+longer counts. The red "We do not deliver to this address" is only for `OUTSIDE` and a customer
+marked no delivery. Any staff member who may take the order may confirm; no manager PIN
+(default, logged for the owner).
 
 ## Drawn delivery area: no-delivery shapes and overlap order (wave 13, ADR-0017)
 

@@ -9,6 +9,7 @@ import type {
   OrderCustomer,
   DeliveryResolution,
 } from '@cassidys/contracts';
+import type { DeliveryUncheckedReason } from '@cassidys/contracts';
 import {
   EDITABLE_STATUSES,
   isLifecycleEvent,
@@ -35,6 +36,7 @@ export type OrderEventErrorCode =
   | 'ORDER_CLOSED'
   | 'CUSTOMER_SELECTION_UNRESOLVED'
   | 'REPEAT_NEEDS_EMPTY_DRAFT'
+  | 'DELIVERY_NOT_CONFIRMABLE'
   | LifecycleRefusal;
 
 export class OrderEventError extends Error {
@@ -73,6 +75,8 @@ export const CART_EVENT_TYPES: ReadonlySet<OrderEventBody['type']> = new Set([
   'FulfillmentSet',
   'CustomerAssigned',
   'PreviousOrderRepeated',
+  // Note 9: a confirmed address is priced with its zone's fee.
+  'DeliveryAreaConfirmed',
 ]);
 
 /** Start a state from the first event, which must be OrderDrafted. */
@@ -184,6 +188,8 @@ export function applyOrderEvent(state: OrderState, event: OrderEventBody): Order
             : fulfillment,
       };
     }
+    case 'DeliveryAreaConfirmed':
+      return confirmDeliveryArea(state, event.reason);
     case 'PreviousOrderRepeated':
       if (
         state.fulfillmentStatus !== 'DRAFT' ||
@@ -296,6 +302,44 @@ export function replayOrder(events: readonly OrderEventBody[]): OrderState {
   const [first, ...rest] = events;
   if (first === undefined) throw new OrderEventError('NOT_DRAFTED', 'No events to replay');
   return applyOrderEvents(initialOrderState(first), rest);
+}
+
+/**
+ * Owner's note 9: staff confirmed on the map an address the hub could not check. Taken only
+ * where the hub's last check offered it (`confirmable`, for the reason the cashier saw) and for
+ * the address now on the order; the same confirmation again changes nothing. The hub then
+ * prices the delivery with the single zone's fee (prepareDeliveryPreview).
+ */
+function confirmDeliveryArea(state: OrderState, reason: DeliveryUncheckedReason): OrderState {
+  const delivery = state.delivery;
+  const address = state.customer?.address;
+  const refuse = (message: string) => new OrderEventError('DELIVERY_NOT_CONFIRMABLE', message);
+  if (state.fulfillment.type !== 'DELIVERY' || !delivery || !state.customer || !address)
+    throw refuse('There is no delivery address on this order to confirm');
+  const confirmed = delivery.staffConfirmation;
+  if (
+    confirmed?.addressId === address.id &&
+    confirmed.customerVersion === state.customer.customerVersion
+  )
+    return state;
+  const eligibility = delivery.eligibility;
+  if (
+    eligibility.status !== 'BLOCKED' ||
+    eligibility.confirmable !== true ||
+    eligibility.reason !== reason
+  )
+    throw refuse('This address cannot be confirmed by staff. Check it again, or choose pickup.');
+  return {
+    ...state,
+    delivery: {
+      ...delivery,
+      staffConfirmation: {
+        reason,
+        addressId: address.id,
+        customerVersion: state.customer.customerVersion,
+      },
+    },
+  };
 }
 
 function withCart(state: OrderState, cart: Cart): OrderState {

@@ -1333,6 +1333,8 @@ export class OrderService {
         locate:
           this.deps.locateDelivery ??
           (() => Promise.resolve({ status: 'UNRESOLVED', reason: 'NOT_CONFIGURED' })),
+        // Note 9: a staff confirmation on the map, kept with the order's delivery evidence.
+        staffConfirmation: state.delivery?.staffConfirmation,
       });
       await checkCustomer();
       const { orderId: _id, orderRevision: _revision, quote, ...evidence } = result;
@@ -1346,6 +1348,12 @@ export class OrderService {
             }
           : {}),
         ...(state.customer?.address ? { addressId: state.customer.address.id } : {}),
+        // Note 9: kept only while the hub still prices on it (same address, still unchecked).
+        ...(result.eligibility.status === 'MATCH' &&
+        result.eligibility.confirmedByStaff === true &&
+        state.delivery?.staffConfirmation
+          ? { staffConfirmation: state.delivery.staffConfirmation }
+          : {}),
       };
       if (quote) return { delivery, quote };
       const eligibility = result.eligibility;

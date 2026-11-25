@@ -1745,6 +1745,10 @@ export function OrderEntryScreen({
             const { deliveryZoneId: _zone, ...fulfillment } = order.fulfillment;
             void apply([{ type: 'FulfillmentSet', fulfillment }], 'check delivery again');
           }}
+          // Note 9: staff confirm on the map an address the hub could not check.
+          onDeliverHere={(reason) => {
+            void apply([{ type: 'DeliveryAreaConfirmed', reason }], 'deliver here');
+          }}
           onPickup={() => {
             const { deliveryZoneId: _zone, ...fulfillment } = order.fulfillment;
             void apply(
@@ -1860,6 +1864,10 @@ export function OrderEntryScreen({
           onRecheck={() => {
             const { deliveryZoneId: _zone, ...fulfillment } = order.fulfillment;
             void apply([{ type: 'FulfillmentSet', fulfillment }], 'check delivery again');
+          }}
+          // Note 9: staff confirm on the map an address the hub could not check.
+          onDeliverHere={(reason) => {
+            void apply([{ type: 'DeliveryAreaConfirmed', reason }], 'deliver here');
           }}
           onPickup={() => {
             void setType({ type: 'PICKUP' });

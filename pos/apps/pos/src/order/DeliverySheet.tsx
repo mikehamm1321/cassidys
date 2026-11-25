@@ -1,4 +1,5 @@
 import type { AddressLocation, OrderCustomer, OrderSnapshot } from '@cassidys/contracts';
+import { DeliveryUncheckedReasonSchema, type DeliveryUncheckedReason } from '@cassidys/contracts';
 import { Button, Sheet } from '@cassidys/ui';
 import { useMapConfig, usePublishedDeliveryArea } from '../api/maps';
 import { MapPanel } from '../maps/MapPanel';
@@ -24,6 +25,11 @@ export interface DeliverySheetProps {
    */
   onContinue?: (() => void) | undefined;
   continueLabel?: string | undefined;
+  /**
+   * Owner's note 9: staff looked at the map and confirm an address the hub could not check
+   * (`reason`, as the hub gave it). Sends the DeliveryAreaConfirmed event; no coordinates.
+   */
+  onDeliverHere?: ((reason: DeliveryUncheckedReason) => void) | undefined;
   /** The published menu's delivery zones, to draw; asked of the hub when not given. */
   zones?: readonly DeliveryZone[] | undefined;
   /** ADR-0017: the published menu's no-delivery shapes, to draw; the hub's when not given. */
@@ -128,6 +134,7 @@ export function DeliverySheet({
   onDineIn,
   onContinue,
   continueLabel = 'Continue',
+  onDeliverHere,
   zones,
   noDeliveryAreas,
   mapLoader,
@@ -141,21 +148,33 @@ export function DeliverySheet({
   const deliveryFee = quote?.ok ? quote.fees.find((fee) => fee.kind === 'DELIVERY') : undefined;
   const draft = !order.snapshot || order.snapshot.fulfillmentStatus === 'DRAFT';
   const location = delivery?.location;
-  // The shop does not deliver to the address on the order: it is outside every zone or inside
-  // a no-delivery shape (OUTSIDE), or the hub cannot confirm it (BLOCKED: the map lookup could
-  // not place it, it is too rough, the area is mis-set, the customer is marked no delivery).
-  // All of them get the red alert. The owner, 2026-11-24, when a night's change had left it for
-  // OUTSIDE and a marked customer only: "Why doesn't a failed Maps address say no delivery
-  // anymore? We need to say we don't deliver there." The line in the Delivery check still says
-  // which it is (BLOCKED_LINES), so the cashier can check the street or try again.
+  // Owner's note 9 (2026-11-25): "not located" is not "outside the area". The red alert is only
+  // for an address the hub placed outside every zone or inside a no-delivery shape (OUTSIDE),
+  // and for a customer the shop marked no delivery. Every other reason the hub blocks (the map
+  // lookup is off, found nothing, was too rough; the area is mis-set) gets the amber "Could not
+  // check this address"; where the hub offers it, staff look at the map and tap Deliver here.
+  // This replaces the red alert for those reasons asked for on 2026-11-24. The line in the
+  // Delivery check still says which it is (BLOCKED_LINES).
   // Only about the address now on the order: an older verdict kept after the customer was
   // changed to one with no address is not "we do not deliver to this address".
   const refused =
     address !== undefined &&
-    (eligibility?.status === 'OUTSIDE' || eligibility?.status === 'BLOCKED');
+    (eligibility?.status === 'OUTSIDE' ||
+      (eligibility?.status === 'BLOCKED' && eligibility.reason === 'NO_DELIVERY'));
+  const unchecked =
+    address !== undefined && eligibility?.status === 'BLOCKED' && !refused
+      ? eligibility
+      : undefined;
+  const lookupReason = unchecked
+    ? DeliveryUncheckedReasonSchema.safeParse(unchecked.reason).data
+    : undefined;
+  // The hub says whether staff may confirm (one zone, no pocket); the screen only reflects it.
+  const canConfirm =
+    draft && unchecked?.confirmable === true && lookupReason !== undefined && !!onDeliverHere;
   // No address to deliver to (or one the shop does not go to): the order can only go on as
   // pickup or dine-in, so those are the main actions (owner, 2026-11-14).
-  const noWay = refused || (confirmed && address === undefined);
+  const noWay =
+    refused || (unchecked !== undefined && !canConfirm) || (confirmed && address === undefined);
   return (
     <Sheet
       open
@@ -222,6 +241,50 @@ export function DeliverySheet({
                 </div>
               </div>
             )}
+            {unchecked && (
+              // Note 9: amber, not red. The hub could not check the address; it did not refuse it.
+              <div
+                className="pos-delivery-unchecked"
+                role="alert"
+                aria-label="Could not check this address"
+              >
+                <svg width="56" height="56" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 1.5L23 21.5H1z" fill="currentColor" />
+                  <path
+                    d="M12 8.5v6.5M12 17.6v.4"
+                    stroke="var(--ui-warning)"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <div>
+                  <strong>Could not check this address</strong>
+                  <span>
+                    {[
+                      lookupReason !== undefined
+                        ? 'The address lookup is off or did not find it. Look at the map.'
+                        : undefined,
+                      canConfirm
+                        ? 'If the address is inside the delivery area, tap Deliver here.'
+                        : 'Choose pickup, or ask a manager to check the address.',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                  </span>
+                  {canConfirm && (
+                    <Button
+                      variant="primary"
+                      disabled={busy}
+                      onClick={() => {
+                        onDeliverHere(lookupReason);
+                      }}
+                    >
+                      Deliver here
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
             <h3>Selected address</h3>
             {address ? (
               <div>
@@ -252,7 +315,10 @@ export function DeliverySheet({
             {eligibility?.status === 'MATCH' ? (
               <>
                 <p>
-                  <strong>{eligibility.zoneName}</strong> · In delivery area
+                  <strong>{eligibility.zoneName}</strong> ·{' '}
+                  {eligibility.confirmedByStaff
+                    ? 'Confirmed on the map by staff'
+                    : 'In delivery area'}
                 </p>
                 <dl className="pos-facts">
                   <dt>{deliveryFee?.label ?? 'Configured delivery fee'}</dt>

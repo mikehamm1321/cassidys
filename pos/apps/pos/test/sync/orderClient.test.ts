@@ -117,6 +117,20 @@ describe('order client (M3-T13): hub first, queue when it is away', () => {
     expect((await store.list())[0]?.body).toMatchObject({ expectedRevision: 1, events: [event] });
     expect(localFromSnapshot(snapshotAt(2), result.order).customerSelectionPending).toBeUndefined();
   });
+  // Owner's note 9: Deliver here goes to the hub as it is, with an Idempotency-Key; the hub
+  // judges it against its own delivery check, so the terminal does not fold it.
+  it('sends a staff delivery confirmation with an Idempotency-Key and queues it when the hub is away', async () => {
+    hub.on('POST', REVISE, DOWN).install();
+    const original = localFromSnapshot(snapshotAt(1));
+    const event: OrderEditEvent = { type: 'DeliveryAreaConfirmed', reason: 'LOCATION_UNRESOLVED' };
+    const result = await createOrderClient(store).apply(original, [event]);
+    expect(result.kind).toBe('queued');
+    expect(result.order.cart).toEqual(original.cart);
+    const [entry] = await store.list();
+    expect(entry?.body).toEqual({ expectedRevision: 1, events: [event] });
+    expect(entry?.idempotencyKey).toMatch(UUID);
+    expect(JSON.stringify(entry?.body)).not.toMatch(/latitude|longitude|coordinates/);
+  });
   it('starts on the hub when it answers, sending a device-made id and an Idempotency-Key', async () => {
     hub.withOrders().install();
     const order = await createOrderClient(store).start({ type: 'PICKUP' });
