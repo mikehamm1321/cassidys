@@ -99,10 +99,10 @@ Rounded half-up to the cent. Example: pepperoni on a Large is 310; on the left h
 
 1. Price each section as if it were a whole pizza of that size: its specialty price, or the cheese price for a plain or build-your-own section.
 2. Add that section's toppings at the partial-topping price (§3.1: half the add-on).
-3. The pizza's base is **the most expensive section**. Toppings on the other sections stay on the ticket at no charge.
+3. The pizza costs **its dearest section**. A topping added to a **specialty** section always costs its partial price, whichever section is the dearest; it is not counted when the sections are compared, so adding a topping never makes the pizza cheaper. An extra of a recipe topping counts as added (one more portion). A build-your-own (or cheese) section's toppings are its build: they count toward that section's price, and on a section that is not the dearest they stay on the ticket at no charge. A specialty's swap upcharge and its own forced answer (Pesto Chicken's Bacon / No bacon) count toward that section's price like its base.
 4. Toppings on the whole pizza add the full add-on price.
 
-Owner examples (Large: cheese 21.89, add-on 3.10, Combination 34.29, Hawaiian 28.09): half Combination / half pepperoni = 34.29; half cheese / half pepperoni = 23.44; half pepperoni + mushroom / half cheese = 24.99; half Combination with extra mushroom on that half / half cheese = 35.84; thirds pepperoni / mushroom / olives = 23.44; quarter Hawaiian, rest cheese = 28.09; extra cheese whole + pepperoni on one quarter = 26.54. All eleven are verified fixtures `CAS-SPLIT-001…011`.
+Owner examples (Large: cheese 21.89, add-on 3.10, Combination 34.29, Chicken Delight 34.29, Hawaiian 28.09): half Combination / half pepperoni = 34.29; half cheese / half pepperoni = 23.44; half pepperoni + mushroom / half cheese = 24.99; half Combination with extra mushroom on that half / half cheese = 35.84; thirds pepperoni / mushroom / olives = 23.44; quarter Hawaiian, rest cheese = 28.09; extra cheese whole + pepperoni on one quarter = 26.54; half Chicken Delight / half Hawaiian with bacon added to the Hawaiian half = 35.84 (34.29 + 1.55, owner's note 8). All twelve are verified fixtures `CAS-SPLIT-001…012`.
 
 The earlier options stay selectable for other operators:
 
@@ -115,6 +115,8 @@ The earlier options stay selectable for other operators:
 A half that is a custom build is priced as the build-your-own base for that size plus its toppings at **half-portion** prices when compared against the other half. Example 2 below walks through `HIGHER_HALF`.
 
 **Resolved 2026-11-07.** The owner's rule is `MAX_SECTION` (above), which is *not* `HIGHER_HALF`: under the owner's rule the pepperoni on the cheaper half of a half-Combination costs nothing (34.29, not 35.84). The BLUEPRINT §21.4 fixture (2449) described the placeholder reading and is superseded by ADR-0011.
+
+**Amended 2026-11-25 (owner's note 8).** "i added bacon to the hawaiian half of this large pizza, and the price didn't change." A topping the customer adds to a specialty section that is not the most expensive now costs its partial price (rule 3). The pepperoni half above is a build-your-own section, so it is still covered: 34.29.
 
 ## 5a. Free ranch (owner rule §5)
 
