@@ -147,7 +147,9 @@ describe.skipIf(!base)('atomic production routing', () => {
         timezone: 'UTC',
         business_day_cutoff: '04:00',
         currency: 'USD',
-        settings: '{}',
+        // These tests read the CANCELLED paper, so this shop prints it (D-4a: off by default,
+        // see cancel-tickets.test.ts).
+        settings: JSON.stringify({ cancelTickets: true }),
       })
       .execute();
     await db

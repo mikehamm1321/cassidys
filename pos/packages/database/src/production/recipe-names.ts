@@ -73,6 +73,23 @@ export const RECIPE_MODIFIER_INGREDIENTS: Readonly<Record<string, readonly strin
 };
 
 /**
+ * Wave 20, owner note 10 (2026-11-25): "extra meat on the sandwich should be 1.5 oz not another
+ * 4 oz". The five sandwich meat add-ons (the menu's `SANDWICH_ADD_ON_IDS`) print this weight,
+ * whatever the sandwich's own recipe row for that meat says. Explicit, reviewed by hand.
+ */
+export const SANDWICH_EXTRA_MEAT = {
+  modifierIds: [
+    'sw_add_pastrami',
+    'sw_add_salami',
+    'sw_add_ham',
+    'sw_add_turkey',
+    'sw_add_pepperoni',
+  ] as readonly string[],
+  /** 1.5 oz, in thousandths of an ounce. */
+  milliOunces: 1500,
+};
+
+/**
  * V-4, owner 2026-11-23: "only the items and their recipes (excluding salads)". Items that never
  * print recipe amounts, by item id or by category, even when the file has rows for them.
  */

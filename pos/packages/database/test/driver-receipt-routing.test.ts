@@ -262,7 +262,9 @@ describe.skipIf(!base)("kitchen stations and the driver's receipt", () => {
         timezone: 'America/Los_Angeles',
         business_day_cutoff: '04:00',
         currency: 'USD',
-        settings: '{}',
+        // These tests read the CANCELLED driver's receipt, so this shop prints it (D-4a: off
+        // by default, see cancel-tickets.test.ts).
+        settings: JSON.stringify({ cancelTickets: true }),
       })
       .execute();
     await db

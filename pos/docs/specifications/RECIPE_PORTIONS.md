@@ -66,6 +66,9 @@ unchanged. The layout copies the owner's SelbySoft SP-1 tag (2026-11-11).
 - The amount comes first in a fixed column, then the name in capitals. The column is 6
   characters, right-aligned, then one space: nearest 0.05 oz as two decimals, no leading zero,
   no "oz" (`6.00`, `.75`, `10.50`). An ingredient with no amount keeps the column blank.
+  A pizza topping the customer added that has no weight for its size in the recipe file
+  prints `?` in the column, never a blank (owner's note 10, 2026-11-25), so a missing
+  weight is seen and filled in.
 - Dough and Pizza Sauce rows are left out (`LEFT_OFF_THE_TAG` in `kitchen.ts`: the makers know
   the base by the size). Cheese and every other row, including a non-standard sauce, print.
 - A specialty prints its recipe under the item line, indented two spaces. A build-your-own
@@ -104,7 +107,9 @@ only) has none. The ticket prints them in the pizza's layout: the recipe, then t
 - A pick-one choice (cheese, chips or salad) is never in the list: it prints its row's amount on
   the cashier's pick (American, Chips), or a blank amount column (Swiss, side salad, dressing).
   `RECIPE_CHOICE_INGREDIENTS` names American and Chips for the five meat sandwiches.
-- An add prints its row's amount in this item's recipe, else a blank amount column.
+- An add prints its row's amount in this item's recipe, else a blank amount column. Extra
+  meat on one of the five meat sandwiches is 1.5 oz, not the sandwich's own 4 oz again
+  (owner's note 10, 2026-11-25; `SANDWICH_EXTRA_MEAT` in `recipe-names.ts`).
 - None for salads (`NO_RECIPE_AMOUNTS`: item `salad`, category `salads`), or an item in parts.
   No rows, or anything that cannot be read: the line prints as before.
 - 2x of an item prints the recipe for one, as a pizza does.

@@ -306,3 +306,126 @@ describe('kitchen ticket recipe amounts', () => {
     expect(body({ ...plain, amounts: { recipe: [], modifiers: [] } })).toEqual(before);
   });
 });
+
+/**
+ * Wave 20, owner note 10 (2026-11-25): "when the ticket printed out, there was no weight for
+ * the bacon". D-10: an added topping with no weight for its size prints a "?" where the weight
+ * goes, never a blank; nothing else does (a removal, a default, Swiss, a side salad).
+ */
+describe('an added topping with no weight prints "?"', () => {
+  it('the amount column shows "?" right-aligned, six wide', () => {
+    expect(amountColumn('?')).toBe('     ?');
+  });
+
+  it('owner’s ticket: bacon added to the Hawaiian half of a large half-and-half', () => {
+    const line: Line = {
+      lineId: 'a',
+      quantity: 1,
+      kitchen: {
+        name: 'Large 1/2 Chicken Delight/1/2 Hawaiian',
+        modifiers: [
+          { label: 'NO RED ONIONS', portion: 'LEFT', action: 'REMOVE' },
+          { label: 'Bacon', portion: 'RIGHT', action: 'ADD' },
+        ],
+      },
+      amounts: {
+        recipe: [
+          { portion: 'LEFT', label: 'Cheese', milliOunces: 6000 },
+          { portion: 'LEFT', label: 'Chicken', milliOunces: 1250 },
+          { portion: 'RIGHT', label: 'Cheese', milliOunces: 6000 },
+          { portion: 'RIGHT', label: 'Ham', milliOunces: 2000 },
+          { portion: 'RIGHT', label: 'Pineapple', milliOunces: 2500 },
+        ],
+        modifiers: [null, null],
+        unweighed: [1],
+        sections: [
+          { portion: 'LEFT', name: 'Chicken Delight' },
+          { portion: 'RIGHT', name: 'Hawaiian' },
+        ],
+      },
+    };
+    expect(body(line)).toEqual([
+      '1x Large 1/2 Chicken Delight/1/2 Hawaiian',
+      ' 1st Half:',
+      '  CHICKEN DELIGHT',
+      '    6.00 CHEESE',
+      '    1.25 CHICKEN',
+      '         NO RED ONIONS',
+      ' 2nd Half:',
+      '  HAWAIIAN',
+      '    6.00 CHEESE',
+      '    2.00 HAM',
+      '    2.50 PINEAPPLE',
+      '       ? BACON',
+    ]);
+  });
+
+  it('follows its own topping when a whole pizza sorts its changes by portion', () => {
+    const line: Line = {
+      lineId: 'a',
+      quantity: 1,
+      kitchen: {
+        name: 'Large Cheese Pizza',
+        modifiers: [
+          { label: 'Chorizo', portion: 'RIGHT', action: 'ADD' },
+          { label: 'Pepperoni', portion: 'WHOLE', action: 'ADD' },
+          { label: 'NO CHEESE', portion: 'LEFT', action: 'REMOVE' },
+        ],
+      },
+      amounts: {
+        recipe: [{ portion: 'WHOLE', label: 'Cheese', milliOunces: 12000 }],
+        modifiers: [null, 4500, null],
+        unweighed: [0],
+      },
+    };
+    expect(body(line)).toEqual([
+      '1x Large Cheese Pizza',
+      '   12.00 CHEESE',
+      '    4.50 PEPPERONI',
+      '         LEFT: NO CHEESE',
+      '       ? RIGHT: CHORIZO',
+    ]);
+  });
+
+  it('a removal, a default or a pick with no weight keeps a blank column', () => {
+    const line: Line = {
+      lineId: 'a',
+      quantity: 1,
+      kitchen: {
+        name: 'Combo Sandwich',
+        modifiers: [
+          { label: 'Swiss cheese', portion: 'WHOLE', action: 'ADD' },
+          { label: 'Side green salad', portion: 'WHOLE', action: 'ADD' },
+          { label: 'NO LETTUCE', portion: 'WHOLE', action: 'REMOVE' },
+        ],
+      },
+      // An index for a removal (or out of range) is never printed as "?".
+      amounts: {
+        recipe: [{ portion: 'WHOLE', label: 'Ham', milliOunces: 1500 }],
+        modifiers: [null, null, null],
+        unweighed: [2, 9],
+      },
+    };
+    expect(body(line)).toEqual([
+      '1x Combo Sandwich',
+      '    1.50 HAM',
+      '         SWISS CHEESE',
+      '         SIDE GREEN SALAD',
+      '         NO LETTUCE',
+    ]);
+    expect(body(line).join('\n')).not.toContain('?');
+  });
+
+  it('a line whose only news is a missing weight still prints in the weighed layout', () => {
+    const line: Line = {
+      lineId: 'a',
+      quantity: 1,
+      kitchen: {
+        name: 'Large Pizza',
+        modifiers: [{ label: 'Bacon', portion: 'WHOLE', action: 'ADD' }],
+      },
+      amounts: { recipe: [], modifiers: [null], unweighed: [0] },
+    };
+    expect(body(line)).toEqual(['1x Large Pizza', '       ? BACON']);
+  });
+});

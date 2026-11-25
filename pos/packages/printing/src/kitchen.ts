@@ -172,12 +172,19 @@ export const LEFT_OFF_THE_TAG: readonly string[] = ['dough', 'pizza sauce'];
 
 /** Width of the amount column on the tag (right-aligned, then one space, then the name). */
 const AMOUNT_WIDTH = 6;
+/**
+ * Wave 20, owner note 10 (D-10): printed in the amount column of an added topping that has no
+ * weight in the recipe file, so the maker sees it is missing rather than a blank.
+ */
+export const MISSING_WEIGHT = '?';
 
 /**
  * The amount column: nearest 0.05 oz as two decimals, no leading zero, no unit, right-aligned
  * (6000 to "  6.00", 750 to "   .75", 10500 to " 10.50"). Blank when there is no amount.
+ * `MISSING_WEIGHT` ("?") for an added topping the recipe file has no weight for (D-10).
  */
-export function amountColumn(milli: number | null | undefined): string {
+export function amountColumn(milli: number | null | undefined | typeof MISSING_WEIGHT): string {
+  if (milli === MISSING_WEIGHT) return MISSING_WEIGHT.padStart(AMOUNT_WIDTH);
   const rounded = milli === null || milli === undefined ? 0 : Math.round(milli / 50) * 50;
   if (rounded <= 0) return ' '.repeat(AMOUNT_WIDTH);
   const text = (rounded / 1000).toFixed(2).replace(/^0\./, '.');
@@ -191,7 +198,7 @@ export function amountColumn(milli: number | null | undefined): string {
 function tagRow(
   doc: TicketDocument,
   name: string,
-  milli: number | null | undefined,
+  milli: number | null | undefined | typeof MISSING_WEIGHT,
   style: { bold: boolean; invert: boolean },
   indent: string,
 ): void {
@@ -289,8 +296,23 @@ export function kitchenTicket(order: KitchenOrder, options: KitchenTicketOptions
     add(`${prefix}${line.quantity}x ${line.kitchen.name}`, true, prefix === 'REMOVE ');
     // A line taken off the ticket ("REMOVE 1x ...") is not being made: no amounts there.
     const amounts = prefix === 'REMOVE ' ? undefined : line.amounts;
+    // D-10: an added topping the recipe has no weight for shows "?"; never a removal.
+    const unweighed = new Set(amounts?.unweighed ?? []);
     const modifiers = line.kitchen.modifiers
-      .map((m, i) => ({ m, milli: amounts?.modifiers[i] ?? null }))
+      .map(
+        (
+          m,
+          i,
+        ): {
+          m: (typeof line.kitchen.modifiers)[number];
+          milli: number | null | typeof MISSING_WEIGHT;
+        } => ({
+          m,
+          milli:
+            amounts?.modifiers[i] ??
+            (unweighed.has(i) && m.action !== 'REMOVE' ? MISSING_WEIGHT : null),
+        }),
+      )
       // Array.sort is stable: equal portions keep their order, as before.
       .sort((a, b) => portionOrder.indexOf(a.m.portion) - portionOrder.indexOf(b.m.portion));
     const recipe = (amounts?.recipe ?? []).filter(
@@ -298,7 +320,7 @@ export function kitchenTicket(order: KitchenOrder, options: KitchenTicketOptions
     );
     const hasAmounts =
       amounts !== undefined &&
-      (amounts.recipe.length > 0 || amounts.modifiers.some((a) => a !== null));
+      (amounts.recipe.length > 0 || modifiers.some((c) => c.milli !== null));
     if (!hasAmounts) {
       const split = isSplit(line.kitchen.modifiers) || (amounts?.sections ?? []).length > 0;
       for (const { m } of modifiers)

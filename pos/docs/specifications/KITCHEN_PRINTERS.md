@@ -55,7 +55,7 @@ reprint from the print manager and the privacy erasure both reach it). Contents,
 It prints when the delivery order is sent to the kitchen (a scheduled order: with its morning
 paper). A later change prints a new copy headed `*** CHANGED: USE THIS ONE ***` only when what
 the driver reads changed (address, food, total, payments); a status change prints nothing. A
-cancelled order prints `*** CANCELLED: DO NOT DELIVER ***`, and an order changed to pickup
+cancelled order prints `*** CANCELLED: DO NOT DELIVER ***` (only when the shop turns cancel tickets on: owner's note 4, 2026-11-25, a cancel prints nothing by default; `locations.settings.cancelTickets`), and an order changed to pickup
 `*** NO LONGER A DELIVERY ***`; neither slip carries the customer's details.
 
 Customer details are personal data: they are printed only here and never logged. The kitchen's
