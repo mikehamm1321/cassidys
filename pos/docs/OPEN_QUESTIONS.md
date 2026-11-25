@@ -1833,3 +1833,115 @@ a manager removes it.
 paying with it each ask for a manager's or the owner's PIN, even at a terminal where a manager
 is signed in. The amount and the reason are entered first and the PIN after, so the manager
 approves an amount they can see.
+## Q-113 — Half-and-half: does a topping added to the cheaper specialty half cost extra
+**The owner's note 8:** "i added bacon to the hawaiian half of this large pizza, and the price
+didn't change." **Decided by the lead, 2026-11-25**, under the owner's "for anything that requires me, use your best judgement and I will review in the morning". Not yet confirmed by him.
+**Built:** the pizza still costs its dearest half. A topping added to a specialty half now
+always costs its half price, whichever half is the dearest: half Chicken Delight / half
+Hawaiian with bacon on the Hawaiian half is $35.84, not $34.29. A build-your-own half's
+toppings are still covered when the other half is dearer (half Combination / half pepperoni is
+still $34.29), so the eleven worked examples he gave on 2026-11-07 keep their prices. Adding a
+topping can never lower a price. **To change it:** say which pizzas should cost what.
+
+## Q-114 — What extra meat and extra cheese on a sandwich cost
+**The owner's note 8:** "same when i added extra salami to a salami sandwich." **Open: needs
+his number.** No price for a sandwich extra is written anywhere (Q-28), so none was invented;
+the extras are still free. He can set them himself in the back office: Master files,
+"Toppings & modifiers", search "ADD SALAMI" (and "Extra cheese"), set the price, publish. The
+register charges it from then on.
+
+## Q-115 — Weights for toppings added to a build-your-own pizza
+**The owner's note 10:** "there was no weight for the bacon." **Open: needs his numbers.** The
+recipe file has no build-your-own weight at any size for: Salami, Linguica, Ham, Bacon,
+Chorizo, Chicken, Bell Pepper, Garlic, Anchovies, Zucchini, Artichoke Hearts, Tomatoes, White
+Onion, Red Onion, Seasoning, and Strawberries and Cream Cheese (Large only). None was guessed.
+Until they are entered (back office, the recipe editor), the kitchen ticket prints "?" where
+the weight would be, so a missing weight is seen. Extra meat on a sandwich is 1.5 oz, as he
+said.
+
+## Q-116 — No ticket when an order is cancelled
+**The owner's note 4:** "no ticket should print out when an order is cancelled." **Built as he
+said:** a cancel prints no kitchen ticket, no driver receipt and no "take it down" wall ticket.
+The kitchen screen still shows the cancel. **Decided by the lead, 2026-11-25**, under the owner's "for anything that requires me, use your best judgement and I will review in the morning". Not yet confirmed by him. only on this: the old behaviour is kept behind
+one shop setting (`cancelTickets`), off by default, in case the kitchen later wants the paper.
+
+## Q-117 — An address the system cannot check: may any staff member confirm it
+**The owner's note 9.** Paid address lookups are off (his rule), so the hub cannot place a new
+address, and it used to answer "We do not deliver" for every one. **Decided by the lead, 2026-11-25**, under the owner's "for anything that requires me, use your best judgement and I will review in the morning". Not yet confirmed by him.
+**Built:** red "We do not deliver" only when the hub placed the address outside the area or
+the customer is marked no delivery. Otherwise amber "Could not check this address", the map,
+and a "Deliver here" button; the tap is recorded with who and when, and the usual zone fee
+applies. No manager PIN is asked. It is offered only while there is one delivery zone and no
+no-delivery area drawn. **To change it:** ask for a manager's PIN on "Deliver here", or turn
+paid lookups on so the hub checks every address itself.
+
+## Q-118 — Driver cash-out: what the three lines count
+**The owner's note 6.** **Decided by the lead, 2026-11-25**, under the owner's "for anything that requires me, use your best judgement and I will review in the morning". Not yet confirmed by him.
+**Built:** every driver's bank is one setting ($20.00); nothing is issued, counted or typed
+for it. "Total deliveries" is the total of the orders that driver delivered on the shift.
+"Paid by card" is everything on them the driver did not have to collect (card on the shop
+terminal, online, customer credit). "Cash owed by driver" is the first minus the second.
+"Record cash-out" records exactly that; "Different amount" asks the amount and a reason.
+Cash-out also marks those deliveries paid and completed, so they do not have to be finished
+one by one. An order still out blocks the cash-out. **To change it:** say what a line should
+count, or whether a different amount should need a manager.
+
+## Q-119 — Cash on a delivery means the driver collects it
+**The owner's note 3:** the driver receipt "shouldn't say 'nothing to collect' they still need
+to collect the cash." **Decided by the lead, 2026-11-25**, under the owner's "for anything that requires me, use your best judgement and I will review in the morning". Not yet confirmed by him.
+**Built:** on a delivery, Finish & pay offers "Cash (driver collects)" first: the order goes
+out unpaid and the driver receipt says COLLECT. Taking a delivery's cash at the counter before
+the driver leaves is no longer offered there (the Pay sheet on the sent order still does it).
+**To change it:** say if counter cash should be offered again on a delivery.
+
+## Q-120 — A cancel takes the Cash or Credit record off the order by itself
+**The owner's note 5:** "no payment actually transacted through the system." **Decided by the lead, 2026-11-25**, under the owner's "for anything that requires me, use your best judgement and I will review in the morning". Not yet confirmed by him.
+**Built:** when an order is cancelled before it left the shop, the hub takes back the Cash and
+Credit recorded on it at the counter by itself and the screen says once what to hand back
+("Give back $82.04 cash." / "Refund $82.04 on the card terminal."). No Payment record sheet.
+Not changed: cash a driver holds, and a cancel after the order left or was completed (Q-81),
+which keep the manager's steps. This replaces, for that one case, the step he approved in Q-84
+(marking held money at the close). **To change it:** say if a cancelled order's money should
+again wait for a person to undo it.
+
+## Q-121 — When a cancel needs a manager's code
+**The owner's note 4:** "a manager code to cancel IF IT WAS ALREADY SENT THROUGH AND PRINTED IN
+THE KITCHEN." **Built as he said**, with one reading by the lead: an order the kitchen never
+got and that has no payment on it is thrown away without a code (a draft, or an order for
+later that has not printed yet). An order for later that is already paid still needs a
+manager, because money goes back.
+
+## Q-122 — "On hold": which orders, and what may be changed without a manager
+**The owner's note 11.** **Decided by the lead, 2026-11-25**, under the owner's "for anything that requires me, use your best judgement and I will review in the morning". Not yet confirmed by him.
+**Built:** the "On hold" button lists pickup and dine-in orders that were sent and are not paid
+in full (deliveries stay in Dispatch). Adding or changing items, the type, the table or the
+time needs no manager while no payment is recorded on the order. Taking a sent item off still
+needs a manager (it was already made), and so does a discount over the limit. **To change
+it:** say if removing a sent item on a held order should also need no code.
+
+## Q-123 — "Complete ticket": paid early, and the kitchen screen
+**The owner's note 12:** "complete ticket-cash/credit, amount, done then the ticket prints."
+**Built as he said** for pickup and dine-in, on the Orders board and in the On hold list.
+Two things for him: (1) a ticket completed at the counter leaves the kitchen screen at that
+moment; with paper kitchen tickets this changes nothing, but if the kitchen screen is used, a
+customer who pays before the food is out would take the ticket off it. (2) A pickup order
+paid in full when it is ordered still needs one tap on "Complete ticket" later; should such an
+order complete by itself?
+
+## Q-124 — A receipt prints by itself when an order is paid
+**The owner's note 13:** "no reciept printed out." **Built:** the setting that prints the
+customer receipt after the payment that settles an order is now on by default
+(`RECEIPT_AUTO_PRINT`). One receipt per order by itself; "Receipt" still prints a copy.
+**To change it:** set it off for the shop.
+
+## Q-125 — The preset note buttons
+**The owner's note 2.** **Built as he said:** Crispy, Extra sauce, Pesto as sauce, Pesto as
+topping, On account, plus the typed note. "On account" only adds the words. They are in the
+item note; an order as a whole has its own "Order note" without the buttons. **For him:**
+should the list be editable in the back office, and should "On account" also be offered on
+the order note?
+
+## Q-126 — The words when one half of a split pizza is changed
+**The owner's note 1.** When a topping that was on the whole pizza is taken off one half, the
+builder says "Only the left half changed; Pepperoni stays on the right half." Staff-facing
+words written by the lead; his to change.
