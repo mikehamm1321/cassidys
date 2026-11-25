@@ -273,10 +273,8 @@ async function loadShifts(db: Executor, locationId: string): Promise<ShiftState[
       sql<boolean>`exists(select 1 from time_entries t where t.location_id = s.location_id and t.employee_id = s.employee_id and t.clock_out_at is null)`.as(
         'clocked_in',
       ),
-      sql<boolean>`exists(select 1 from driver_cash_movements m where m.location_id = s.location_id and m.shift_id = s.id and m.payload->>'type' = 'BANK_ISSUED')`.as(
-        'banked',
-      ),
-      // Joining the line once ready: a driver given the bank late does not jump the line.
+      // Joining the line once ready: a driver clocked in (or, on an older shift, given the
+      // bank) late does not jump the line.
       sql<Date | null>`(select max(t.clock_in_at) from time_entries t where t.location_id = s.location_id and t.employee_id = s.employee_id and t.clock_out_at is null)`.as(
         'clocked_at',
       ),
@@ -301,12 +299,8 @@ async function loadShifts(db: Executor, locationId: string): Promise<ShiftState[
       row.active &&
       row.role_id === 'DRIVER' &&
       !row.settled_at;
-    const needs: DriverNeed[] = could
-      ? [
-          ...(row.clocked_in ? [] : ['CLOCK_IN' as const]),
-          ...(row.banked ? [] : ['CASH_BANK' as const]),
-        ]
-      : [];
+    // D-6 (owner, 2026-11-25): a driver needs no cash bank before a run, only a clock-in.
+    const needs: DriverNeed[] = could && !row.clocked_in ? ['CLOCK_IN'] : [];
     return {
       shiftId: row.id,
       employeeId: row.employee_id,

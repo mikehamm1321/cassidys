@@ -463,7 +463,9 @@ describe.skipIf(!base)('M5-T12 eight-hour operational shift with three drivers',
           DriverShiftSchema.parse(
             (await get(`/driver-shifts/${driver.shift}`, driver.headers)).json(),
           ),
-        ).toMatchObject({ status: 'OPEN', bankCents: driver.bank, version: 1 });
+          // Note 6 (D-6): the shift records the hub's one bank setting; the issue above is
+          // an older shop's real cash and is settled as before.
+        ).toMatchObject({ status: 'OPEN', bankCents: 2000, version: 1 });
         completedRuns.push(run.command.runId);
       }
       expect(DispatchBoardSchema.parse((await get('/dispatch/board')).json())).toMatchObject({
@@ -550,7 +552,8 @@ describe.skipIf(!base)('M5-T12 eight-hour operational shift with three drivers',
         ),
       ).toMatchObject({
         status: 'CLOSED',
-        bankCents: driver.bank,
+        // Note 6 (D-6): the hub's one bank setting.
+        bankCents: 2000,
         version: 2,
         openedAt: '2026-11-08T12:00:00.000Z',
         closedAt: '2026-11-08T20:00:00.000Z',

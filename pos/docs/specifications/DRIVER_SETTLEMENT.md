@@ -75,6 +75,38 @@ of collection. A report must distinguish undelivered/unpaid work from collected 
 This design does not resolve the T10/M6 ledger dependency by inventing paid orders;
 plan the common ledger prerequisite explicitly before changing milestone order.
 
+## Simple cash-out (owner, 2026-11-25, note 6; D-6)
+
+Owner: "the drivers always start with the same amount $20. The system doesn't need to have a
+separate amount for each driver. The manager counts out their change after the drivers do, so
+it just needs to see total deliveries $-total deliveries paid card=amount cash owed by driver."
+
+- One hub setting, `DRIVER_BANK_CENTS` (default 2000), is every driver's bank. It is written
+  on each new driver shift (whatever a screen sends) and shown at cash-out as "Bank coming
+  back". Nothing is issued or journaled for it, so the daily close shows no bank issued.
+- Before a run a driver needs only to be clocked in. "Needs cash bank" is gone; `CASH_BANK`
+  stays in the contract for older screens and is never sent.
+- The driver's cash screen (hub view `cashOut`) shows, for the shift's delivered orders:
+  Total deliveries, Paid by card (everything on them the driver did not collect: card on the
+  shop terminal, online, customer credit, paid at the counter), Cash owed by driver, and Bank
+  coming back. Given back to customers and cash already handed in show only when there is any.
+- A driver's cash is still recorded as before: "Collect cash for #N" (`CAPTURE_CASH`) on the
+  driver's or manager's cash screen. Marking a stop delivered records no money.
+- "Record cash-out" (`CASH_OUT`, manager only) is one transaction: each delivered order with
+  money still due is collected as cash by that driver (an ordinary `CAPTURE_CASH`); the cash
+  handed in, plus an older shift's issued bank, goes into the shop's "Register" drawer (made
+  by the hub without a count the first time); the shift settles; then every delivered order
+  that is paid in full takes the lifecycle's own DELIVERED to COMPLETED step. Each part keeps
+  its own receipt under a key made from the press, so the database checks each as before, and
+  a repeat of the press answers with the first settlement. The hub refuses while a run is out
+  (`ACTIVE_RUN`), while card tips are owed (`TIPS_OWED`), or when the owed figure the screen
+  showed is no longer the hub's (`CONFLICT`).
+- "Different amount" records what the driver actually handed in, with a reason; the
+  difference is kept as `CASH_VARIANCE` for review, never taken from wages or tips.
+- Old shifts that had a bank issued still settle: the bank is real cash in the driver's hand
+  and goes back into the register with the cash-out. The drawer and bank screens remain only
+  for a hub that does not send `cashOut`.
+
 ## Evidence and vehicle clarification
 
 There is no single universal restaurant settlement method. Toast documents both

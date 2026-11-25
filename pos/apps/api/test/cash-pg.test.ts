@@ -135,6 +135,35 @@ describe.skipIf(!base)('cash HTTP authorization and durable recovery', () => {
     expect((await get('/shifts/not-a-uuid')).statusCode).toBe(400);
     expect(result.body).not.toMatch(/phone|address|providerRef/);
   });
+  // Note 6 (owner, 2026-11-25, D-6): the cash-out figures come from the hub; only a manager
+  // records the cash-out, and a stale figure is refused without writing anything.
+  it('shows the cash-out figures and lets only a manager record a cash-out', async () => {
+    expect(DriverCashViewSchema.parse((await get('/mine')).json()).cashOut).toEqual({
+      deliveriesTotalCents: 0,
+      paidByCardCents: 0,
+      handedInCents: 0,
+      cashOwedCents: 0,
+      bankCents: 2000,
+    });
+    const body = {
+      type: 'CASH_OUT',
+      shiftId,
+      expectedVersion: 0,
+      expectedOwedCents: 0,
+      handedInCents: 0,
+    };
+    const refused = await command(body, own);
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json<{ error: { code: string } }>().error.code).toBe('CASH_FORBIDDEN');
+    const stale = await command({ ...body, expectedOwedCents: 100, handedInCents: 100 });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json<{ error: { code: string } }>().error.code).toBe('CASH_CONFLICT');
+    expect(
+      (await command({ ...body, handedInCents: 100 })).statusCode,
+      'a different amount with no reason',
+    ).toBe(400);
+    expect(DriverCashViewSchema.parse((await get('/mine')).json()).cash.version).toBe(0);
+  });
   it('records funded bank once and replays after hub restart and HTTP cache eviction', async () => {
     const create = { type: 'CREATE_DRAWER', drawerId, name: 'Front', openingCents: 10000 };
     expect((await command(create, own)).statusCode).toBe(403);

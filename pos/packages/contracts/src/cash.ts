@@ -62,6 +62,26 @@ export const CashCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ISSUE_BANK'), ...transfer, amountCents: amount }).strict(),
   z.object({ type: z.literal('HAND_IN'), ...transfer }).strict(),
   z.object({ type: z.literal('DECLARE_CASH_TIPS'), ...shift, amountCents: amount }).strict(),
+  /**
+   * Owner, 2026-11-25 (note 6, D-6): one manager press ends a driver's cash for the shift. The
+   * hub collects what delivered orders still owe as this driver's cash, takes the cash handed
+   * in into the shop's Register drawer, settles, and completes the delivered orders that are
+   * paid. `expectedOwedCents` is the "Cash owed by driver" the screen showed; the hub refuses
+   * if its own figure differs. A different amount handed in needs a reason.
+   */
+  z
+    .object({
+      type: z.literal('CASH_OUT'),
+      ...shift,
+      expectedOwedCents: amount,
+      handedInCents: amount,
+      reason: reason.optional(),
+    })
+    .strict()
+    .refine(
+      (c) => c.handedInCents === c.expectedOwedCents || !!c.reason,
+      'Say why the cash handed in is different',
+    ),
 ]);
 export type CashCommand = z.infer<typeof CashCommandSchema>;
 export const CashMovementSchema = z.discriminatedUnion('type', [
@@ -181,6 +201,22 @@ export const DriverCashViewSchema = z.object({
    * taken off the cash to hand in; shown so the page adds up. Absent from an older hub.
    */
   returnedCents: amount.default(0),
+  /**
+   * Owner, 2026-11-25 (note 6, D-6): the driver's cash-out, worked out by the hub. Delivered
+   * orders only. `paidByCardCents` is everything on them the driver did not collect (card on
+   * the shop terminal, online, customer credit, paid at the counter); `cashOwedCents` is the
+   * cash the driver hands in, besides the bank. Total = paid by card + given back + handed in
+   * before + owed. `bankCents` is the bank coming back. Absent from an older hub.
+   */
+  cashOut: z
+    .object({
+      deliveriesTotalCents: amount,
+      paidByCardCents: amount,
+      handedInCents: amount,
+      cashOwedCents: amount,
+      bankCents: amount,
+    })
+    .optional(),
   orders: z.array(
     z.object({
       orderId: uuid,

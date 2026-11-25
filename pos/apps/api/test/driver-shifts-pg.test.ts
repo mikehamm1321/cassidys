@@ -186,4 +186,26 @@ describe.skipIf(!base)('driver shift API authorization and replay', () => {
       ).statusCode,
     ).toBe(409);
   });
+  // Note 6 (owner, 2026-11-25, D-6): every driver starts with the same bank, the hub setting.
+  it('records the hub’s one driver bank on a new shift, whatever amount a screen sends', async () => {
+    const own = systemIdGen.next();
+    const opened = await command(
+      { type: 'OPEN', shiftId: own, employeeId: coworker, bankCents: 0 },
+      otherHeaders,
+      'coworker-open',
+    );
+    expect(opened.statusCode, opened.body).toBe(200);
+    expect(
+      DriverShiftSchema.parse((await get(`/driver-shifts/${own}`, otherHeaders)).json()).bankCents,
+    ).toBe(2000);
+    const config = (value?: string) =>
+      loadConfig({
+        NODE_ENV: 'test',
+        LOCATION_ID: 'driver_api',
+        ...(value === undefined ? {} : { DRIVER_BANK_CENTS: value }),
+      }).DRIVER_BANK_CENTS;
+    expect(config()).toBe(2000);
+    expect(config('2500')).toBe(2500);
+    expect(() => config('-1')).toThrow();
+  });
 });
