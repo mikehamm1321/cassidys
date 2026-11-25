@@ -1080,6 +1080,23 @@
   min-width: 96px;
 }
 
+/* R-120 (owner's screenshot, 2026-11-24): the Orders board's sheet for a finished order holds
+   Payment, Receipt, "Cancel order (manager)" and Close in a 480 px panel; they need about
+   600 px, so "Payment" ran past its own edges and the cancel button broke over three lines.
+   Here they keep their order and size, move to a second row when the first is full, and are
+   never squeezed narrower than their words. Measured at 1024x768: two rows, all inside. */
+.pos-app .ui-sheet-panel:has(.pos-board-detail-status) > .ui-sheet-actions {
+  flex-wrap: wrap;
+}
+.pos-app .ui-sheet-panel:has(.pos-board-detail-status) > .ui-sheet-actions > * {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.pos-app .ui-sheet-panel:has(.pos-board-detail-status) > .ui-sheet-actions .ui-button {
+  padding-left: var(--ui-space-md);
+  padding-right: var(--ui-space-md);
+}
+
 /* U-07: the shortcut hint sat on top of the first word of a two-line label ("Finish &",
    "Cancel"). A button in these rows that carries a hint starts its words under it. */
 .pos-app .pos-corner .ui-button:has(> .ui-button-kbd),
