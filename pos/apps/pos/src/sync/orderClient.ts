@@ -72,6 +72,60 @@ export function deliver(
   });
 }
 
+/** Structural equality of two JSON values, key order aside (lines come from the hub's JSON). */
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = Object.keys(left).filter((k) => left[k] !== undefined);
+  if (keys.length !== Object.keys(right).filter((k) => right[k] !== undefined).length) return false;
+  return keys.every((k) => sameJson(left[k], right[k]));
+}
+
+/**
+ * Owner note 7 (2026-11-25): after a revision conflict, may the same cart change go to the
+ * reloaded order once more by itself? Only for cart lines, and only when it still means what
+ * the cashier meant:
+ * - every event is `LineAdded`, `LineChanged` or `LineVoided` (discounts, the order type, the
+ *   customer and anything touching payment keep the reload and "Tap again");
+ * - the order is in the same fulfillment and payment state as when the change was made (sent,
+ *   paid or cancelled meanwhile: the cashier looks first);
+ * - an added line is not on the order yet;
+ * - a changed or removed line is still there exactly as the cashier saw it (another terminal
+ *   removed or changed it: their change stands).
+ */
+export function reappliesAfterConflict(
+  before: LocalOrder,
+  reloaded: LocalOrder,
+  events: readonly OrderEditEvent[],
+): boolean {
+  const was = before.snapshot;
+  const now = reloaded.snapshot;
+  if (events.length === 0 || was === undefined || now === undefined || reloaded.queued > 0)
+    return false;
+  if (was.fulfillmentStatus !== now.fulfillmentStatus || was.paymentStatus !== now.paymentStatus)
+    return false;
+  if (now.fulfillmentStatus === 'CANCELLED' || now.fulfillmentStatus === 'COMPLETED') return false;
+  const lineOf = (order: LocalOrder, lineId: string) =>
+    order.cart.lines.find((l) => l.lineId === lineId);
+  return events.every((event) => {
+    switch (event.type) {
+      case 'LineAdded':
+        return lineOf(reloaded, event.line.lineId) === undefined;
+      case 'LineChanged':
+      case 'LineVoided': {
+        const seen = lineOf(before, event.lineId);
+        const current = lineOf(reloaded, event.lineId);
+        return seen !== undefined && current !== undefined && sameJson(seen, current);
+      }
+      default:
+        return false;
+    }
+  });
+}
+
 const orderPath = (id: string, suffix = ''): string =>
   `/v1/orders/${encodeURIComponent(id)}${suffix}`;
 

@@ -19,8 +19,17 @@ class OrderHub {
   constructor(readonly hub: FakeHub) {
     this.snapshot = draftSnapshot({ type: 'PICKUP' }) as unknown as OrderSnapshot;
   }
-  install(options: { conflictOnce?: boolean; managerFor?: 'LineVoided' | 'cancel' } = {}): void {
-    let conflict = options.conflictOnce === true;
+  install(
+    options: {
+      conflictOnce?: boolean;
+      /** Refuse this many revise calls with a revision conflict, whatever they carry. */
+      conflicts?: number;
+      /** Refuse a revise whose `expectedRevision` is not the hub's revision, as the real hub does. */
+      checkRevision?: boolean;
+      managerFor?: 'LineVoided' | 'cancel';
+    } = {},
+  ): void {
+    let conflicts = options.conflicts ?? (options.conflictOnce === true ? 1 : 0);
     const needsManager = (call: { body: unknown }, what: 'LineVoided' | 'cancel') => {
       const body = call.body as { overrideId?: string; events?: OrderEditEvent[] };
       if (options.managerFor !== what || body.overrideId === 'ov-1') return false;
@@ -52,13 +61,18 @@ class OrderHub {
       })
       .on('POST', REVISE, (call) => {
         if (needsManager(call, 'LineVoided')) return managerRefusal('ORDER_VOID_SENT');
-        if (conflict) {
-          conflict = false;
+        const body = call.body as { expectedRevision: number; events: OrderEditEvent[] };
+        const stale =
+          options.checkRevision === true && body.expectedRevision !== this.snapshot.revision;
+        if (conflicts > 0 || stale) {
+          if (!stale) conflicts -= 1;
           return envelope(409, 'ORDER_REVISION_CONFLICT', 'changed on another terminal', {
-            details: { expectedRevision: 1, actualRevision: 2 },
+            details: {
+              expectedRevision: body.expectedRevision,
+              actualRevision: this.snapshot.revision,
+            },
           });
         }
-        const body = call.body as { expectedRevision: number; events: OrderEditEvent[] };
         this.apply(body.events);
         return { status: 200, body: this.snapshot };
       })
@@ -86,6 +100,10 @@ class OrderHub {
           : { status: 200, body: { ...this.snapshot, fulfillmentStatus: 'CANCELLED' } },
       )
       .install();
+  }
+  /** Another terminal changes the order on the hub: this screen is not told. */
+  changedElsewhere(events: OrderEditEvent[]): void {
+    this.apply(events);
   }
   private apply(events: OrderEditEvent[]): void {
     for (const e of events) {
@@ -743,12 +761,123 @@ describe('order entry (M3-T07)', () => {
     expect(await screen.findByText('Nothing on the ticket yet.')).toBeTruthy();
   });
 
-  it('reloads the order when another terminal changed it first', async () => {
-    orders.install({ conflictOnce: true });
+  // Owner note 7 (2026-11-25): an item added while another terminal changed the order is
+  // added again to the reloaded order by itself, not dropped with "Tap again".
+  it('reloads the order when another terminal changed it first and adds the item again by itself', async () => {
+    orders.install({ checkRevision: true });
+    const wings: CartLine & { lineId: string } = {
+      lineId: 'l-wings',
+      itemId: 'wings_10',
+      variantId: 'regular',
+      quantity: 1,
+      modifiers: [],
+    };
+    renderEntry();
+    orders.changedElsewhere([{ type: 'LineAdded', line: wings }]);
+    fireEvent.keyDown(window, { key: 'F3' });
+    fireEvent.click(tile(/Bread Sticks/));
+    await screen.findByRole('button', { name: /1 ×.*Bread Sticks/ });
+    await screen.findByRole('button', { name: /1 ×.*Buffalo Wings/ });
+    expect(hub.callsTo('GET', `/v1/orders/${ORDER_ID}`)).toHaveLength(1);
+    const calls = hub.callsTo('POST', REVISE);
+    expect(calls.map((c) => (c.body as { expectedRevision: number }).expectedRevision)).toEqual([
+      1, 2,
+    ]);
+    expect((calls[1]?.body as { events: OrderEditEvent[] }).events).toEqual(
+      (calls[0]?.body as { events: OrderEditEvent[] }).events,
+    );
+    // A new request: the refused one's key belongs to the refused change.
+    expect(calls[1]?.headers['idempotency-key']).not.toBe(calls[0]?.headers['idempotency-key']);
+    expect(screen.queryByText('This order changed on another terminal')).toBeNull();
+  });
+
+  it('a pizza finished after the caller was attached goes on the ticket at the new revision (owner note 7)', async () => {
+    orders.install({ checkRevision: true });
+    let close!: (line: CartLine | undefined) => void;
+    const buildPizza = vi.fn(
+      () =>
+        new Promise<CartLine | undefined>((resolve) => {
+          close = resolve;
+        }),
+    );
+    const view = renderEntry({ buildPizza });
+    fireEvent.click(tile(/Cheese Pizza/));
+    expect(buildPizza).toHaveBeenCalledTimes(1);
+    // While the builder is open the caller's customer lands on this terminal's order.
+    orders.snapshot = {
+      ...orders.snapshot,
+      revision: orders.snapshot.revision + 1,
+      customer: {
+        customerId: '019a4b2c-0000-7000-8000-000000000195',
+        customerVersion: 1,
+        name: 'Dev Caller',
+        flags: [],
+      },
+    };
+    act(() => {
+      view.onOrderChanged(localFromSnapshot(orders.snapshot));
+    });
+    await act(async () => {
+      close({
+        lineId: 'l-combo',
+        itemId: 'pizza_cheese',
+        variantId: 'large',
+        quantity: 1,
+        modifiers: [],
+      });
+      await Promise.resolve();
+    });
+    await screen.findByText('Large Cheese Pizza');
+    const calls = hub.callsTo('POST', REVISE);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.body).toMatchObject({
+      expectedRevision: 2,
+      events: [{ type: 'LineAdded', line: { lineId: 'l-combo' } }],
+    });
+    expect(screen.queryByText('This order changed on another terminal')).toBeNull();
+  });
+
+  it('a change to a line another terminal removed is not sent again: the ticket reloads and says so', async () => {
+    orders.install({ checkRevision: true });
+    renderEntry();
+    fireEvent.keyDown(window, { key: 'F3' });
+    fireEvent.click(tile(/Bread Sticks/));
+    const line = await screen.findByRole('button', { name: /1 ×.*Bread Sticks/ });
+    const lineId = orders.snapshot.cart.lines[0]?.lineId ?? '';
+    orders.changedElsewhere([{ type: 'LineVoided', lineId, reason: 'removed before sending' }]);
+    fireEvent.click(line);
+    fireEvent.click(await screen.findByRole('button', { name: 'One more' }));
+    expect(await screen.findByText('This order changed on another terminal')).toBeTruthy();
+    expect(
+      screen.getByText('The ticket was reloaded. Tap again to apply your change.'),
+    ).toBeTruthy();
+    const types = hub
+      .callsTo('POST', REVISE)
+      .map((c) => (c.body as { events: OrderEditEvent[] }).events[0]?.type);
+    expect(types).toEqual(['LineAdded', 'LineChanged']);
+    expect(await screen.findByText('Nothing on the ticket yet.')).toBeTruthy();
+  });
+
+  it('a second conflict on the retry: the toast, and no third try', async () => {
+    orders.install({ conflicts: 2 });
     const { onOrderChanged } = renderEntry();
     fireEvent.keyDown(window, { key: 'F3' });
     fireEvent.click(tile(/Bread Sticks/));
     expect(await screen.findByText('This order changed on another terminal')).toBeTruthy();
+    expect(hub.callsTo('POST', REVISE)).toHaveLength(2);
+    expect(hub.callsTo('GET', `/v1/orders/${ORDER_ID}`)).toHaveLength(2);
+    expect(onOrderChanged).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /1 ×.*Bread Sticks/ })).toBeNull();
+  });
+
+  it('a conflict on a change that is not a cart line keeps the reload and the toast, nothing re-sent', async () => {
+    orders.install({ conflictOnce: true });
+    const { onOrderChanged } = renderEntry({
+      customerAccess: { employeeId: 'owner', deviceId: 'terminal', canEdit: true },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Change to delivery' }));
+    expect(await screen.findByText('This order changed on another terminal')).toBeTruthy();
+    expect(hub.callsTo('POST', REVISE)).toHaveLength(1);
     expect(hub.callsTo('GET', `/v1/orders/${ORDER_ID}`)).toHaveLength(1);
     expect(onOrderChanged).toHaveBeenCalledTimes(1);
   });

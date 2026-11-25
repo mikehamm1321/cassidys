@@ -31,7 +31,7 @@ import { DiscountSheet } from './discount/DiscountSheet';
 import { chooseEvents, NEEDS_HUB, removeEvents } from './discount/discountTiles';
 import { couponConflict, type CouponConflict } from './discount/couponConflict';
 import { CouponConflictSheet } from './discount/CouponConflictSheet';
-import { isHubAway } from '../sync/orderClient';
+import { isHubAway, reappliesAfterConflict } from '../sync/orderClient';
 import { CardPaymentSheet } from './CardPaymentSheet';
 import { PaySheet } from './PaySheet';
 import { PaymentRecordSheet } from './PaymentRecordSheet';
@@ -466,10 +466,30 @@ export function OrderEntryScreen({
   const apply = useCallback(
     async (events: OrderEditEvent[], what = 'change the order', overrideId?: string) => {
       const sessionAtStart = staffToken();
+      /** The screen closed or someone else signed in while the hub answered. */
+      const gone = () => !mounted.current || staffToken() !== sessionAtStart;
       setBusy(true);
       try {
-        const result = await client.apply(order, events, overrideId);
-        if (!mounted.current || staffToken() !== sessionAtStart) return false;
+        let result = await client.apply(order, events, overrideId);
+        if (gone()) return false;
+        // Owner note 7: a cart line change the hub refused only for its revision goes to the
+        // reloaded order once more by itself (a new request, so a new key), when it still
+        // means the same there. A manager's approval was for the refused change: not reused.
+        if (
+          result.kind === 'conflict' &&
+          overrideId === undefined &&
+          reappliesAfterConflict(order, result.order, events)
+        ) {
+          const reloaded = result.order;
+          try {
+            result = await client.apply(reloaded, events);
+          } catch (error) {
+            // Refused for another reason: the reloaded ticket shows, then the refusal as usual.
+            if (!gone()) onOrderChanged(reloaded);
+            throw error;
+          }
+          if (gone()) return false;
+        }
         // Clear busy before handing the new order up, so the fresh ticket never renders greyed out.
         setBusy(false);
         onOrderChanged(result.order);
@@ -514,8 +534,9 @@ export function OrderEntryScreen({
             permission,
             what,
             challenge: approvalChallenge(error),
+            // The order as it is when the manager approves (it may have been reloaded meanwhile).
             retry: (id) => {
-              void apply(events, what, id);
+              void latest.current.apply(events, what, id);
             },
           });
           return false;
@@ -563,7 +584,9 @@ export function OrderEntryScreen({
       try {
         const line = await buildPizza(item, undefined, quantity);
         // Replaced by a line being edited: this builder was cancelled, it adds nothing.
-        if (line !== undefined && buildSeq.current === seq) await addLine(line);
+        // Owner note 7: added to the order as it is now (a caller attached while the builder
+        // was open raised its revision), not as it was when the builder opened.
+        if (line !== undefined && buildSeq.current === seq) await latest.current.addLine(line);
       } finally {
         if (buildSeq.current === seq) {
           setBuilding(false);
@@ -695,8 +718,8 @@ export function OrderEntryScreen({
     removeLine(lineId, name);
   };
   /** The builder answers later: it acts on the order as it is then, not as it was opened. */
-  const latest = useRef({ apply, removeLine, removeSpecial });
-  latest.current = { apply, removeLine, removeSpecial };
+  const latest = useRef({ apply, addLine, removeLine, removeSpecial });
+  latest.current = { apply, addLine, removeLine, removeSpecial };
 
   /**
    * Owner, 2026-11-13: a pizza tapped on the ticket goes back to its ingredient tiles in the
@@ -783,9 +806,10 @@ export function OrderEntryScreen({
       onAdd: (line: CartLine) => {
         if (!current()) return;
         setSheet(null);
-        if (lineId === undefined) void addLine(line);
+        // The tiles can answer after the order moved on: the order as it is now.
+        if (lineId === undefined) void latest.current.addLine(line);
         else
-          void apply(
+          void latest.current.apply(
             [{ type: 'LineChanged', lineId, line: { ...line, lineId } }],
             `change ${name}`,
           );
