@@ -77,6 +77,12 @@ const BaseEnvSchema = z.object({
     .min(1)
     .max(CUSTOMER_CREDIT_HARD_MAX_CENTS)
     .default(CUSTOMER_CREDIT_DEFAULT_MAX_GRANT_CENTS),
+  /**
+   * Owner, 2026-11-25 (note 6, D-6): every driver starts with the same bank, in cents ($20.00
+   * by default). It is recorded on each new driver shift and shown at cash-out as the bank
+   * coming back; nothing is issued or journaled for it.
+   */
+  DRIVER_BANK_CENTS: z.coerce.number().int().min(0).max(100_000).default(2000),
   /** Q-33 development defaults; owner has not confirmed shop preparation policy. */
   PROMISE_PICKUP_MINUTES: z.coerce.number().int().min(0).max(360).default(15),
   PROMISE_DELIVERY_MINUTES: z.coerce.number().int().min(0).max(360).default(30),
@@ -96,10 +102,10 @@ const BaseEnvSchema = z.object({
    */
   DRAWER_OPENS_ON_CREDIT: z.enum(['on', 'off']).default('on'),
   /**
-   * Print the customer receipt by itself when a counter payment settles the order. Off by
-   * default: staff press Receipt when a customer wants one.
+   * Print the customer receipt by itself when a counter payment settles the order, once per
+   * order (note 13, owner, 2026-11-25: on by default). `off`: staff press Receipt instead.
    */
-  RECEIPT_AUTO_PRINT: z.enum(['on', 'off']).default('off'),
+  RECEIPT_AUTO_PRINT: z.enum(['on', 'off']).default('on'),
   /** Read from the ignored .env.stripe-sandbox; never logged or echoed in errors. */
   STRIPE_RESTRICTED_KEY: z
     .string()

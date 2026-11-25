@@ -27,7 +27,7 @@ import { LedgerStore } from '../src/accounting/ledger';
  */
 const base = testDatabaseBaseUrl();
 const ids = systemIdGen;
-describe.skipIf(!base)('a driver leaves only clocked in and with a bank', () => {
+describe.skipIf(!base)('a driver leaves only clocked in (note 6: no bank needed)', () => {
   let db: Db, menuId: string;
   const clock = fakeClock('2026-11-22T19:00:00Z');
   const location = ids.next();
@@ -182,20 +182,20 @@ describe.skipIf(!base)('a driver leaves only clocked in and with a bank', () => 
     await nothingLeft(order, command.runId);
   });
 
-  it('DEPART without a bank is refused with the name and where to issue it', async () => {
+  // Note 6 (owner, 2026-11-25, D-6): every driver starts with the same bank and nothing is
+  // issued for it, so a clocked-in driver leaves with no bank fact at all.
+  it('DEPART needs no issued bank: a clocked-in driver leaves, and no cash moves', async () => {
     const d = await driver('Sam Synthetic');
     await d.clockIn();
     const order = await ready();
-    const command = await departOf(d.shiftId, order);
-    await expect(depart(command)).rejects.toMatchObject({
-      kind: 'DRIVER_BANK_NOT_ISSUED',
-      apiCode: 'DRIVER_BANK_NOT_ISSUED',
-      message: 'Give Sam Synthetic their cash bank first (Drivers, Sam Synthetic, Issue bank).',
-    });
-    await nothingLeft(order, command.runId);
-    // The fix is the bank; the same departure then leaves.
-    await d.bank();
     await expect(depart(await departOf(d.shiftId, order))).resolves.toMatchObject({ version: 1 });
+    expect(
+      await db
+        .selectFrom('driver_cash_movements')
+        .select('id')
+        .where('shift_id', '=', d.shiftId)
+        .execute(),
+    ).toEqual([]);
   });
 
   it('a $0 bank counts: no money moves, no journal, the fact and the version are kept', async () => {
@@ -371,12 +371,10 @@ describe.skipIf(!base)('a driver leaves only clocked in and with a bank', () => 
     const ok = await driver('Ola Synthetic'),
       notYet = await driver('Nia Synthetic');
     await ok.clockIn();
-    await ok.bank();
-    await notYet.clockIn();
     const a = await ready(),
       b = await ready();
     await expect(depart(await departOf(notYet.shiftId, b))).rejects.toMatchObject({
-      kind: 'DRIVER_BANK_NOT_ISSUED',
+      kind: 'DRIVER_NOT_CLOCKED_IN',
       message: expect.stringContaining('Nia Synthetic') as unknown,
     });
     await expect(depart(await departOf(ok.shiftId, a))).resolves.toMatchObject({ version: 1 });
@@ -570,21 +568,14 @@ describe.skipIf(!base)('a driver leaves only clocked in and with a bank', () => 
       await plans.plan(here);
       let board = await plans.board(here);
       if (board.status !== 'OK') throw new Error(board.status);
-      expect(board.runs).toEqual([]);
-      expect(board.waiting).toEqual([
-        expect.objectContaining({
-          order: expect.objectContaining({ id: order.id }) as unknown,
-          reason: 'NO_DRIVER',
-        }),
-      ]);
+      // Note 6 (D-6): no bank is needed, so the clocked-in driver without one is in line and
+      // gets the run; only the driver who is not clocked in is told what is missing.
+      expect(board.runs).toEqual([expect.objectContaining({ shiftId: noBank.shiftId })]);
+      const pat = board.drivers.find((d) => d.shiftId === noBank.shiftId);
+      expect(pat).toMatchObject({ state: 'AT_SHOP', lineNumber: 1 });
+      expect(pat?.needs).toBeUndefined();
       expect(board.drivers).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({
-            shiftId: noBank.shiftId,
-            state: 'UNAVAILABLE',
-            lineNumber: null,
-            needs: ['CASH_BANK'],
-          }),
           expect.objectContaining({
             shiftId: notIn.shiftId,
             state: 'UNAVAILABLE',
@@ -594,11 +585,6 @@ describe.skipIf(!base)('a driver leaves only clocked in and with a bank', () => 
         ]),
       );
       // The phone says what is missing instead of a place in line.
-      expect(await plans.assignment(here, noBank.employeeId)).toEqual({
-        next: null,
-        line: null,
-        needs: ['CASH_BANK'],
-      });
       expect(await plans.assignment(here, notIn.employeeId)).toEqual({
         next: null,
         line: null,
@@ -608,19 +594,10 @@ describe.skipIf(!base)('a driver leaves only clocked in and with a bank', () => 
       await expect(
         plans.execute(
           here,
-          { type: 'ASSIGN', orderId: order.id, shiftId: noBank.shiftId },
+          { type: 'ASSIGN', orderId: order.id, shiftId: notIn.shiftId },
           { actor, key: ids.next(), canManage: true },
         ),
-      ).rejects.toMatchObject({ kind: 'DRIVER_BANK_NOT_ISSUED' });
-      // The bank is issued: the driver joins the line and the run is planned for them.
-      await issueDriverBank(db, { locationId: here, shiftId: noBank.shiftId, clock });
-      await plans.plan(here);
-      board = await plans.board(here);
-      if (board.status !== 'OK') throw new Error(board.status);
-      expect(board.runs).toEqual([expect.objectContaining({ shiftId: noBank.shiftId })]);
-      const pat = board.drivers.find((d) => d.shiftId === noBank.shiftId);
-      expect(pat).toMatchObject({ state: 'AT_SHOP', lineNumber: 1 });
-      expect(pat?.needs).toBeUndefined();
+      ).rejects.toMatchObject({ kind: 'DRIVER_NOT_CLOCKED_IN' });
       // Clocking out takes the driver out of line again and their planned run goes.
       clock.advanceMinutes(1);
       await time.punch({

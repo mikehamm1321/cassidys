@@ -199,7 +199,9 @@ export function CashWorkspace({
           reply.changeCents !== undefined &&
           reply.remainingCents !== undefined
           ? `Cash recorded. Give ${cashText(reply.changeCents)} change. ${cashText(reply.remainingCents)} remains due.`
-          : 'Cash action recorded by the hub.',
+          : saved.command.type === 'CASH_OUT'
+            ? 'Cash-out recorded.'
+            : 'Cash action recorded by the hub.',
       );
       await load();
     } catch (cause) {
@@ -233,8 +235,8 @@ export function CashWorkspace({
   };
   const blocked =
     busy || !!pending || recovery.failed || loading || !!readError || view === undefined;
-  const commit = (raw: CashCommand) => {
-    if (blocked || lock.current || !selection || !current(selection, view ?? null) || !active())
+  const commit = (raw: CashCommand, selected: CashSelection | undefined = selection) => {
+    if (blocked || lock.current || !selected || !current(selected, view ?? null) || !active())
       return;
     try {
       const previous = readCashPending(storage(), prefix);
@@ -270,6 +272,32 @@ export function CashWorkspace({
   };
   const cash = view?.cash,
     editable = cash?.shiftStatus === 'OPEN' && cash.status !== 'SETTLED';
+  /**
+   * Owner, 2026-11-25 (note 6): a hub that works out the cash-out gets the simple screen (no
+   * drawers, no bank to issue, one button). An older hub keeps the screen it had.
+   */
+  const simple = !!view?.cashOut;
+  const canCashOut =
+    !!view && !view.activeRun && cash?.projection.cardTipsOwedCents === 0 && editable;
+  /** The main press: the driver handed in exactly the cash owed. */
+  const recordCashOut = (owedCents: number) => {
+    if (!view) return;
+    const selected: CashSelection = {
+      type: 'CASH_OUT',
+      version: view.cash.version,
+      shiftId: view.cash.shiftId,
+    };
+    commit(
+      {
+        type: 'CASH_OUT',
+        shiftId: view.cash.shiftId,
+        expectedVersion: view.cash.version,
+        expectedOwedCents: owedCents,
+        handedInCents: owedCents,
+      },
+      selected,
+    );
+  };
   const canSettle =
     !!view &&
     !view.activeRun &&
@@ -321,7 +349,7 @@ export function CashWorkspace({
       )}
       {loading && view === undefined && <p>Loading cash from hub…</p>}
       {view === null && <p>No open driver shift. Ask a manager to clock you in.</p>}
-      {canManage && view !== undefined && !readError && (
+      {canManage && view !== undefined && !readError && !simple && (
         <div className="ui-cash-drawers">
           <h3>Cash drawers</h3>
           {drawers.map((d) => (
@@ -340,23 +368,47 @@ export function CashWorkspace({
           </Button>
         </div>
       )}
+      {cash && simple && view.cashOut && cash.status !== 'SETTLED' && (
+        // Owner, 2026-11-25 (note 6): total deliveries minus paid by card is the cash owed.
+        <div className="ui-cash-balances ui-cash-out" aria-label="Cash-out">
+          <p>Total deliveries: {cashText(view.cashOut.deliveriesTotalCents)}</p>
+          <p>Paid by card: {cashText(view.cashOut.paidByCardCents)}</p>
+          {view.returnedCents > 0 && <p>Given back to customers: {cashText(view.returnedCents)}</p>}
+          {view.cashOut.handedInCents > 0 && (
+            <p>Already handed in: {cashText(view.cashOut.handedInCents)}</p>
+          )}
+          <p>
+            <strong>Cash owed by driver: {cashText(view.cashOut.cashOwedCents)}</strong>
+          </p>
+          <p>Bank coming back: {cashText(view.cashOut.bankCents)}</p>
+          {cash.projection.cardTipsOwedCents > 0 && (
+            <p>Card tips still owed: {cashText(cash.projection.cardTipsOwedCents)}</p>
+          )}
+          {cash.projection.declaredCashTipsCents > 0 && (
+            <p>Cash tips kept by driver: {cashText(cash.projection.declaredCashTipsCents)}</p>
+          )}
+        </div>
+      )}
       {cash && (
         <>
-          <div className="ui-cash-balances">
-            <p>Cash to hand in: {cashText(cash.projection.cashBalanceCents)}</p>
-            {view.returnedCents > 0 && (
-              // Q-89: the collections below add up to more than is owed by exactly this much.
+          {!simple && (
+            <div className="ui-cash-balances">
+              <p>Cash to hand in: {cashText(cash.projection.cashBalanceCents)}</p>
+              {view.returnedCents > 0 && (
+                // Q-89: the collections below add up to more than is owed by exactly this much.
+                <p>
+                  Given back to customers out of this cash (already taken off):{' '}
+                  {cashText(view.returnedCents)}
+                </p>
+              )}
+              <p>Card tips still owed: {cashText(cash.projection.cardTipsOwedCents)}</p>
+              <p>Cash tips declared and kept: {cashText(cash.projection.declaredCashTipsCents)}</p>
               <p>
-                Given back to customers out of this cash (already taken off):{' '}
-                {cashText(view.returnedCents)}
+                Credit card orders (paid on the card terminal, not owed):{' '}
+                {cashText(view.creditCents)}
               </p>
-            )}
-            <p>Card tips still owed: {cashText(cash.projection.cardTipsOwedCents)}</p>
-            <p>Cash tips declared and kept: {cashText(cash.projection.declaredCashTipsCents)}</p>
-            <p>
-              Credit card orders (paid on the card terminal, not owed): {cashText(view.creditCents)}
-            </p>
-          </div>
+            </div>
+          )}
           {pending &&
             'shiftId' in pending.command &&
             shiftId &&
@@ -379,7 +431,38 @@ export function CashWorkspace({
               >
                 Declare additional cash tips
               </Button>
-              {canManage && (
+              {canManage && simple && view.cashOut && (
+                <>
+                  {cash.projection.cardTipsOwedCents > 0 && (
+                    <Button
+                      disabled={blocked || !drawers.some((d) => d.active)}
+                      onClick={() => {
+                        choose('PAY_CARD_TIPS');
+                      }}
+                    >
+                      Pay card tips
+                    </Button>
+                  )}
+                  <Button
+                    variant="primary"
+                    disabled={blocked || !canCashOut}
+                    onClick={() => {
+                      recordCashOut(view.cashOut?.cashOwedCents ?? 0);
+                    }}
+                  >
+                    Record cash-out
+                  </Button>
+                  <Button
+                    disabled={blocked || !canCashOut}
+                    onClick={() => {
+                      choose('CASH_OUT');
+                    }}
+                  >
+                    Different amount
+                  </Button>
+                </>
+              )}
+              {canManage && !simple && (
                 <>
                   <Button
                     disabled={blocked || !drawers.some((d) => d.active)}
@@ -449,7 +532,10 @@ export function CashWorkspace({
           {cash.settlement && (
             <div className="ui-cash-summary">
               <h3>Settlement recorded</h3>
-              <p>Bank issued: {cashText(cash.settlement.bankIssuedCents)}</p>
+              {/* Note 6: a bank that was never issued is not a line of the settlement. */}
+              {(!simple || cash.settlement.bankIssuedCents > 0) && (
+                <p>Bank issued: {cashText(cash.settlement.bankIssuedCents)}</p>
+              )}
               <p>Cash sales collected: {cashText(cash.settlement.cashCapturedCents)}</p>
               {cash.settlement.cashReturnedCents !== undefined && (
                 <p>

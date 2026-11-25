@@ -106,7 +106,9 @@ describe.skipIf(!base)('scheduled firing through durable outbox', () => {
         timezone: 'UTC',
         business_day_cutoff: '04:00',
         currency: 'USD',
-        settings: '{}',
+        // One test reads the CANCELLED kitchen paper, so this shop prints it (D-4a: off by
+        // default, see packages/database/test/cancel-tickets.test.ts).
+        settings: JSON.stringify({ cancelTickets: true }),
       })
       .execute();
     const menu = placeholderMenuInput(loc);

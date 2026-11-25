@@ -42,8 +42,9 @@ export const driverShiftRoutes: FastifyPluginCallback = (app, _options, done) =>
       const roster = await store().roster(app.locationId);
       const db = app.db;
       if (!db) throw ApiError.unavailable('Driver shifts need the hub database');
-      // Q-82: whether each driver is clocked in and has a bank, so the list and the dispatch
-      // board say why someone cannot leave. Display only: DEPART checks again.
+      // Q-82: whether each driver is clocked in, so the list and the dispatch board say why
+      // someone cannot leave. Display only: DEPART checks again. D-6 (note 6): no bank is
+      // needed before a run, so the roster no longer says whether one was issued.
       const shifts = roster.drivers.flatMap((d) =>
         d.shift ? [{ id: d.shift.id, employeeId: d.employeeId }] : [],
       );
@@ -58,7 +59,6 @@ export const driverShiftRoutes: FastifyPluginCallback = (app, _options, done) =>
         drivers: roster.drivers.map((d) => ({
           ...d,
           clockedIn: ready.clockedIn.has(d.employeeId),
-          shift: d.shift && { ...d.shift, bankIssued: ready.banked.has(d.shift.id) },
         })),
       });
     }),
@@ -95,7 +95,10 @@ export const driverShiftRoutes: FastifyPluginCallback = (app, _options, done) =>
       },
     },
     async (request) => {
-      const command = parseWith(DriverShiftCommandSchema, request.body, 'body');
+      const parsed = parseWith(DriverShiftCommandSchema, request.body, 'body');
+      // D-6 (note 6): every driver's bank is the hub's one setting, whatever a screen sends.
+      const command =
+        parsed.type === 'OPEN' ? { ...parsed, bankCents: app.config.DRIVER_BANK_CENTS } : parsed;
       const staff = requireStaff(request);
       const result = await safe(() =>
         store().execute(app.locationId, command, {

@@ -159,6 +159,16 @@ function stationSpecials(
 /** The wall ticket is taken down because the order moved or started, not cancelled. */
 export const ADVANCE_MOVED_REASON = 'Advance order moved or started';
 
+/** The key in `locations.settings` that turns cancel tickets on (D-4a). */
+export const CANCEL_TICKETS_SETTINGS_KEY = 'cancelTickets';
+
+/** On only when the shop's setting is exactly `true`; missing, false or anything else is off. */
+export function cancelTicketsOn(
+  settings: Readonly<Record<string, unknown>> | null | undefined,
+): boolean {
+  return settings?.[CANCEL_TICKETS_SETTINGS_KEY] === true;
+}
+
 const MONEY_EVENTS: ReadonlySet<string> = new Set([
   'OrderCashCaptured',
   'OrderCardCaptured',
@@ -364,9 +374,17 @@ export async function routeProduction(
     .execute();
   const location = await trx
     .selectFrom('locations')
-    .select('timezone')
+    .select(['timezone', 'settings'])
     .where('id', '=', s.locationId)
     .executeTakeFirstOrThrow();
+  // Wave 20, owner note 4 (D-4a): a cancel prints nothing unless the shop turns it on. The
+  // tickets are still marked cancelled and the kitchen screen is still told. A wall copy
+  // taken down because its order moved or started is not a cancel: it still prints.
+  const wallMoved =
+    advance &&
+    cancelling &&
+    write.events.some((e) => e.type === 'OrderCancelled' && e.reason === ADVANCE_MOVED_REASON);
+  const quietCancel = cancelling && !wallMoved && !cancelTicketsOn(location.settings);
   const printerFor = (station: (typeof stations)[number]) => {
     const printer = stationPrinter(station, printers);
     if (!printer)
@@ -503,7 +521,7 @@ export async function routeProduction(
         occurred_at: now,
       })
       .execute();
-    if (printsPaper) {
+    if (printsPaper && !quietCancel) {
       const printer = printerFor(station);
       const document =
         driverDocument ??
@@ -516,11 +534,7 @@ export async function routeProduction(
           ...(previous && !cancelling ? { previous } : {}),
           cancelled: cancelling,
           ...(advance ? { advance: true } : {}),
-          ...(advance &&
-          cancelling &&
-          write.events.some((e) => e.type === 'OrderCancelled' && e.reason === ADVANCE_MOVED_REASON)
-            ? { wallMoved: true }
-            : {}),
+          ...(wallMoved ? { wallMoved: true } : {}),
         });
       await new PrintJobStore(trx).enqueue(
         {

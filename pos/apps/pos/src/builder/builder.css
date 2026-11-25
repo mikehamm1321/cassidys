@@ -312,6 +312,9 @@
   padding-right: 0;
 }
 .pb-note-open {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-xs);
   padding-top: var(--ui-space-sm);
 }
 .pb-bar {

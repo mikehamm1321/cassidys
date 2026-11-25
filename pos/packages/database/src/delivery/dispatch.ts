@@ -73,15 +73,17 @@ export const notClockedIn = (name: string) =>
 
 /**
  * Q-82: a driver leaves only when clocked in (an open time entry; a driver on a break still
- * has one, so a break does not count as clocked out) and when a bank was issued for this
- * driver shift (a BANK_ISSUED cash movement; it stays for the whole shift, through a clock
- * out and back in). `lock` takes the open time entry FOR SHARE, so a CLOCK_OUT (which locks
- * it FOR UPDATE, then refuses while a run is DEPARTED) cannot cross a departure: whichever
- * commits first, the other sees it. A bank cannot be taken back, and ISSUE_BANK locks the
- * driver shift row the departure already holds.
+ * has one, so a break does not count as clocked out). `lock` takes the open time entry FOR
+ * SHARE, so a CLOCK_OUT (which locks it FOR UPDATE, then refuses while a run is DEPARTED)
+ * cannot cross a departure: whichever commits first, the other sees it.
  *
- * No manager override on purpose: each fix is one tap (Clock in, Issue bank), so there is no
- * PIN bypass to audit.
+ * Owner, 2026-11-25 (note 6, D-6): every driver starts with the same bank (the hub's
+ * DRIVER_BANK_CENTS), and nothing is issued for it, so a driver never needs a cash bank
+ * before a run. CASH_BANK is never asked for any more; the word stays in the contract for
+ * older screens.
+ *
+ * No manager override on purpose: the fix is one tap (Clock in), so there is no PIN bypass
+ * to audit.
  */
 export async function driverReadiness(
   db: Executor,
@@ -97,16 +99,8 @@ export async function driverReadiness(
     .where('clock_out_at', 'is', null);
   if (options.lock) entry = entry.forShare();
   const clockedIn = (await entry.executeTakeFirst()) !== undefined;
-  const bank = await db
-    .selectFrom('driver_cash_movements')
-    .select('id')
-    .where('location_id', '=', locationId)
-    .where('shift_id', '=', shift.id)
-    .where(sql<string>`payload->>'type'`, '=', 'BANK_ISSUED')
-    .executeTakeFirst();
   const needs: DriverNeed[] = [];
   if (!clockedIn) needs.push('CLOCK_IN');
-  if (!bank) needs.push('CASH_BANK');
   return { needs };
 }
 
@@ -336,7 +330,7 @@ export class DispatchStore {
           .where('status', '=', 'DEPARTED')
           .executeTakeFirst();
         if (active) throw new DispatchError('DRIVER_BUSY');
-        // Q-82: clocked in and given a bank. Every way a run starts comes through here.
+        // Q-82: clocked in (D-6: no bank needed). Every way a run starts comes through here.
         assertReady(
           await driverReadiness(
             trx,

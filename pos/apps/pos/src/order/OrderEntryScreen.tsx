@@ -14,6 +14,8 @@ import { comboWindowAt, OrderEventError } from '@cassidys/domain';
 import { Button, PagedGrid, Sheet, Tile, TileGrid, useToast } from '@cassidys/ui';
 import { ApiError, describeError } from '../api';
 import { getCustomerCredits } from '../api/customer-credits';
+import { getOrderTenders } from '../api/tenders';
+import { cancelNotice, returnedOnCancel } from './cancelNotice';
 import { staffToken } from '../api/session';
 import type { LocalOrder, TakenPayment } from '../outbox/types';
 import type { OrderClient } from '../sync/orderClient';
@@ -31,7 +33,7 @@ import { DiscountSheet } from './discount/DiscountSheet';
 import { chooseEvents, NEEDS_HUB, removeEvents } from './discount/discountTiles';
 import { couponConflict, type CouponConflict } from './discount/couponConflict';
 import { CouponConflictSheet } from './discount/CouponConflictSheet';
-import { isHubAway } from '../sync/orderClient';
+import { isHubAway, reappliesAfterConflict } from '../sync/orderClient';
 import { CardPaymentSheet } from './CardPaymentSheet';
 import { PaySheet } from './PaySheet';
 import { PaymentRecordSheet } from './PaymentRecordSheet';
@@ -149,6 +151,11 @@ export interface OrderEntryScreenProps {
   onDone: () => void;
   /** The order was discarded (draft) or cancelled with a reason (sent). */
   onDiscarded: () => void;
+  /**
+   * Note 11: open another order on this screen, picked from the On hold list. Absent: no On
+   * hold button.
+   */
+  onOpenOrder?: ((order: LocalOrder) => void) | undefined;
   /**
    * R-76: Cash or Credit was taken at Finish & pay while the order could only be queued, so
    * no payment is recorded. The items name the order (it has no number yet).
@@ -285,6 +292,7 @@ export function OrderEntryScreen({
   onSent,
   onDone,
   onDiscarded,
+  onOpenOrder,
   onPaymentTaken,
   askOrderType = false,
   onOrderTypeChosen,
@@ -466,10 +474,30 @@ export function OrderEntryScreen({
   const apply = useCallback(
     async (events: OrderEditEvent[], what = 'change the order', overrideId?: string) => {
       const sessionAtStart = staffToken();
+      /** The screen closed or someone else signed in while the hub answered. */
+      const gone = () => !mounted.current || staffToken() !== sessionAtStart;
       setBusy(true);
       try {
-        const result = await client.apply(order, events, overrideId);
-        if (!mounted.current || staffToken() !== sessionAtStart) return false;
+        let result = await client.apply(order, events, overrideId);
+        if (gone()) return false;
+        // Owner note 7: a cart line change the hub refused only for its revision goes to the
+        // reloaded order once more by itself (a new request, so a new key), when it still
+        // means the same there. A manager's approval was for the refused change: not reused.
+        if (
+          result.kind === 'conflict' &&
+          overrideId === undefined &&
+          reappliesAfterConflict(order, result.order, events)
+        ) {
+          const reloaded = result.order;
+          try {
+            result = await client.apply(reloaded, events);
+          } catch (error) {
+            // Refused for another reason: the reloaded ticket shows, then the refusal as usual.
+            if (!gone()) onOrderChanged(reloaded);
+            throw error;
+          }
+          if (gone()) return false;
+        }
         // Clear busy before handing the new order up, so the fresh ticket never renders greyed out.
         setBusy(false);
         onOrderChanged(result.order);
@@ -514,8 +542,9 @@ export function OrderEntryScreen({
             permission,
             what,
             challenge: approvalChallenge(error),
+            // The order as it is when the manager approves (it may have been reloaded meanwhile).
             retry: (id) => {
-              void apply(events, what, id);
+              void latest.current.apply(events, what, id);
             },
           });
           return false;
@@ -563,7 +592,9 @@ export function OrderEntryScreen({
       try {
         const line = await buildPizza(item, undefined, quantity);
         // Replaced by a line being edited: this builder was cancelled, it adds nothing.
-        if (line !== undefined && buildSeq.current === seq) await addLine(line);
+        // Owner note 7: added to the order as it is now (a caller attached while the builder
+        // was open raised its revision), not as it was when the builder opened.
+        if (line !== undefined && buildSeq.current === seq) await latest.current.addLine(line);
       } finally {
         if (buildSeq.current === seq) {
           setBuilding(false);
@@ -695,8 +726,8 @@ export function OrderEntryScreen({
     removeLine(lineId, name);
   };
   /** The builder answers later: it acts on the order as it is then, not as it was opened. */
-  const latest = useRef({ apply, removeLine, removeSpecial });
-  latest.current = { apply, removeLine, removeSpecial };
+  const latest = useRef({ apply, addLine, removeLine, removeSpecial });
+  latest.current = { apply, addLine, removeLine, removeSpecial };
 
   /**
    * Owner, 2026-11-13: a pizza tapped on the ticket goes back to its ingredient tiles in the
@@ -783,9 +814,10 @@ export function OrderEntryScreen({
       onAdd: (line: CartLine) => {
         if (!current()) return;
         setSheet(null);
-        if (lineId === undefined) void addLine(line);
+        // The tiles can answer after the order moved on: the order as it is now.
+        if (lineId === undefined) void latest.current.addLine(line);
         else
-          void apply(
+          void latest.current.apply(
             [{ type: 'LineChanged', lineId, line: { ...line, lineId } }],
             `change ${name}`,
           );
@@ -1150,6 +1182,15 @@ export function OrderEntryScreen({
   const cancel = async (reason: string, overrideId?: string) => {
     setBusy(true);
     try {
+      // Note 5: what is recorded on it now, so the screen can say what the hub took back.
+      const recordedBefore =
+        sent &&
+        !canPayByCard &&
+        recordsPayments &&
+        order.queued === 0 &&
+        ['PAID', 'PARTIALLY_PAID'].includes(order.snapshot?.paymentStatus ?? '')
+          ? await getOrderTenders(order.id).catch(() => undefined)
+          : undefined;
       await client.discard(order, reason, overrideId);
       // ADR-0019: the hub put back any customer credit that paid for this order.
       readCredits();
@@ -1167,6 +1208,26 @@ export function OrderEntryScreen({
           recordsPayments && order.queued === 0
             ? (await client.reload(order).catch(() => undefined))?.snapshot
             : undefined;
+        // Note 5 (owner, 2026-11-25): the hub took the counter Cash and Credit back itself.
+        // Said once, what to hand back; no payment record for what it already undid.
+        const recordedAfter =
+          recordedBefore === undefined
+            ? undefined
+            : await getOrderTenders(order.id).catch(() => undefined);
+        const notice =
+          recordedBefore === undefined || recordedAfter === undefined
+            ? null
+            : cancelNotice(
+                snapshotOrderLabel(order.snapshot),
+                returnedOnCancel(recordedBefore, recordedAfter),
+              );
+        if (notice !== null)
+          toast.show({
+            kind: 'info',
+            title: notice.title,
+            message: notice.lines.join(' '),
+            durationMs: 0,
+          });
         if (
           cancelled?.fulfillmentStatus === 'CANCELLED' &&
           ['PAID', 'PARTIALLY_PAID'].includes(cancelled.paymentStatus)
@@ -1175,14 +1236,16 @@ export function OrderEntryScreen({
           setSheet({ kind: 'payment-record', revision: cancelled.revision, afterCancel: true });
           return;
         }
-        toast.show({
-          kind: 'info',
-          title: 'This order was paid',
-          message: recordsPayments
-            ? 'Record the money given back: open the order from Orders and press Payment record.'
-            : 'Ask a manager to record the money given back.',
-          durationMs: 0,
-        });
+        // Not known to be taken back (the hub's lists did not answer): as before.
+        if (notice === null)
+          toast.show({
+            kind: 'info',
+            title: 'This order was paid',
+            message: recordsPayments
+              ? 'Record the money given back: open the order from Orders and press Payment record.'
+              : 'Ask a manager to record the money given back.',
+            durationMs: 0,
+          });
       }
       onDiscarded();
     } catch (error) {
@@ -1697,6 +1760,11 @@ export function OrderEntryScreen({
               setSheet({ kind: 'discounts' });
             }}
             onLunchSpecials={lunchOffered ? openLunch : undefined}
+            heldOrders={
+              onOpenOrder === undefined
+                ? undefined
+                : { onOpen: onOpenOrder, canComplete: recordsPayments }
+            }
             onDone={onDone}
             onDiscard={askDiscard}
             onCancelOrder={() => {
@@ -1720,6 +1788,10 @@ export function OrderEntryScreen({
           onRecheck={() => {
             const { deliveryZoneId: _zone, ...fulfillment } = order.fulfillment;
             void apply([{ type: 'FulfillmentSet', fulfillment }], 'check delivery again');
+          }}
+          // Note 9: staff confirm on the map an address the hub could not check.
+          onDeliverHere={(reason) => {
+            void apply([{ type: 'DeliveryAreaConfirmed', reason }], 'deliver here');
           }}
           onPickup={() => {
             const { deliveryZoneId: _zone, ...fulfillment } = order.fulfillment;
@@ -1836,6 +1908,10 @@ export function OrderEntryScreen({
           onRecheck={() => {
             const { deliveryZoneId: _zone, ...fulfillment } = order.fulfillment;
             void apply([{ type: 'FulfillmentSet', fulfillment }], 'check delivery again');
+          }}
+          // Note 9: staff confirm on the map an address the hub could not check.
+          onDeliverHere={(reason) => {
+            void apply([{ type: 'DeliveryAreaConfirmed', reason }], 'deliver here');
           }}
           onPickup={() => {
             void setType({ type: 'PICKUP' });

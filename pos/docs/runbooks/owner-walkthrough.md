@@ -224,9 +224,9 @@ screen tells you so, which is also worth seeing.
    **Set as this terminal's cash drawer**).
 2. Press **Receipt** a second time. The copy that comes out is marked REPRINT.
 3. Open the order's **Payment** sheet: the **Receipt** button is there too.
-4. Ask yourself: do you want the receipt to print by itself when an order is paid in full?
-   It is off. Turning it on is the hub setting `RECEIPT_AUTO_PRINT` (set to `on`, then restart
-   the hub). Tell me your choice.
+4. The receipt prints by itself when an order is paid in full (owner's note 13,
+   2026-11-25). To stop that, set the hub setting `RECEIPT_AUTO_PRINT` to `off`, then
+   restart the hub.
 
 ## 9d. Activity: who did what (3 minutes)
 

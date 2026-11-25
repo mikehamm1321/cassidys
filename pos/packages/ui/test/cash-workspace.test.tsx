@@ -470,3 +470,96 @@ it('a recorded settlement shows what the driver gave back, only when there was a
   start(true);
   expect(await screen.findByText('Given back to customers by the driver: $10.00')).toBeTruthy();
 });
+
+// Owner, 2026-11-25 (note 6, D-6): no drawers, no bank to issue, three lines and one button.
+const simple = () => {
+  view = {
+    ...view,
+    cash: {
+      ...view.cash,
+      projection: { ...view.cash.projection, cardTipsOwedCents: 0, unpaidCardTips: [] },
+    },
+    cashOut: {
+      deliveriesTotalCents: 5501,
+      paidByCardCents: 2500,
+      handedInCents: 0,
+      cashOwedCents: 3001,
+      bankCents: 2000,
+    },
+  };
+};
+it('shows total deliveries, paid by card, cash owed and the bank, with no drawers or bank to issue', async () => {
+  simple();
+  start(true);
+  expect(await screen.findByText('Total deliveries: $55.01')).toBeTruthy();
+  expect(screen.getByText('Paid by card: $25.00')).toBeTruthy();
+  expect(screen.getByText('Cash owed by driver: $30.01')).toBeTruthy();
+  expect(screen.getByText('Bank coming back: $20.00')).toBeTruthy();
+  for (const gone of ['Cash drawers', 'Add drawer with initial count'])
+    expect(screen.queryByText(gone)).toBeNull();
+  for (const gone of [
+    'Issue starting bank',
+    'Receive cash hand-in',
+    'Review settlement',
+    'Pay card tips',
+  ])
+    expect(screen.queryByRole('button', { name: gone })).toBeNull();
+});
+it('one press records a cash-out of exactly the cash owed', async () => {
+  simple();
+  adapter.send = vi.fn<CashAdapter['send']>((saved) => {
+    expect(saved.command).toEqual({
+      type: 'CASH_OUT',
+      shiftId,
+      expectedVersion: 1,
+      expectedOwedCents: 3001,
+      handedInCents: 3001,
+    });
+    return Promise.resolve({ commandId: crypto.randomUUID(), shiftId, version: 4 });
+  });
+  start(true);
+  fireEvent.click(await screen.findByRole('button', { name: 'Record cash-out' }));
+  expect(await screen.findByText('Cash-out recorded.')).toBeTruthy();
+  expect(adapter.send).toHaveBeenCalledTimes(1);
+});
+it('a different amount asks the amount and a reason, and sends both', async () => {
+  simple();
+  start(true);
+  fireEvent.click(await screen.findByRole('button', { name: 'Different amount' }));
+  const field = screen.getByLabelText<HTMLInputElement>('Cash handed in (not the bank)');
+  expect(field.value).toBe('30.01');
+  expect(screen.queryByLabelText('Reason for the difference')).toBeNull();
+  fireEvent.change(field, { target: { value: '29.01' } });
+  const buttons = screen.getAllByRole<HTMLButtonElement>('button', { name: 'Record cash-out' });
+  const submit = buttons.find((b) => b.type === 'submit');
+  if (!submit) throw new Error('No submit button in the sheet');
+  expect(submit.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('Reason for the difference'), {
+    target: { value: 'Short a dollar' },
+  });
+  expect(submit.disabled).toBe(false);
+  fireEvent.click(submit);
+  await waitFor(() => {
+    expect(adapter.send).toHaveBeenCalledTimes(1);
+  });
+  expect(vi.mocked(adapter.send).mock.calls[0]?.[0].command).toEqual({
+    type: 'CASH_OUT',
+    shiftId,
+    expectedVersion: 1,
+    expectedOwedCents: 3001,
+    handedInCents: 2901,
+    reason: 'Short a dollar',
+  });
+});
+it('no cash-out while the driver is still out, and a driver sees the figures but no button', async () => {
+  simple();
+  view = { ...view, activeRun: true };
+  const first = start(true);
+  const press = await screen.findByRole<HTMLButtonElement>('button', { name: 'Record cash-out' });
+  expect(press.disabled).toBe(true);
+  first.unmount();
+  view = { ...view, activeRun: false };
+  start(false);
+  expect(await screen.findByText('Cash owed by driver: $30.01')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Record cash-out' })).toBeNull();
+});

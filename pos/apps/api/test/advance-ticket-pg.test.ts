@@ -246,8 +246,35 @@ describe.skipIf(!base)('advance tickets for orders taken ahead (owner request)',
     expect(await printed(o.id)).toHaveLength(2);
   });
 
-  it('a cancellation before the day prints a ticket saying to take it down', async () => {
-    const o = await order('2026-11-14T03:00:00.000Z', 3);
+  const cancelTickets = (on: boolean) =>
+    db
+      .updateTable('locations')
+      .set({ settings: JSON.stringify(on ? { cancelTickets: true } : {}) })
+      .where('id', '=', loc)
+      .execute();
+
+  it('with cancel tickets on, a cancellation before the day prints a ticket saying to take it down', async () => {
+    await cancelTickets(true);
+    try {
+      const o = await order('2026-11-14T03:00:00.000Z', 3);
+      await drain();
+      const res = await post(`/v1/orders/${o.id}/cancel`, {
+        expectedRevision: o.revision,
+        reason: 'Customer called to cancel',
+      });
+      expect(res.statusCode, res.body).toBe(200);
+      await drain();
+      const tickets = await printed(o.id);
+      expect(tickets.map((t) => t.kind)).toEqual(['ORIGINAL', 'CANCELLED']);
+      expect(tickets[1]?.text).toContain('CANCELLED: TAKE IT OFF THE WALL');
+    } finally {
+      await cancelTickets(false);
+    }
+  });
+
+  // Wave 20, owner note 4 (D-4a): "no ticket should print out when an order is cancelled".
+  it('by default a cancellation before the day prints nothing; the wall ticket is marked cancelled', async () => {
+    const o = await order('2026-11-14T03:30:00.000Z', 3);
     await drain();
     const res = await post(`/v1/orders/${o.id}/cancel`, {
       expectedRevision: o.revision,
@@ -255,9 +282,18 @@ describe.skipIf(!base)('advance tickets for orders taken ahead (owner request)',
     });
     expect(res.statusCode, res.body).toBe(200);
     await drain();
-    const tickets = await printed(o.id);
-    expect(tickets.map((t) => t.kind)).toEqual(['ORIGINAL', 'CANCELLED']);
-    expect(tickets[1]?.text).toContain('CANCELLED: TAKE IT OFF THE WALL');
+    expect((await printed(o.id)).map((t) => t.kind)).toEqual(['ORIGINAL']);
+    const wall = await db
+      .selectFrom('production_tickets')
+      .select(['kind', 'status'])
+      .where('order_id', '=', o.id)
+      .where('purpose', '=', 'ADVANCE_NOTICE')
+      .orderBy('order_revision')
+      .execute();
+    expect(wall).toEqual([
+      { kind: 'ORIGINAL', status: 'CANCELLED' },
+      { kind: 'CANCELLED', status: 'CANCELLED' },
+    ]);
   });
 
   it('orders for later today and orders for now print no wall ticket', async () => {

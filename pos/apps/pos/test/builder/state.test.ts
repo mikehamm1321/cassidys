@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CartLineSchema } from '@cassidys/contracts';
 import { buildMenuView, initialState, reduce, toCartLine } from '../../src/builder';
 import { sectionOwnGroupsFor } from '../../src/builder/menu-view';
+import { scopeToppings } from '../../src/builder/state';
 import { formatCents } from '../../src/builder/format';
 import { item, menu, mod } from './harness';
 
@@ -222,15 +223,45 @@ describe('one topping on the whole pizza or in a section, never both', () => {
   const at = (s: ReturnType<typeof halves>, scope: 'WHOLE' | 'LEFT' | 'RIGHT') =>
     reduce(view, s, { type: 'scope', scope });
 
-  it('choosing it on a half moves it off the whole pizza', () => {
+  // Owner, note 1 of 2026-11-25: a half shows what the whole pizza carries, and a tap there
+  // changes that half only. A tap on the whole pizza's pepperoni from the left half takes it
+  // off the left half; it moves off the whole pizza onto the right half.
+  it('a tap on a half takes the whole pizza’s topping off that half only', () => {
     let state = reduce(view, halves(), { type: 'tap', modifierId: 'pepperoni' });
-    state = reduce(view, at(state, 'LEFT'), { type: 'tap', modifierId: 'pepperoni' });
-    expect(state.notices).toEqual(['Pepperoni was on the whole pizza; moved to the left half.']);
+    state = at(state, 'LEFT');
+    expect(scopeToppings(view, state).get('pepperoni')).toEqual({
+      action: 'ADD',
+      portion: 'WHOLE',
+    });
+    state = reduce(view, state, { type: 'tap', modifierId: 'pepperoni' });
+    expect(state.notices).toEqual([
+      'Only the left half changed; Pepperoni stays on the right half.',
+    ]);
+    expect(scopeToppings(view, state).has('pepperoni')).toBe(false);
     const line = toCartLine(view, state);
     expect(line.modifiers).toEqual([]);
     expect(line.sections?.parts).toEqual([
-      { portion: 'LEFT', itemId: 'pizza_cheese', modifiers: [mod('pepperoni')] },
-      { portion: 'RIGHT', itemId: 'pizza_cheese', modifiers: [] },
+      { portion: 'LEFT', itemId: 'pizza_cheese', modifiers: [] },
+      { portion: 'RIGHT', itemId: 'pizza_cheese', modifiers: [mod('pepperoni')] },
+    ]);
+    expect(CartLineSchema.safeParse(line).success).toBe(true);
+  });
+
+  it('on thirds, the whole pizza’s topping stays on both other thirds', () => {
+    let state = initialState(view, undefined);
+    state = reduce(view, state, { type: 'tap', modifierId: 'pepperoni' });
+    state = reduce(view, state, { type: 'style', style: 'THIRDS' });
+    state = reduce(view, state, { type: 'scope', scope: 'T2' });
+    state = reduce(view, state, { type: 'tap', modifierId: 'pepperoni' });
+    expect(state.notices).toEqual([
+      'Only the third 2 changed; Pepperoni stays on the third 1 and third 3.',
+    ]);
+    const line = toCartLine(view, state);
+    expect(line.modifiers).toEqual([]);
+    expect(line.sections?.parts.map((p) => p.modifiers)).toEqual([
+      [mod('pepperoni')],
+      [],
+      [mod('pepperoni')],
     ]);
   });
 
@@ -251,20 +282,23 @@ describe('one topping on the whole pizza or in a section, never both', () => {
     expect(CartLineSchema.safeParse(line).success).toBe(true);
   });
 
-  it('the long-press sheet moves it too (Extra in a half)', () => {
+  it('the long-press sheet changes that half only (Extra in a half; note 1)', () => {
     let state = reduce(view, halves(), { type: 'tap', modifierId: 'pepperoni' });
     state = reduce(view, at(state, 'RIGHT'), {
       type: 'set',
       modifierId: 'pepperoni',
       action: 'EXTRA',
     });
-    expect(state.notices).toEqual(['Pepperoni was on the whole pizza; moved to the right half.']);
+    expect(state.notices).toEqual([
+      'Only the right half changed; Pepperoni stays on the left half.',
+    ]);
     const line = toCartLine(view, state);
     expect(line.modifiers).toEqual([]);
+    expect(line.sections?.parts[0]?.modifiers).toEqual([mod('pepperoni')]);
     expect(line.sections?.parts[1]?.modifiers).toEqual([mod('pepperoni', 'EXTRA')]);
   });
 
-  it('"no olives" on a specialty half still works, and says the whole pizza lost them too', () => {
+  it('"no olives" on a specialty half still works, and the other half keeps the whole pizza’s olives', () => {
     // No conflict: exactly as before, no note.
     let state = reduce(view, at(halves(), 'LEFT'), {
       type: 'pizza',
@@ -278,7 +312,8 @@ describe('one topping on the whole pizza or in a section, never both', () => {
       mod('black_olives', 'REMOVE'),
       mod('mushroom', 'EXTRA'),
     ]);
-    // Olives on the whole pizza, then "no olives" on the Combination half: the last one wins.
+    // Olives on the whole pizza, then "no olives" on the Combination half: the last one wins
+    // on that half; the plain right half keeps its olives (note 1 of 2026-11-25).
     state = reduce(view, at(state, 'LEFT'), {
       type: 'tap',
       modifierId: 'black_olives',
@@ -286,7 +321,7 @@ describe('one topping on the whole pizza or in a section, never both', () => {
     state = reduce(view, at(state, 'WHOLE'), { type: 'tap', modifierId: 'black_olives' });
     state = reduce(view, at(state, 'LEFT'), { type: 'tap', modifierId: 'black_olives' });
     expect(state.notices).toEqual([
-      'No Black Olives on the left half; Black Olives taken off the whole pizza too.',
+      'Only the left half changed; Black Olives stays on the right half.',
     ]);
     const line = toCartLine(view, state);
     expect(line.modifiers).toEqual([]);
@@ -295,6 +330,7 @@ describe('one topping on the whole pizza or in a section, never both', () => {
       mod('mushroom', 'EXTRA'),
       mod('black_olives', 'REMOVE'),
     ]);
+    expect(line.sections?.parts[1]?.modifiers).toEqual([mod('black_olives')]);
     expect(CartLineSchema.safeParse(line).success).toBe(true);
   });
 

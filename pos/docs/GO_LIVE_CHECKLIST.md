@@ -156,10 +156,10 @@ the default. Nothing to switch on.)
 - [ ] The **Receipt** button pressed once on the payment record sheet and once on an order's
       sheet in **Orders**: the customer receipt prints on the printer this terminal's cash
       drawer is set to. A second press prints a copy marked REPRINT. *ready; needs the shop*
-- [ ] Receipt auto-print decided: the hub setting `RECEIPT_AUTO_PRINT` is off by default (the
-      cashier presses **Receipt**). Set it to `on` in the hub's `.env` and restart the hub, and
-      the receipt prints by itself when a payment settles the order. The owner picks one and
-      writes down which. *ready*
+- [ ] Receipt auto-print decided: the hub setting `RECEIPT_AUTO_PRINT` is on by default (owner's
+      note 13, 2026-11-25): the receipt prints by itself, once, when a payment settles the
+      order. Set it to `off` in the hub's `.env` and restart the hub, and the cashier presses
+      **Receipt** instead. The owner picks one and writes down which. *ready*
 - [ ] A wrong button fixed once: order → **Payment** → **Undo this payment** → **Wrong
       button** → **Yes, undo it**, then **Pay** the right way. *ready*
 - [ ] A refund recorded once on a completed order: **Orders** → **Done** → the order →

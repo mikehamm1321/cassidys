@@ -385,9 +385,13 @@ export class OrderService {
     // "Opening tickets after send to edit" needs a manager (owner, 2026-11-14, Q-73): adding
     // or changing a line once the kitchen has the order. Voiding one has its own permission.
     // Changing the order type, table or time of a sent order is the same kind of change
-    // (A2-02); a note alone is not.
+    // (A2-02); a note alone is not. Note 11 (owner, 2026-11-25): an order on hold "can be
+    // edited without a manager pin": while no payment is recorded on it (UNPAID), a cashier
+    // changes it freely. Paid or part paid keeps the rule; voiding a sent line and a discount
+    // over the limit keep theirs below.
     const editsSentLine =
       SENT_STATUSES.includes(current.fulfillmentStatus) &&
+      current.paymentStatus !== 'UNPAID' &&
       (request.events.some((e) => e.type === 'LineAdded' || e.type === 'LineChanged') ||
         movesOrder(current.fulfillment, request.events));
     // A manual discount over the staff limit (Q-07 default 10% or $5) needs a manager, and so
@@ -744,14 +748,22 @@ export class OrderService {
   ): Promise<OrderSnapshot> {
     const current = await this.current(orderId, request.expectedRevision);
     // Discarding a draft is routine; cancelling an accepted order is a manager's call (Q-07).
-    const approval =
-      current.fulfillmentStatus === 'DRAFT'
-        ? undefined
-        : this.need(principal, 'ORDER_CANCEL', request.overrideId, {
-            orderId,
-            expectedRevision: request.expectedRevision,
-            cancel: request.reason,
-          });
+    // Note 4 (owner, 2026-11-25): "a manager code to cancel IF IT WAS ALREADY SENT THROUGH AND
+    // PRINTED IN THE KITCHEN". An order the kitchen never got (ACCEPTED: never fired, and no
+    // paper of it printed there, such as the morning paper of an order for later) with no
+    // payment on it is thrown away like a draft.
+    const kitchenNeverHadIt =
+      current.fulfillmentStatus === 'DRAFT' ||
+      (current.fulfillmentStatus === 'ACCEPTED' &&
+        current.paymentStatus === 'UNPAID' &&
+        !(await this.deps.store.kitchenHasPaper(orderId)));
+    const approval = kitchenNeverHadIt
+      ? undefined
+      : this.need(principal, 'ORDER_CANCEL', request.overrideId, {
+          orderId,
+          expectedRevision: request.expectedRevision,
+          cancel: request.reason,
+        });
     return this.apply(
       current,
       [{ type: 'OrderCancelled', reason: request.reason }],
@@ -1333,6 +1345,8 @@ export class OrderService {
         locate:
           this.deps.locateDelivery ??
           (() => Promise.resolve({ status: 'UNRESOLVED', reason: 'NOT_CONFIGURED' })),
+        // Note 9: a staff confirmation on the map, kept with the order's delivery evidence.
+        staffConfirmation: state.delivery?.staffConfirmation,
       });
       await checkCustomer();
       const { orderId: _id, orderRevision: _revision, quote, ...evidence } = result;
@@ -1346,6 +1360,12 @@ export class OrderService {
             }
           : {}),
         ...(state.customer?.address ? { addressId: state.customer.address.id } : {}),
+        // Note 9: kept only while the hub still prices on it (same address, still unchecked).
+        ...(result.eligibility.status === 'MATCH' &&
+        result.eligibility.confirmedByStaff === true &&
+        state.delivery?.staffConfirmation
+          ? { staffConfirmation: state.delivery.staffConfirmation }
+          : {}),
       };
       if (quote) return { delivery, quote };
       const eligibility = result.eligibility;

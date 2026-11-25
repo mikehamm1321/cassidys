@@ -157,6 +157,20 @@ describe('tapping a pizza on the ticket (wave 17)', () => {
     expect(revises()).toHaveLength(1);
   });
 
+  it('the pizza note has the preset buttons; a tap adds to the note (note 2)', async () => {
+    await openOrder();
+    fireEvent.click(line());
+    const region = await editing();
+    const actions = within(region).getByRole('group', { name: 'Pizza actions' });
+    fireEvent.click(within(actions).getByRole('button', { name: /^Pizza note/ }));
+    const presets = within(region).getByRole('group', { name: 'Note presets' });
+    fireEvent.click(within(presets).getByRole('button', { name: 'Pesto as sauce' }));
+    const field = within(region).getByLabelText<HTMLTextAreaElement>('Note for this pizza');
+    expect(field.value).toBe('Well done, Pesto as sauce');
+    fireEvent.click(within(presets).getByRole('button', { name: 'Pesto as sauce' }));
+    expect(field.value).toBe('Well done');
+  });
+
   it('Remove in the builder takes the line off', async () => {
     await openOrder();
     fireEvent.click(line());

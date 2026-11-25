@@ -134,3 +134,25 @@ there; spending is the owner's decision (H-SPEND).
   the night's change had taken it off the lookup and setup cases, and the owner had it put
   back the same morning ("We need to say we don't deliver there").
 - Route suggestions say miles, not kilometres.
+
+## Amendment 2026-11-25 (owner's note 9)
+
+The owner: "the delivery address was obviously within the radius but it gave me that message."
+With stored lookups off, every address in the circle was refused under the red banner.
+
+- An address the hub could not check (lookup off, no match, too rough, unusable) is no longer
+  shown as "We do not deliver to this address". That red banner is only for an address the hub
+  placed outside the area and for a customer marked no delivery. The others get an amber
+  "Could not check this address". This replaces, for those reasons, the red banner put back
+  on 2026-11-24.
+- **Staff confirmation.** Where the menu has one active zone and no active no-delivery shape,
+  the hub offers it (`confirmable`). Staff look at the map, where the picked suggestion's pin
+  may be, and tap Deliver here. The POS sends the order event `DeliveryAreaConfirmed`, which
+  names only the reason that was overridden. Who, the terminal and when are the event's
+  envelope. The hub prices the delivery with that zone's fee; the fee rule is unchanged. It
+  refuses the confirmation for an address it placed outside, with several zones or with a
+  no-delivery shape.
+- **The pin still never reaches the hub.** Decision 2 stands: the suggestion's position is not
+  saved, not sent to the hub and not used for the area check or the fee. What the hub keeps is
+  a person's confirmation, not a position, so nothing from a temporary Mapbox result is
+  retained. The dispatch map still has no position for such an order.

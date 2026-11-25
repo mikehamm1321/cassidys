@@ -5,6 +5,7 @@ import { MenuIdSchema } from './menu';
 import { QuoteResultSchema, type QuoteOk } from './quote';
 import { CustomerAddressSchema, CustomerFlagSchema, CustomerPhoneSchema } from './customer';
 import { DeliveryResolutionSchema } from './delivery';
+import { DeliveryUncheckedReasonSchema } from './delivery';
 import { OrderTenderRefundedSchema } from './tender-refund';
 import { OrderTenderCorrectedSchema } from './tender-correction';
 
@@ -159,6 +160,15 @@ export const ComplimentaryChangedSchema = z.object({
   ruleId: MenuIdSchema,
   declined: z.boolean(),
 });
+/**
+ * Owner's note 9 (2026-11-25): the hub could not check the delivery address (`reason`, as the
+ * cashier saw it); staff looked at the map and confirmed it is inside the delivery area. Who and
+ * when are the event's envelope. Never coordinates: the picked suggestion's pin stays on the
+ * terminal (ADR-0016). The hub accepts it only where it offered it (`confirmable`).
+ */
+export const DeliveryAreaConfirmedSchema = z
+  .object({ type: z.literal('DeliveryAreaConfirmed'), reason: DeliveryUncheckedReasonSchema })
+  .strict();
 export const FulfillmentSetSchema = z.object({
   type: z.literal('FulfillmentSet'),
   fulfillment: FulfillmentSchema,
@@ -289,6 +299,7 @@ export const OrderEditEventSchema = z.discriminatedUnion('type', [
   CustomerSelectedSchema,
   CustomerTypedSchema,
   PreviousOrderRepeatedSchema,
+  DeliveryAreaConfirmedSchema,
 ]);
 export type OrderEditEvent = z.infer<typeof OrderEditEventSchema>;
 

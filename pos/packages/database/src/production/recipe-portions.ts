@@ -28,6 +28,7 @@ import {
   NO_RECIPE_AMOUNTS,
   RECIPE_CHOICE_INGREDIENTS,
   RECIPE_MODIFIER_INGREDIENTS,
+  SANDWICH_EXTRA_MEAT,
   resolveIngredient,
   resolveRecipeItem,
   type RecipeMenuWithNames,
@@ -196,7 +197,8 @@ export interface ItemKitchenAmountsInput {
  *   line prints instead), an ingredient whose amount the cashier changed (extra, light) and a
  *   pick-one choice (cheese, chips or salad): a choice prints its amount on the cashier's pick.
  * - A pick or an add takes the amount of its row in this item's recipe; with no row it prints
- *   with no amount. Never the build-your-own amounts: those are pizza toppings.
+ *   with no amount. Never the build-your-own amounts: those are pizza toppings. A sandwich
+ *   meat add-on is 1.5 oz (`SANDWICH_EXTRA_MEAT`, owner note 10), not the sandwich's own row.
  * - A line's amounts are for one item, as a pizza's are (2x prints the recipe for one).
  */
 export function itemKitchenAmounts(input: ItemKitchenAmountsInput): KitchenLineAmounts | undefined {
@@ -275,16 +277,17 @@ function itemAmounts(input: ItemKitchenAmountsInput): KitchenLineAmounts | undef
     if (m.action === 'REMOVE') return [];
     const modifier = modifiers.get(m.modifierId);
     if (modifier === undefined) return [];
-    const row = rowOf(m.modifierId);
+    // D-10: a meat add-on is extra meat, 1.5 oz, never the sandwich's own (4 oz) row.
+    const base = SANDWICH_EXTRA_MEAT.modifierIds.includes(m.modifierId)
+      ? SANDWICH_EXTRA_MEAT.milliOunces
+      : rowOf(m.modifierId)?.milliOunces;
     const percent = ITEM_ACTION_PERCENT[m.action];
     return [
       {
         action: m.action,
         name: modifier.printLabel ?? modifier.name,
         milli:
-          row === undefined || percent === undefined
-            ? null
-            : Math.round((row.milliOunces * percent) / 100),
+          base === undefined || percent === undefined ? null : Math.round((base * percent) / 100),
       },
     ];
   });

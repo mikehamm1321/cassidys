@@ -378,6 +378,46 @@ describe.skipIf(!base)('free ranch through the hub: on the driver’s receipt on
     ]);
   });
 
+  // Wave 20, owner note 3 (2026-11-25): "it shouldn't have the ranch automatically listed under
+  // the pizza". An order started as a pickup (the pizza earned the order's one) and then made a
+  // delivery before it was sent: the slip has the wings' ranch and nothing under the pizza.
+  it('a pickup made a delivery before it is sent: ranch under the wings, none under the pizza', async () => {
+    const created = await post(
+      '/v1/orders',
+      {
+        channel: 'PHONE',
+        customer: delivering,
+        fulfillment: { type: 'PICKUP' },
+        cart: { lines: [WINGS, PIZZA], couponCodes: [] },
+      },
+      201,
+    );
+    expect(free(created)?.[0]?.sources).toEqual([
+      { lineId: 'wings', quantity: 2 },
+      { lineId: 'pizza', quantity: 1 },
+    ]);
+    const delivery = await post(`/v1/orders/${created.id}/revise`, {
+      expectedRevision: created.revision,
+      events: [{ type: 'FulfillmentSet', fulfillment: { type: 'DELIVERY' } }],
+    });
+    expect(free(delivery)?.[0]?.sources).toEqual([{ lineId: 'wings', quantity: 2 }]);
+    const submitted = await post(`/v1/orders/${delivery.id}/submit`, {
+      expectedRevision: delivery.revision,
+    });
+    const sent = await post(`/v1/orders/${submitted.id}/fulfillment`, {
+      expectedRevision: submitted.revision,
+      action: 'FIRE',
+    });
+    const slip = (await paper(sent.id)).find((r) => r.station === 'Drivers')?.lines ?? [];
+    expect(body(slip).slice(0, 5)).toEqual([
+      row('1x Buffalo Wings, 10 pc', '$16.99'),
+      '  Regular (sauced)',
+      '  2x Ranch',
+      row('1x Extra Large Combination', '$41.49'),
+      RULE,
+    ]);
+  });
+
   it('a note on the wings prints under their ranch', async () => {
     const sent = await send('DELIVERY', [{ ...WINGS, note: 'Marinara instead of ranch' }, PIZZA]);
     const slip = (await paper(sent.id)).find((r) => r.station === 'Drivers')?.lines ?? [];

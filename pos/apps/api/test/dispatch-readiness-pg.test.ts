@@ -206,29 +206,32 @@ describe.skipIf(!base)('a driver leaves only clocked in and with a bank (API)', 
     const d = await driver('Quinn Synthetic');
     const order = await readyOrder();
     // Before anything is pressed: the roster, the board and the phone say what is missing.
+    // Note 6 (owner, 2026-11-25, D-6): no bank is needed before a run, so only the clock-in
+    // is missing, and the roster no longer says anything about a bank.
     const roster = DriverRosterSchema.parse((await get('/drivers/roster')).json());
-    expect(roster.drivers.find((r) => r.employeeId === d.employeeId)).toMatchObject({
-      clockedIn: false,
-      shift: { id: d.shiftId, bankIssued: false },
-    });
+    const listed = roster.drivers.find((r) => r.employeeId === d.employeeId);
+    expect(listed).toMatchObject({ clockedIn: false, shift: { id: d.shiftId } });
+    expect(listed?.shift?.bankIssued).toBeUndefined();
     await post('/dispatch/plan-commands', { type: 'REPLAN' }, staff.manager.headers);
     let board = await plan();
     expect(board.runs).toEqual([]);
     expect(board.drivers.find((r) => r.shiftId === d.shiftId)).toMatchObject({
       state: 'UNAVAILABLE',
-      needs: ['CLOCK_IN', 'CASH_BANK'],
+      needs: ['CLOCK_IN'],
     });
     expect(board.waiting.find((w) => w.order.id === order.id)?.reason).toBe('NO_DRIVER');
     const mine = DriverAssignmentSchema.parse((await get('/dispatch/mine', d.headers)).json());
     expect(mine).toMatchObject({ active: null, next: null, line: null });
-    expect(mine.needs).toEqual(['CLOCK_IN', 'CASH_BANK']);
+    expect(mine.needs).toEqual(['CLOCK_IN']);
 
-    let refused = await depart(d.shiftId, order);
+    const refused = await depart(d.shiftId, order);
     expect(refused.statusCode).toBe(409);
     expect(refused.json<ErrorBody>().error).toMatchObject({
       code: 'DRIVER_NOT_CLOCKED_IN',
       message: 'Quinn Synthetic is not clocked in. Clock in first.',
     });
+
+    // Clocked in, with no bank issued: the planner gives the run, the phone starts it.
     await readyDriver(db, {
       locationId: location,
       shiftId: d.shiftId,
@@ -236,26 +239,9 @@ describe.skipIf(!base)('a driver leaves only clocked in and with a bank (API)', 
       clock,
       bankCents: null,
     });
-    refused = await depart(d.shiftId, order);
-    expect(refused.statusCode).toBe(409);
-    expect(refused.json<ErrorBody>().error).toMatchObject({
-      code: 'DRIVER_BANK_NOT_ISSUED',
-      message: 'Give Quinn Synthetic their cash bank first (Drivers, Quinn Synthetic, Issue bank).',
-    });
-    board = await plan();
-    expect(board.drivers.find((r) => r.shiftId === d.shiftId)?.needs).toEqual(['CASH_BANK']);
-
-    // The bank is issued: the roster shows it, the planner gives the run, the phone starts it.
-    await readyDriver(db, {
-      locationId: location,
-      shiftId: d.shiftId,
-      employeeId: d.employeeId,
-      clock,
-    });
     const after = DriverRosterSchema.parse((await get('/drivers/roster')).json());
     expect(after.drivers.find((r) => r.employeeId === d.employeeId)).toMatchObject({
       clockedIn: true,
-      shift: { bankIssued: true },
     });
     await post('/dispatch/plan-commands', { type: 'REPLAN' }, staff.manager.headers);
     board = await plan();

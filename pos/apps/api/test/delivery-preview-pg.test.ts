@@ -268,9 +268,11 @@ describe.skipIf(!base)('saved-order delivery preview', () => {
       coordinates: { longitude: 1, latitude: 1 },
       precision: 'POSTAL',
     });
+    // Note 9: one zone and no pocket, so staff may confirm this one on the map.
     expect((await preview(await draft())).json<DeliveryPreview>().eligibility).toEqual({
       status: 'BLOCKED',
       reason: 'IMPRECISE_LOCATION',
+      confirmable: true,
     });
     expect(
       (await preview(await draft({ noAddress: true }))).json<DeliveryPreview>().eligibility,
@@ -819,6 +821,185 @@ describe.skipIf(!base)('saved-order delivery preview', () => {
     } finally {
       await menus.saveDraft(locationId, menu, { updatedBy: null });
       await menus.publish(locationId);
+    }
+  });
+  // Owner's note 9 (2026-11-25): an address the hub could not check is not "outside". Staff look
+  // at the map and tap Deliver here; the hub prices it with the single zone's fee. The pin never
+  // reaches the hub (ADR-0016): the event names only the reason that was overridden.
+  const confirmArea = (order: OrderSnapshot, reason = 'LOCATION_UNRESOLVED', idemKey?: string) =>
+    app.inject({
+      method: 'POST',
+      url: `/v1/orders/${order.id}/revise`,
+      headers: {
+        ...staff.cashier.headers,
+        'idempotency-key': idemKey ?? `confirm-${++key}`,
+      },
+      payload: {
+        expectedRevision: order.revision,
+        events: [{ type: 'DeliveryAreaConfirmed', reason }],
+      },
+    });
+  const notConfirmable = (response: Awaited<ReturnType<typeof confirmArea>>) => {
+    expect(response.statusCode, response.body).toBe(422);
+    expect(response.json()).toMatchObject({
+      error: { code: 'ORDER_EVENT_INVALID', details: { code: 'DELIVERY_NOT_CONFIRMABLE' } },
+    });
+  };
+  it('note 9: staff confirm an address the lookup could not place, and the order goes on with the zone fee', async () => {
+    vi.mocked(provider.locate).mockResolvedValue({ kind: 'NO_MATCH' });
+    const order = await delivery(await draft());
+    expect(order.delivery?.eligibility).toEqual({
+      status: 'BLOCKED',
+      reason: 'LOCATION_UNRESOLVED',
+      confirmable: true,
+    });
+    expect(order.quote.ok).toBe(false);
+    const idemKey = `confirm-${++key}`;
+    const confirmed = await confirmArea(order, 'LOCATION_UNRESOLVED', idemKey);
+    expect(confirmed.statusCode, confirmed.body).toBe(200);
+    const after = confirmed.json<OrderSnapshot>();
+    expect(after.delivery?.eligibility).toEqual({
+      status: 'MATCH',
+      zoneId: 'synthetic',
+      zoneName: 'Synthetic',
+      feeCents: 300,
+      minimumSubtotalCents: 1500,
+      confirmedByStaff: true,
+    });
+    expect(after.delivery?.location).toMatchObject({ status: 'UNRESOLVED' });
+    expect(after.fulfillment.deliveryZoneId).toBe('synthetic');
+    expect(after.quote).toMatchObject({ ok: true, feeCents: 300, totalCents: 1899 });
+    // The audit: who, from which terminal, when, and which reason; never a position.
+    const rows = await db
+      .selectFrom('order_events')
+      .select(['payload', 'employee_id', 'device_id', 'occurred_at'])
+      .where('order_id', '=', order.id)
+      .where('type', '=', 'DeliveryAreaConfirmed')
+      .execute();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.payload).toEqual({
+      type: 'DeliveryAreaConfirmed',
+      reason: 'LOCATION_UNRESOLVED',
+    });
+    expect(rows[0]?.employee_id).toBe(staff.cashier.employeeId);
+    expect(rows[0]?.device_id).toBe(staff.deviceId);
+    expect(rows[0]?.occurred_at).toBeTruthy();
+    // Sent twice (a lost answer): the same reply, one event, one revision.
+    const replayed = await confirmArea(order, 'LOCATION_UNRESOLVED', idemKey);
+    expect(replayed.json()).toEqual(confirmed.json());
+    expect((await app.orders?.get(order.id))?.revision).toBe(after.revision);
+    // Tapped again on the confirmed order: nothing changes in what the customer pays.
+    const again = await confirmArea(after);
+    expect(again.statusCode, again.body).toBe(200);
+    expect(again.json<OrderSnapshot>().quote).toEqual(after.quote);
+    // The confirmation stays through later edits and the send.
+    const sent = await post(`/v1/orders/${order.id}/submit`, {
+      expectedRevision: again.json<OrderSnapshot>().revision,
+    });
+    expect(sent.statusCode, sent.body).toBe(200);
+    expect(sent.json<OrderSnapshot>().quote).toMatchObject({ ok: true, feeCents: 300 });
+  });
+  it('note 9: a confirmation is for that address only, and an imprecise position can be confirmed too', async () => {
+    vi.mocked(provider.locate).mockResolvedValue({
+      kind: 'MATCH',
+      coordinates: { longitude: 1, latitude: 1 },
+      precision: 'STREET',
+    });
+    const order = await delivery(await draft());
+    expect(order.delivery?.eligibility).toEqual({
+      status: 'BLOCKED',
+      reason: 'IMPRECISE_LOCATION',
+      confirmable: true,
+    });
+    // A stale screen: the reason the cashier saw is not the hub's.
+    notConfirmable(await confirmArea(order, 'LOCATION_UNRESOLVED'));
+    const confirmed = await confirmArea(order, 'IMPRECISE_LOCATION');
+    expect(confirmed.statusCode, confirmed.body).toBe(200);
+    expect(confirmed.json<OrderSnapshot>().quote).toMatchObject({ ok: true, feeCents: 300 });
+    // Another customer (another address) on the order: checked afresh, not confirmed.
+    const other = await draft();
+    const moved = await post(`/v1/orders/${order.id}/revise`, {
+      expectedRevision: confirmed.json<OrderSnapshot>().revision,
+      events: [
+        {
+          type: 'CustomerSelected',
+          selection: {
+            customerId: other.customer?.customerId,
+            customerVersion: 1,
+            addressId: other.customer?.address?.id,
+          },
+        },
+      ],
+    });
+    expect(moved.statusCode, moved.body).toBe(200);
+    expect(moved.json<OrderSnapshot>().delivery?.eligibility).toEqual({
+      status: 'BLOCKED',
+      reason: 'IMPRECISE_LOCATION',
+      confirmable: true,
+    });
+    expect(moved.json<OrderSnapshot>().quote.ok).toBe(false);
+  });
+  it('note 9: the hub refuses a confirmation for an address it placed outside', async () => {
+    vi.mocked(provider.locate).mockResolvedValue({
+      kind: 'MATCH',
+      coordinates: { longitude: 3, latitude: 3 },
+      precision: 'ROOFTOP',
+    });
+    const order = await delivery(await draft());
+    expect(order.delivery?.eligibility).toEqual({ status: 'OUTSIDE' });
+    notConfirmable(await confirmArea(order));
+    expect(await app.orders?.get(order.id)).toEqual(order);
+  });
+  it('note 9: the hub refuses a confirmation with several zones or a no-delivery shape', async () => {
+    const publish = async (delivery: MenuDocumentInput['delivery']) => {
+      await menus.saveDraft(locationId, { ...menu, delivery }, { updatedBy: null });
+      await menus.publish(locationId);
+    };
+    const zone = menu.delivery?.zones?.[0];
+    if (!zone) throw new Error('Missing zone fixture');
+    vi.mocked(provider.locate).mockResolvedValue({ kind: 'NO_MATCH' });
+    try {
+      const far = {
+        ...zone,
+        id: 'far',
+        feeCents: 500,
+        shape: {
+          kind: 'POLYGON' as const,
+          points: [
+            [10, 10],
+            [12, 10],
+            [12, 12],
+            [10, 12],
+          ] as [number, number][],
+        },
+      };
+      await publish({ zones: [zone, far] });
+      const several = await delivery(await draft());
+      expect(several.delivery?.eligibility).toEqual({
+        status: 'BLOCKED',
+        reason: 'LOCATION_UNRESOLVED',
+      });
+      notConfirmable(await confirmArea(several));
+      const pocket = {
+        id: 'pocket',
+        name: 'Synthetic pocket',
+        points: [
+          [0.5, 0.5],
+          [1.5, 0.5],
+          [1.5, 1.5],
+          [0.5, 1.5],
+        ] as [number, number][],
+      };
+      await publish({ zones: [zone], noDeliveryAreas: [pocket] });
+      const cut = await delivery(await draft());
+      expect(cut.delivery?.eligibility).toEqual({
+        status: 'BLOCKED',
+        reason: 'LOCATION_UNRESOLVED',
+      });
+      notConfirmable(await confirmArea(cut));
+      expect(await app.orders?.get(cut.id)).toEqual(cut);
+    } finally {
+      await publish(menu.delivery);
     }
   });
   it('redacts delivery coordinates and customer references from restricted reads and lifecycle replies', async () => {

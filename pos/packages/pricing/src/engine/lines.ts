@@ -168,6 +168,9 @@ export function priceLine(
       // ADR-0011: each section is priced as a whole pizza of this size plus its
       // own toppings at the partial price; the pizza costs the dearest section.
       // Toppings on the whole pizza add the full price on top.
+      // How many of each section's components are its topping choices (the rest are the
+      // section pizza's own groups, such as Pesto Chicken's bacon answer).
+      const toppingCounts: number[] = [];
       const sectionAccs = parts.map((part) => {
         const a = newAcc();
         priceScope(
@@ -184,14 +187,37 @@ export function priceLine(
           a,
           lineHandled,
         );
+        toppingCounts.push(a.components.length);
         priceOwnGroups(part, a);
         return a;
       });
+      // Owner's note 8 (2026-11-25): a topping the customer adds to a specialty section
+      // always costs its partial price, whichever section is the dearest. Those charges sit
+      // outside the comparison, so adding one more can never make the pizza cheaper. A
+      // cheese or build-your-own section's toppings are its build: they compete as before.
+      // A swap's upcharge (kind SUBSTITUTION) competes as part of its section, as before.
+      const added = sectionAccs.map((a, i) => {
+        const part = parts[i];
+        const specialty = part !== undefined && recipeOf(part.item).size > 0;
+        return a.components.map(
+          (c, j) =>
+            specialty &&
+            j < (toppingCounts[i] ?? 0) &&
+            c.kind === 'MODIFIER' &&
+            c.action !== 'REMOVE' &&
+            c.cents > 0,
+        );
+      });
       const bases = parts.map((p) => sectionBase(p, overrides));
+      // The comparison value: base plus every charge that is not an added specialty topping.
       const totals = parts.map((_, i) =>
         add(
           bases[i] ?? cents(0),
-          sum((sectionAccs[i]?.components ?? []).map((c) => cents(c.cents))),
+          sum(
+            (sectionAccs[i]?.components ?? [])
+              .filter((_c, j) => added[i]?.[j] !== true)
+              .map((c) => cents(c.cents)),
+          ),
         ),
       );
       let winner = 0;
@@ -215,11 +241,13 @@ export function priceLine(
       }
       wholeScope();
       sectionAccs.forEach((a, i) => {
-        for (const c of a.components) {
+        a.components.forEach((c, j) => {
           acc.components.push(
-            i === winner ? c : { ...c, cents: 0, label: `${c.label} (covered by the split price)` },
+            i === winner || added[i]?.[j] === true
+              ? c
+              : { ...c, cents: 0, label: `${c.label} (covered by the split price)` },
           );
-        }
+        });
         acc.kitchen.push(...a.kitchen);
         acc.toppingTwelfths += a.toppingTwelfths;
         for (const name of a.soldOut) if (!acc.soldOut.includes(name)) acc.soldOut.push(name);

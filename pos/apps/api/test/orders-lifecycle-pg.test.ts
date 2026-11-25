@@ -306,7 +306,46 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
     expect(overrideRow.consumed_at).not.toBeNull();
   });
 
-  it('needs a manager to add or change a line once the kitchen has it; not before, and not for a note on the order', async () => {
+  it('note 11: an unpaid order the kitchen has is changed by a cashier with no manager; a void still needs one', async () => {
+    const fired = (await step(await submit(await draft()), 'FIRE')).json<OrderSnapshot>();
+    expect(fired.paymentStatus).toBe('UNPAID');
+    const added = await post(`/v1/orders/${fired.id}/revise`, {
+      expectedRevision: fired.revision,
+      events: [
+        {
+          type: 'LineAdded',
+          line: { lineId: 'held', itemId: 'soda_can', variantId: 'regular', modifiers: [] },
+        },
+      ],
+    });
+    expect(added.statusCode, added.body).toBe(200);
+    const afterAdd = added.json<OrderSnapshot>();
+    const changed = await post(`/v1/orders/${fired.id}/revise`, {
+      expectedRevision: afterAdd.revision,
+      events: [
+        {
+          type: 'LineChanged',
+          lineId: 'held',
+          line: {
+            lineId: 'held',
+            itemId: 'soda_can',
+            variantId: 'regular',
+            modifiers: [],
+            quantity: 3,
+          },
+        },
+      ],
+    });
+    expect(changed.statusCode, changed.body).toBe(200);
+    const voided = await post(`/v1/orders/${fired.id}/revise`, {
+      expectedRevision: changed.json<OrderSnapshot>().revision,
+      events: [{ type: 'LineVoided', lineId: 'a', reason: 'swap' }],
+    });
+    expect(voided.statusCode, voided.body).toBe(403);
+    expect(voided.json<ErrorBody>().error.details).toMatchObject({ permission: 'ORDER_VOID_SENT' });
+  });
+
+  it('needs a manager to change a line once the kitchen has it and a payment is recorded; not before, and not for a note on the order', async () => {
     const added = {
       type: 'LineAdded',
       line: { lineId: 'late', itemId: 'soda_can', variantId: 'regular', modifiers: [] },
@@ -319,19 +358,33 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
     });
     expect(early.statusCode, early.body).toBe(200);
 
-    const fired = (await step(early.json<OrderSnapshot>(), 'FIRE')).json<OrderSnapshot>();
-    const change = {
+    const sent = (await step(early.json<OrderSnapshot>(), 'FIRE')).json<OrderSnapshot>();
+    // Note 11: only an order with a payment recorded keeps the manager rule. Paid in full,
+    // so the changes below keep the total (a line's note), as a paid order's must.
+    const total = sent.quote.ok ? sent.quote.totalCents : 0;
+    const paid = await post('/v1/tenders', {
+      orderId: sent.id,
+      expectedRevision: sent.revision,
+      tender: 'CASH',
+      amountCents: total,
+      tenderedCents: total,
+    });
+    expect(paid.statusCode, paid.body).toBe(201);
+    const fired = { ...sent, revision: paid.json<{ orderRevision: number }>().orderRevision };
+    const noted = (lineId: string, note: string) => ({
       type: 'LineChanged',
-      lineId: 'late',
+      lineId,
       line: {
-        lineId: 'late',
+        lineId,
         itemId: 'soda_can',
         variantId: 'regular',
         modifiers: [],
-        quantity: 2,
+        quantity: 1,
+        note,
       },
-    };
-    for (const event of [{ ...added, line: { ...added.line, lineId: 'later' } }, change]) {
+    });
+    const change = noted('late', 'no ice');
+    for (const event of [noted('late', 'cold'), change]) {
       const denied = await post(`/v1/orders/${fired.id}/revise`, {
         expectedRevision: fired.revision,
         events: [event],
@@ -374,7 +427,7 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
     const { overrideId } = approval.json<ManagerOverrideResponse>();
     const other = await post(`/v1/orders/${fired.id}/revise`, {
       expectedRevision: fired.revision,
-      events: [{ ...added, line: { ...added.line, lineId: 'sneaked' } }],
+      events: [noted('late', 'sneaked in')],
       overrideId,
     });
     expect(other.statusCode).toBe(403);
@@ -385,14 +438,14 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
     });
     expect(changed.statusCode, changed.body).toBe(200);
     const after = changed.json<OrderSnapshot>();
-    expect(after.cart.lines.find((l) => l.lineId === 'late')?.quantity).toBe(2);
+    expect(after.cart.lines.find((l) => l.lineId === 'late')?.note).toBe('no ice');
 
     // A manager's own session needs no approval.
     const byManager = await post(
       `/v1/orders/${fired.id}/revise`,
       {
         expectedRevision: after.revision,
-        events: [{ ...added, line: { ...added.line, lineId: 'm' } }],
+        events: [noted('late', 'extra cold')],
       },
       'manager',
     );
@@ -400,7 +453,8 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
   });
 
   it('spends a cancel approval only on the cancellation the manager approved (M6-T10d)', async () => {
-    const s = await submit(await draft());
+    // Fired: since note 4 an order the kitchen never got needs no approval to cancel.
+    const s = (await step(await submit(await draft()), 'FIRE')).json<OrderSnapshot>();
     const cancel = (reason: string, overrideId?: string) =>
       post(`/v1/orders/${s.id}/cancel`, {
         expectedRevision: s.revision,
@@ -428,7 +482,7 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
     expect(approved.json<OrderSnapshot>().fulfillmentStatus).toBe('CANCELLED');
   });
 
-  it('lets anyone discard a draft but only a manager cancel an accepted order, with a reason', async () => {
+  it('lets anyone discard a draft, or an unpaid order the kitchen never got, but only a manager cancel one the kitchen has, with a reason', async () => {
     const d = await draft();
     const discarded = await post(`/v1/orders/${d.id}/cancel`, {
       expectedRevision: d.revision,
@@ -437,7 +491,15 @@ describe.skipIf(baseUrl === undefined)('order lifecycle and display numbers (M3-
     expect(discarded.statusCode).toBe(200);
     expect(discarded.json<OrderSnapshot>().fulfillmentStatus).toBe('CANCELLED');
 
-    const s = await submit(await draft());
+    // Note 4 (owner, 2026-11-25): sent to the shop but never fired, nothing paid: no code.
+    const accepted = await submit(await draft());
+    const early = await post(`/v1/orders/${accepted.id}/cancel`, {
+      expectedRevision: accepted.revision,
+      reason: 'entered by mistake',
+    });
+    expect(early.statusCode, early.body).toBe(200);
+
+    const s = (await step(await submit(await draft()), 'FIRE')).json<OrderSnapshot>();
     const cashier = await post(`/v1/orders/${s.id}/cancel`, {
       expectedRevision: s.revision,
       reason: 'duplicate',

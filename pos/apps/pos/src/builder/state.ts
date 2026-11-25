@@ -249,14 +249,26 @@ export function lineItemId(view: MenuView, state: BuilderState): string {
   return state.style === null ? state.wholeItemId : view.baseItem.id;
 }
 
-/** Toppings of the active scope as modifierId → selection (section toppings are WHOLE within it). */
-export function scopeToppings(state: BuilderState): ReadonlyMap<string, ToppingSelection> {
+/**
+ * Toppings of the active scope as modifierId → selection (section toppings are WHOLE within it).
+ * A section also shows what the whole pizza carries, since that is on it too (owner, note 1 of
+ * 2026-11-25: pepperoni put on before the split was on both halves, yet the left half listed
+ * nothing to take off). A topping the section's own pizza already includes reads as included.
+ */
+export function scopeToppings(
+  view: MenuView,
+  state: BuilderState,
+): ReadonlyMap<string, ToppingSelection> {
   if (state.scope === 'WHOLE') return state.wholeToppings;
   const part = state.parts.get(state.scope);
   if (part === undefined) return new Map();
-  return new Map(
-    [...part.toppings].map(([id, action]) => [id, { action, portion: 'WHOLE' as const }]),
-  );
+  const recipe = recipeOf(view, part.itemId);
+  const shown = new Map<string, ToppingSelection>();
+  for (const [id, sel] of state.wholeToppings) {
+    if (!recipe.has(id)) shown.set(id, { action: sel.action, portion: 'WHOLE' });
+  }
+  for (const [id, action] of part.toppings) shown.set(id, { action, portion: 'WHOLE' });
+  return shown;
 }
 
 function changeSize(view: MenuView, state: BuilderState, sizeKey: string): BuilderState {
@@ -517,7 +529,7 @@ function tapPizza(view: MenuView, state: BuilderState, itemId: string): BuilderS
  */
 function tapTopping(view: MenuView, state: BuilderState, modifierId: string): BuilderState {
   const included = recipeOf(view, scopeItemId(view, state)).has(modifierId);
-  const current = scopeToppings(state).get(modifierId);
+  const current = scopeToppings(view, state).get(modifierId);
   let next: ToppingSelection | null;
   if (included) {
     next = current === undefined ? { action: 'REMOVE', portion: 'WHOLE' } : null;
@@ -551,7 +563,7 @@ function setTopping(
   if ((action === 'EXTRA' || action === 'DOUBLE') && !modifier.allowsExtra) return state;
   const included = recipeOf(view, scopeItemId(view, state)).has(modifierId);
   if (action === 'REMOVE' && !included) return writeTopping(view, state, modifierId, null);
-  const current = scopeToppings(state).get(modifierId);
+  const current = scopeToppings(view, state).get(modifierId);
   const partialOk =
     state.scope === 'WHOLE' &&
     state.style === null &&
@@ -564,8 +576,9 @@ function setTopping(
 
 /**
  * Set or clear a topping in the active scope. On a split pizza a topping is on the whole
- * pizza or in sections, never both (the hub refuses that: it would be charged twice), so
- * choosing it in one place moves it from the other, and a note says so.
+ * pizza or in sections, never both (the hub refuses that: it would be charged twice). Choosing
+ * it on the whole moves it off the sections; changing it on one section moves it off the whole
+ * onto the other sections, so only that section changes. A note says so.
  */
 function writeTopping(
   view: MenuView,
@@ -608,20 +621,28 @@ function writeTopping(
   else toppings.set(modifierId, next.action);
   const parts = new Map(state.parts);
   parts.set(state.scope, { ...part, toppings });
-  if (next === null || !state.wholeToppings.has(modifierId))
-    return { ...state, parts, notices: [] };
+  const onWhole = state.wholeToppings.get(modifierId);
+  if (onWhole === undefined || state.style === null) return { ...state, parts, notices: [] };
+  // A change on one section changes that section only (owner, note 1 of 2026-11-25): the
+  // whole pizza's topping comes off the whole and stays, as it was, on every other section.
   const wholeToppings = new Map(state.wholeToppings);
   wholeToppings.delete(modifierId);
-  const here = `the ${portionLabel(state.scope).toLowerCase()}`;
+  const others = SECTION_PORTIONS[state.style].filter((p) => p !== state.scope);
+  for (const portion of others) {
+    const other = parts.get(portion);
+    if (other === undefined || other.toppings.has(modifierId)) continue;
+    parts.set(portion, {
+      ...other,
+      toppings: new Map([...other.toppings, [modifierId, onWhole.action]]),
+    });
+  }
+  const here = portionLabel(state.scope).toLowerCase();
+  const where = others.map((p) => portionLabel(p).toLowerCase()).join(' and ');
   return {
     ...state,
     parts,
     wholeToppings,
-    notices: [
-      next.action === 'REMOVE'
-        ? `No ${name} on ${here}; ${name} taken off the whole pizza too.`
-        : `${name} was on the whole pizza; moved to ${here}.`,
-    ],
+    notices: [`Only the ${here} changed; ${name} stays on the ${where}.`],
   };
 }
 

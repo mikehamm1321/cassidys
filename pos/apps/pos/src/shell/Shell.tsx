@@ -1246,6 +1246,10 @@ export function Shell({
             leaveOrder(shownId);
             void refreshQueue();
           }}
+          // Note 11: an order picked from On hold opens here, in place of this one.
+          onOpenOrder={(next) => {
+            showOrder(next);
+          }}
           askOrderType={typeUnchosen.current.has(screen.order.id)}
           onOrderTypeChosen={() => {
             typeUnchosen.current.delete(screen.order.id);

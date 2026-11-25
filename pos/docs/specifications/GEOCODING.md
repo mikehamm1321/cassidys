@@ -90,6 +90,12 @@ typed past, and offers the list as a combobox (arrow keys, Enter, Escape, tap; 5
 Picking one fills street, city, state and ZIP. The suggestion's coordinates are not saved:
 the saved address is located by the lookup above, as before.
 
+When the hub cannot locate the saved address (no stored lookup, no match, only a street-level
+position), the suggestion's pin still shows on that terminal's map, and staff may confirm the
+address by eye with Deliver here (owner's note 9, 2026-11-25; DELIVERY_ZONES.md). The
+confirmation carries no coordinates: the pin never reaches the hub and is never used for the
+area check or the fee.
+
 ## Provider research for Q-34
 
 Checked official sources 2026-11-08. Terms and prices can change; these findings

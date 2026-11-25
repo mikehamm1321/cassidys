@@ -90,7 +90,9 @@ const clockIn = async () => {
   expect(screen.queryByText('Not clocked in')).toBeNull();
   fireEvent.click(await screen.findByRole('button', { name: 'Start driver shift: Driver One' }));
   await waitFor(() => {
-    expect(screen.getByLabelText<HTMLInputElement>('Starting bank (USD)').disabled).toBe(false);
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Start driver shift' }).disabled,
+    ).toBe(false);
   });
 };
 it('shows on-run status and keeps bank visible while withholding shift-change controls', async () => {
@@ -113,7 +115,7 @@ it('shows on-run status and keeps bank visible while withholding shift-change co
   mount();
   await screen.findByText('On a delivery run');
   fireEvent.click(screen.getByRole('button', { name: 'Manage Driver One' }));
-  await screen.findByText('Declared starting bank: $20.00');
+  await screen.findByText('Starting bank: $20.00');
   expect(screen.queryByRole('button', { name: 'End driver shift' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Mark unavailable' })).toBeNull();
   expect(sendDriverCommand).not.toHaveBeenCalled();
@@ -133,7 +135,7 @@ it('purges a late denied roster read after its paired bank request failed and a 
   vi.mocked(getDriverRoster).mockResolvedValue(activeRoster);
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Manage Driver One' }));
-  await screen.findByText('Declared starting bank: $20.00');
+  await screen.findByText('Starting bank: $20.00');
   const refresh = vi.mocked(openDispatchFeed).mock.calls[0]?.[0].onRefresh;
   if (!refresh) throw new Error('Missing refresh');
   let deny: (error: unknown) => void = () => undefined;
@@ -152,21 +154,20 @@ it('purges a late denied roster read after its paired bank request failed and a 
     refresh();
     return Promise.resolve();
   });
-  await screen.findByText('Declared starting bank: $20.00');
+  await screen.findByText('Starting bank: $20.00');
   await act(() => {
     deny(new ApiError(403, 'PERMISSION_DENIED', 'Access removed'));
     return Promise.resolve();
   });
-  expect(screen.queryByText('Declared starting bank: $20.00')).toBeNull();
+  expect(screen.queryByText('Starting bank: $20.00')).toBeNull();
 });
-it('offers self-service only, requires an explicit bank and parses cents exactly', async () => {
+// Note 6 (owner, 2026-11-25, D-6): every driver starts with the same bank, the hub's setting,
+// so nothing is typed at shift start (the hub records its own amount, whatever is sent).
+it('offers self-service only and starts a shift with no bank amount to type', async () => {
   mount();
   await clockIn();
   expect(screen.queryByRole('button', { name: 'Start driver shift: Driver Two' })).toBeNull();
-  expect(screen.getByLabelText<HTMLInputElement>('Starting bank (USD)').value).toBe('');
-  fireEvent.click(screen.getByRole('button', { name: 'Start driver shift' }));
-  expect(sendDriverCommand).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText('Starting bank (USD)'), { target: { value: '20.05' } });
+  expect(screen.queryByLabelText('Starting bank (USD)')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Start driver shift' }));
   await waitFor(() => {
     expect(sendDriverCommand).toHaveBeenCalledOnce();
@@ -174,18 +175,17 @@ it('offers self-service only, requires an explicit bank and parses cents exactly
   expect(vi.mocked(sendDriverCommand).mock.calls[0]?.[0].command).toMatchObject({
     type: 'OPEN',
     employeeId,
-    bankCents: 2005,
+    bankCents: 0,
   });
 });
 it('retains an uncertain command across remount and retries its exact key/body without optimistic availability', async () => {
   vi.mocked(sendDriverCommand).mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'Hub unreachable'));
   const view = mount();
   await clockIn();
-  fireEvent.change(screen.getByLabelText('Starting bank (USD)'), { target: { value: '20' } });
   fireEvent.click(screen.getByRole('button', { name: 'Start driver shift' }));
   await screen.findByRole('button', { name: 'Retry saved shift change' });
   const saved = readDriverPending(driverPendingKey(employeeId, 'device'));
-  expect(saved?.command).toMatchObject({ type: 'OPEN', bankCents: 2000 });
+  expect(saved?.command).toMatchObject({ type: 'OPEN', bankCents: 0 });
   expect(screen.queryByText('Available for dispatch')).toBeNull();
   view.unmount();
   mount();
@@ -201,7 +201,6 @@ it('retains an uncertain command across remount and retries its exact key/body w
 it('refuses a mutation if its durable local request cannot be saved', async () => {
   mount();
   await clockIn();
-  fireEvent.change(screen.getByLabelText('Starting bank (USD)'), { target: { value: '20' } });
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
     throw new Error('Full');
   });
@@ -223,7 +222,7 @@ it('lets managers view declared banks and sends versioned availability/close com
   });
   mount(true);
   fireEvent.click(await screen.findByRole('button', { name: 'Manage Driver One' }));
-  await screen.findByText('Declared starting bank: $20.00');
+  await screen.findByText('Starting bank: $20.00');
   fireEvent.click(screen.getByRole('button', { name: 'Mark unavailable' }));
   await waitFor(() => {
     expect(sendDriverCommand).toHaveBeenCalledOnce();
@@ -245,7 +244,6 @@ it('does not clear a committed request after the staff screen has unmounted', as
   );
   const view = mount();
   await clockIn();
-  fireEvent.change(screen.getByLabelText('Starting bank (USD)'), { target: { value: '20' } });
   fireEvent.click(screen.getByRole('button', { name: 'Start driver shift' }));
   await waitFor(() => {
     expect(sendDriverCommand).toHaveBeenCalledOnce();
@@ -271,7 +269,7 @@ it('requires explicit clock-out confirmation and preserves the expected revision
   });
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Manage Driver One' }));
-  await screen.findByText('Declared starting bank: $20.00');
+  await screen.findByText('Starting bank: $20.00');
   fireEvent.click(screen.getByRole('button', { name: 'End driver shift' }));
   expect(sendDriverCommand).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Confirm end of shift' }));
@@ -290,7 +288,6 @@ it('retains the saved command with an actionable error if rejection cleanup cann
   );
   mount();
   await clockIn();
-  fireEvent.change(screen.getByLabelText('Starting bank (USD)'), { target: { value: '20' } });
   vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
     throw new Error('Storage blocked');
   });

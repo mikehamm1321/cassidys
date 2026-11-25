@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DriverShift, DriverShiftCommand } from '@cassidys/contracts';
-import { parseDecimalToCents } from '@cassidys/domain';
 import { Button, Sheet } from '@cassidys/ui';
 import { ApiError, describeError, staffToken } from '../api';
 import {
@@ -57,7 +56,6 @@ export function DriverShifts({
   const [cashTarget, setCashTarget] = useState<Selection>();
   const selectionRef = useRef<Selection | undefined>(undefined);
   const [detail, setDetail] = useState<DriverShift>();
-  const [bank, setBank] = useState('');
   const [confirmClose, setConfirmClose] = useState(false);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -137,7 +135,6 @@ export function DriverShifts({
     selectionRef.current = selection;
     setSelected(selection);
     setDetail(undefined);
-    setBank('');
     setConfirmClose(false);
     setError('');
     void load();
@@ -210,19 +207,13 @@ export function DriverShifts({
   };
   const start = () => {
     if (!selected) return;
-    let bankCents: number;
-    try {
-      bankCents = parseDecimalToCents(bank);
-      if (bankCents < 0) throw new Error('Negative');
-    } catch {
-      setError('Enter a starting bank of zero or more, with no more than two decimal places.');
-      return;
-    }
+    // Owner, 2026-11-25 (note 6, D-6): every driver starts with the same bank, which the hub
+    // records from its own setting; nothing is typed here, and the hub ignores this 0.
     send({
       type: 'OPEN',
       shiftId: crypto.randomUUID(),
       employeeId: selected.employeeId,
-      bankCents,
+      bankCents: 0,
     });
   };
   const blocked = busy || pending !== undefined || recovery.failed || loading || !!readError;
@@ -277,7 +268,7 @@ export function DriverShifts({
         )}
       </header>
       <p>
-        Record the starting bank and delivery availability. Ending the driver shift does not settle
+        Start a driver shift and set delivery availability. Ending the driver shift does not settle
         cash or record payroll time.
       </p>
       {!connected && (
@@ -390,23 +381,6 @@ export function DriverShifts({
                 start();
               }}
             >
-              <label className="pos-driver-bank-label">
-                Starting bank (USD)
-                <input
-                  className="ui-input"
-                  inputMode="decimal"
-                  maxLength={24}
-                  value={bank}
-                  onChange={(event) => {
-                    setBank(event.target.value);
-                  }}
-                  disabled={blocked}
-                />
-              </label>
-              <p>
-                Enter the bank counted for this shift. This records the amount; it does not issue
-                cash.
-              </p>
               <Button type="submit" disabled={blocked || !eligible}>
                 Start driver shift
               </Button>
@@ -414,7 +388,7 @@ export function DriverShifts({
           ) : (
             detail && (
               <>
-                <p>Declared starting bank: {formatCents(detail.bankCents)}</p>
+                <p>Starting bank: {formatCents(detail.bankCents)}</p>
                 {selectedNeeds.includes('CASH_BANK') && (
                   <p role="status">
                     {`No cash bank issued yet: ${selected.name} cannot leave on a run until it is.`}

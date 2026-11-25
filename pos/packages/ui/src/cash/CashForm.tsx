@@ -33,6 +33,7 @@ export const CASH_LABELS: Record<CashAction, string> = {
   CAPTURE_CASH: 'Confirm cash collected',
   PAY_CARD_TIPS: 'Confirm card tips paid',
   SETTLE: 'Confirm settlement',
+  CASH_OUT: 'Record cash-out',
 };
 export function CashForm({
   selection,
@@ -60,9 +61,11 @@ export function CashForm({
       ? '20.00'
       : type === 'CAPTURE_CASH'
         ? decimal(order?.dueCents ?? 0)
-        : type === 'PAY_CARD_TIPS'
-          ? decimal(cash?.projection.cardTipsOwedCents ?? 0)
-          : '',
+        : type === 'CASH_OUT'
+          ? decimal(view?.cashOut?.cashOwedCents ?? 0)
+          : type === 'PAY_CARD_TIPS'
+            ? decimal(cash?.projection.cardTipsOwedCents ?? 0)
+            : '',
   );
   const [tender, setTender] = useState(''),
     [name, setName] = useState(''),
@@ -85,7 +88,19 @@ export function CashForm({
             ? 'Card tips paid in cash'
             : type === 'DECLARE_CASH_TIPS'
               ? 'Additional cash tips kept by driver'
-              : 'Amount applied to order';
+              : type === 'CASH_OUT'
+                ? 'Cash handed in (not the bank)'
+                : 'Amount applied to order';
+  const owed = view?.cashOut?.cashOwedCents ?? 0;
+  /** Different amount: a reason is asked only when the amount differs from what is owed. */
+  const differs = (() => {
+    if (type !== 'CASH_OUT') return false;
+    try {
+      return parseDecimalToCents(amount) !== owed;
+    } catch {
+      return false;
+    }
+  })();
   /** A typed amount in cents, or a sentence a cashier can act on: never the parser's own. */
   const typed = (text: string, label: string): Cents => {
     let amountCents: Cents;
@@ -144,7 +159,17 @@ export function CashForm({
             );
           raw = { type, ...common, drawerId, allocations };
         } else if (type === 'DECLARE_CASH_TIPS') raw = { type, ...common, amountCents };
-        else raw = { type, ...common, drawerId, amountCents, reason };
+        else if (type === 'CASH_OUT') {
+          if (amountCents !== owed && !reason.trim())
+            throw new Error('Say why the cash handed in is different.');
+          raw = {
+            type,
+            ...common,
+            expectedOwedCents: owed,
+            handedInCents: amountCents,
+            ...(amountCents !== owed ? { reason } : {}),
+          };
+        } else raw = { type, ...common, drawerId, amountCents, reason };
       }
       const result = CashCommandSchema.safeParse(raw);
       if (!result.success)
@@ -253,6 +278,26 @@ export function CashForm({
           reduce tips for a shortage.
         </p>
       )}
+      {type === 'CASH_OUT' && (
+        <>
+          <p>Cash owed by driver: {cashText(owed)}. Enter the cash the driver handed in.</p>
+          {differs && (
+            <>
+              <label>
+                Reason for the difference
+                <input
+                  value={reason}
+                  maxLength={200}
+                  onChange={(e) => {
+                    setReason(e.target.value);
+                  }}
+                />
+              </label>
+              <p>The difference is kept for review. It does not come out of wages or tips.</p>
+            </>
+          )}
+        </>
+      )}
       {(type === 'ISSUE_BANK' || type === 'HAND_IN') && (
         <label>
           Reason
@@ -338,6 +383,7 @@ export function CashForm({
         disabled={
           blocked ||
           (needsDrawer && !drawerId) ||
+          (differs && !reason.trim()) ||
           (type === 'SETTLE' &&
             (!receipts || !allCash || (cash?.projection.cashBalanceCents !== 0 && !reason.trim())))
         }

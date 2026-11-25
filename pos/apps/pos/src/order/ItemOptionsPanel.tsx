@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CartLine, MenuItem, MenuModifierGroup } from '@cassidys/contracts';
 import { Button, PagedGrid, Tile } from '@cassidys/ui';
 import { MAX_NOTE_LENGTH } from '../builder/state';
+import { NotePresets } from './NotePresets';
 import { describeTopping } from '../builder/ToppingMatrix';
 import { money, type MenuView } from './menuView';
 import {
@@ -351,18 +352,21 @@ export function ItemOptionsPanel({
         </section>
       )}
       {noteOpen && (
-        <label className="pb-note pb-note-open">
-          Note for this item
-          <textarea
-            value={note}
-            maxLength={MAX_NOTE_LENGTH}
-            rows={2}
-            placeholder="Toasted, cut in half…"
-            onChange={(event) => {
-              setNote(event.target.value);
-            }}
-          />
-        </label>
+        <div className="pb-note-open">
+          <NotePresets note={note} onChange={setNote} />
+          <label className="pb-note">
+            Note for this item
+            <textarea
+              value={note}
+              maxLength={MAX_NOTE_LENGTH}
+              rows={2}
+              placeholder="Toasted, cut in half…"
+              onChange={(event) => {
+                setNote(event.target.value);
+              }}
+            />
+          </label>
+        </div>
       )}
       {/* Cancel, [Remove], note, −, +, Next: the column sizes are in styles.css. */}
       <div

@@ -367,6 +367,21 @@ export class OrderStore {
     return row === undefined ? undefined : OrderSnapshotSchema.parse(row.snapshot);
   }
 
+  /**
+   * Note 4 (owner, 2026-11-25): whether any paper for this order went to the kitchen (a
+   * ticket, the morning paper of an order for later, an advance notice). An order never fired
+   * may still have had its paper printed there.
+   */
+  async kitchenHasPaper(orderId: string): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('production_tickets')
+      .select('id')
+      .where('order_id', '=', orderId)
+      .limit(1)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
   /** The full event stream, oldest first. */
   async events(orderId: string): Promise<OrderEvent[]> {
     const rows = await this.db

@@ -25,6 +25,8 @@ import { resetAndMigrate } from '../src/migrate';
 import { OrderStore } from '../src/orders/store';
 import { applyHardwareConfig } from '../src/production/hardware-config';
 import { itemKitchenAmounts, loadRecipePortions } from '../src/production/recipe-portions';
+import { SANDWICH_EXTRA_MEAT } from '../src/production/recipe-names';
+import { SANDWICH_ADD_ON_IDS } from '../src/menu/menu-update';
 
 /**
  * V-4 (owner, 2026-11-23, observations 9, 12 and 13): recipe amounts for sandwiches, garlic
@@ -208,11 +210,46 @@ describe('recipe amounts for items that are not pizzas (V-4)', () => {
       'Iceberg Lettuce 1150',
       'Pickle 1000',
     ]);
-    expect(a?.modifiers).toEqual([1000, 1000, 4000, null, null]);
-    // An added ham on the Combo is the file's Pork Roll (stored as ham).
+    // Wave 20, owner note 10 (D-10): "extra meat on the sandwich should be 1.5 oz not another
+    // 4 oz". Every meat add-on is 1.5 oz, whatever the sandwich's own row says.
+    expect(a?.modifiers).toEqual([1000, 1000, 1500, 1500, null]);
     expect(amounts('sandwich_combo', [add('sw_add_ham')], [km('ADD HAM')])?.modifiers).toEqual([
       1500,
     ]);
+  });
+
+  it('Salami Sandwich with ADD SALAMI: the added salami is 1.5 oz, the recipe keeps its 4 oz', () => {
+    const salami = buildRecipeTable(sandwichRows('sandwich_salami', [['salami', 4000]]));
+    const a = amounts(
+      'sandwich_salami',
+      [add('sw_add_salami')],
+      [km('ADD SALAMI')],
+      'regular',
+      salami,
+    );
+    expect(recipeOf(a)?.[0]).toBe('Salami 4000');
+    expect(a?.modifiers).toEqual([1500]);
+    expect(a?.unweighed).toBeUndefined();
+    // The five add-ons, each 1.5 oz, on a sandwich with no row for any of them.
+    const five = ['pastrami', 'salami', 'ham', 'turkey', 'pepperoni'];
+    const all = amounts(
+      'sandwich_salami',
+      five.map((m) => add(`sw_add_${m}`)),
+      five.map((m) => km(`ADD ${m.toUpperCase()}`)),
+      'regular',
+      buildRecipeTable(sandwichRows('sandwich_salami', [])),
+    );
+    expect(all?.modifiers).toEqual([1500, 1500, 1500, 1500, 1500]);
+  });
+
+  it('the 1.5 oz list is exactly the menu’s sandwich meat add-ons', () => {
+    expect([...SANDWICH_EXTRA_MEAT.modifierIds].sort()).toEqual([...SANDWICH_ADD_ON_IDS].sort());
+    expect(SANDWICH_EXTRA_MEAT.milliOunces).toBe(1500);
+  });
+
+  it('a pick or add with no row is never marked as a missing weight (no "?" beside Swiss or a salad)', () => {
+    const a = amounts('sandwich_combo', TONIGHT_CART, TONIGHT_KITCHEN);
+    expect(a?.unweighed).toBeUndefined();
   });
 
   it('garlic twists, bread sticks and garlic bread', () => {

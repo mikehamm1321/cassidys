@@ -14,6 +14,12 @@ describe('loadConfig', () => {
     expect(c.DATABASE_URL).toBeUndefined();
   });
 
+  // Note 13 (owner, 2026-11-25): "when i finished it no reciept printed out".
+  it('prints the customer receipt by itself unless the hub says off', () => {
+    expect(loadConfig({}).RECEIPT_AUTO_PRINT).toBe('on');
+    expect(loadConfig({ RECEIPT_AUTO_PRINT: 'off' }).RECEIPT_AUTO_PRINT).toBe('off');
+  });
+
   it('coerces PORT and accepts a postgres URL', () => {
     const c = loadConfig({ PORT: '5055', DATABASE_URL: 'postgres://u:p@localhost:5432/cassidys' });
     expect(c.PORT).toBe(5055);

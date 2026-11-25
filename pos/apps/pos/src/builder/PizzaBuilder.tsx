@@ -60,6 +60,7 @@ import { ToppingMatrix, ToppingTile } from './ToppingMatrix';
 import { ToppingSheet } from './ToppingSheet';
 import { useQuote } from './useQuote';
 import { pictureFor } from '../icons/FoodPictures';
+import { NotePresets } from '../order/NotePresets';
 import './builder.css';
 import { longWordClass } from './longWord';
 
@@ -251,7 +252,7 @@ export function PizzaBuilder({
   const split = state.style !== null;
   const scopeItem = scopeItemId(view, state);
   const scopeRecipe = recipeOf(view, scopeItem);
-  const selections = scopeToppings(state);
+  const selections = scopeToppings(view, state);
   const canSplit =
     lockedTo === undefined &&
     variant?.allowsSections !== false &&
@@ -666,18 +667,26 @@ export function PizzaBuilder({
         </section>
 
         {noteOpen && (
-          <label className="pb-note pb-note-open">
-            Note for this pizza
-            <textarea
-              value={state.note}
-              maxLength={MAX_NOTE_LENGTH}
-              rows={2}
-              placeholder="Well done, cut in squares…"
-              onChange={(event) => {
-                dispatch({ type: 'note', note: event.target.value });
+          <div className="pb-note-open">
+            <NotePresets
+              note={state.note}
+              onChange={(note) => {
+                dispatch({ type: 'note', note });
               }}
             />
-          </label>
+            <label className="pb-note">
+              Note for this pizza
+              <textarea
+                value={state.note}
+                maxLength={MAX_NOTE_LENGTH}
+                rows={2}
+                placeholder="Well done, cut in squares…"
+                onChange={(event) => {
+                  dispatch({ type: 'note', note: event.target.value });
+                }}
+              />
+            </label>
+          </div>
         )}
         {/* The item half of the action corner (SP-1): the order half is under it. */}
         <footer
@@ -977,6 +986,12 @@ export function PizzaBuilder({
             +
           </Button>
         </div>
+        <NotePresets
+          note={state.note}
+          onChange={(note) => {
+            dispatch({ type: 'note', note });
+          }}
+        />
         <label className="pb-note">
           Note
           <textarea

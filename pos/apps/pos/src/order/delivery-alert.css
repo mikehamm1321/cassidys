@@ -25,6 +25,39 @@
   font-size: 1.05rem;
   line-height: 1.3;
 }
+/* Owner's note 9 (2026-11-25): the hub could not check the address (lookup off, not found,
+   too rough). Not a refusal, so amber with a warning sign, laid out like the red one; staff
+   look at the map and may tap Deliver here (56 px, touch first). */
+.pos-delivery-unchecked {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 16px;
+  padding: 16px 18px;
+  border-radius: var(--ui-radius-md, 10px);
+  background: var(--ui-warning);
+  color: var(--ui-warning-text);
+}
+.pos-delivery-unchecked svg {
+  flex: none;
+}
+.pos-delivery-unchecked strong {
+  display: block;
+  font-size: 1.5rem;
+  line-height: 1.15;
+}
+.pos-delivery-unchecked span {
+  display: block;
+  margin-top: 4px;
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+.pos-delivery-unchecked button {
+  margin-top: 12px;
+  min-height: 56px;
+  min-width: 180px;
+}
 /* Its marker on the map and its row in the list under the map. */
 .pos-map .pos-status-refused {
   color: var(--ui-danger);

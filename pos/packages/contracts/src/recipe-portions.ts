@@ -188,6 +188,12 @@ export interface KitchenLineAmounts {
   recipe: KitchenRecipeLine[];
   modifiers: (number | null)[];
   /**
+   * Wave 20, owner note 10 (D-10): indexes into `modifiers` of an added topping that should
+   * have a weight and has none in the recipe file for its size. The ticket prints "?" there,
+   * never a blank. Absent when there is none. Never a removal, a default or a pick.
+   */
+  unweighed?: number[];
+  /**
    * Only on a split pizza: each part in order with its pizza's name, so the ticket can head each
    * group ("1st Half:" then the name). Recipe lines and modifiers say which part by `portion`.
    */
@@ -274,7 +280,18 @@ export function kitchenAmounts(input: KitchenAmountsInput): KitchenLineAmounts |
 
   const recipe: KitchenRecipeLine[] = [];
   // Whole-pizza amounts (before the portion share) for each modifier that prints an amount.
-  const adds: { portion: Portion; action: string; name: string; whole: number | null }[] = [];
+  const adds: {
+    portion: Portion;
+    action: string;
+    name: string;
+    whole: number | null;
+    topping: boolean;
+  }[] = [];
+  // A topping is a modifier of a portionable group (the pizza's toppings). Only a topping with
+  // no amount is marked as a missing weight: never a crust, a sauce, a forced choice.
+  const toppingIds = new Set(
+    (menu.modifierGroups ?? []).filter((g) => g.portionable === true).flatMap((g) => g.modifierIds),
+  );
 
   /** The recipe key for a pizza: its own rows, else the build-your-own rows. */
   const keyFor = (itemId: string): { key: string; base: boolean } | undefined => {
@@ -366,13 +383,15 @@ export function kitchenAmounts(input: KitchenAmountsInput): KitchenLineAmounts |
         action: m.action,
         name: modifier.printLabel ?? modifier.name,
         whole: byo === undefined || percent === undefined ? null : percentOf(byo, percent),
+        topping: percent !== undefined && toppingIds.has(m.modifierId),
       });
     }
   }
 
   // Pair each kitchen modifier with the add it came from: same action, label ends with the name.
   const used = new Set<number>();
-  const amounts = input.kitchenModifiers.map((km): number | null => {
+  const unweighed: number[] = [];
+  const amounts = input.kitchenModifiers.map((km, index): number | null => {
     let best = -1;
     adds.forEach((a, i) => {
       if (used.has(i) || a.action !== km.action || !km.label.endsWith(a.name)) return;
@@ -385,15 +404,18 @@ export function kitchenAmounts(input: KitchenAmountsInput): KitchenLineAmounts |
     const hit = adds[best];
     if (hit === undefined) return null;
     used.add(best);
+    if (hit.whole === null && hit.topping) unweighed.push(index);
     return hit.whole === null ? null : shareOf(hit.whole, km.portion);
   });
 
-  if (recipe.length === 0 && amounts.every((a) => a === null)) return undefined;
+  if (recipe.length === 0 && amounts.every((a) => a === null) && unweighed.length === 0)
+    return undefined;
   recipe.sort((a, b) => PORTION_ORDER.indexOf(a.portion) - PORTION_ORDER.indexOf(b.portion));
-  if (line.sections === undefined) return { recipe, modifiers: amounts };
+  const marked = unweighed.length === 0 ? {} : { unweighed };
+  if (line.sections === undefined) return { recipe, modifiers: amounts, ...marked };
   const sections = line.sections.parts.map((p) => ({
     portion: p.portion,
     name: items.get(p.itemId)?.name ?? '',
   }));
-  return { recipe, modifiers: amounts, sections };
+  return { recipe, modifiers: amounts, ...marked, sections };
 }

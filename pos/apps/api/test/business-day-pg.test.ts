@@ -15,6 +15,7 @@ import {
   testDatabaseBaseUrl,
 } from '@cassidys/testing';
 import { buildApp } from '../src/app';
+import type { StaffPrincipal } from '../src/auth/service';
 import { loadConfig } from '../src/config';
 import { defaultCustomer } from './helpers/customer';
 import { seedStaff, type StaffFixture } from './helpers/staff';
@@ -207,6 +208,10 @@ describe.skipIf(!base)('daily close API', () => {
     ).toMatchObject({ error: { code: 'BUSINESS_DAY_NOT_READY', retryable: false } });
   });
   // A4-01: a paid order cancelled without undoing its payment must not close "ready".
+  // Note 5 (owner, 2026-11-25): the cancel route now takes counter Cash and Credit back by
+  // itself, so money stays on a cancelled order only when that return did not happen (the
+  // undo refused or failed). This cancels through the order service alone, without the
+  // route's return step, to leave the money held as it would then be.
   const paidAndCancelled = async () => {
     const draft = await order();
     const submitted = await post(`/v1/orders/${draft.id}/submit`, {
@@ -227,11 +232,17 @@ describe.skipIf(!base)('daily close API', () => {
       .select(['revision', 'display_number'])
       .where('id', '=', accepted.id)
       .executeTakeFirstOrThrow();
-    const cancelled = await post(`/v1/orders/${accepted.id}/cancel`, {
-      expectedRevision: current.revision,
-      reason: 'Customer left',
-    });
-    expect(cancelled.statusCode, cancelled.body).toBe(200);
+    const principal = (
+      await app.inject({ method: 'GET', url: '/v1/auth/session', headers: staff.manager.headers })
+    ).json<StaffPrincipal>();
+    const orders = app.orders;
+    if (orders === undefined) throw new Error('the hub has no order service');
+    const cancelled = await orders.cancel(
+      accepted.id,
+      { expectedRevision: current.revision, reason: 'Customer left' },
+      principal,
+    );
+    expect(cancelled.fulfillmentStatus).toBe('CANCELLED');
     return { id: accepted.id, total, displayNumber: current.display_number };
   };
   const dollars = (c: number) =>

@@ -121,7 +121,70 @@ async function cancelIt() {
   fireEvent.click(within(reasons).getByRole('button', { name: 'Cancel order' }));
 }
 
-describe('cancelling a paid order when the POS records Cash or Credit', () => {
+/**
+ * Note 5 (owner, 2026-11-25): "no payment actually transacted through the system". The hub
+ * takes the counter Cash and Credit back by itself on a cancel before the food left; the
+ * screen says once what to hand back, and no payment record opens.
+ */
+function hubThatReturns(order: OrderSnapshot) {
+  let cancelledYet = false;
+  const cancelled = {
+    ...order,
+    revision: order.revision + 3,
+    fulfillmentStatus: 'CANCELLED',
+    paymentStatus: 'UNPAID',
+  };
+  const payment = (paymentId: string, tender: 'CASH' | 'CREDIT', amountCents: number) => ({
+    paymentId,
+    tender,
+    amountCents,
+    recordedAt: '2026-11-25T19:12:00.000Z',
+    recordedBy: 'Sam',
+    undone: cancelledYet,
+    canUndo: !cancelledYet,
+  });
+  hub
+    .on('POST', `/v1/orders/${ORDER_ID}/cancel`, () => {
+      cancelledYet = true;
+      return { status: 200, body: cancelled };
+    })
+    .on('GET', `/v1/orders/${ORDER_ID}`, () => ({
+      status: 200,
+      body: cancelledYet ? cancelled : order,
+    }))
+    .on('GET', `/v1/orders/${ORDER_ID}/tenders`, () => ({
+      status: 200,
+      body: {
+        payments: [
+          payment(CASH, 'CASH', 500),
+          payment('019a4b2c-0000-7000-8000-0000000000c2', 'CREDIT', 432),
+        ],
+        dueCents: cancelledYet ? 932 : 0,
+        orderRevision: cancelledYet ? cancelled.revision : order.revision,
+      },
+    }))
+    .install();
+}
+
+describe('note 5: the hub takes the recorded money back on a cancel', () => {
+  it('no payment record opens; one notice says what to hand back, cash and card each', async () => {
+    const order = paidOrder('PAID');
+    hubThatReturns(order);
+    const { onDiscarded } = renderEntry(order);
+    await cancelIt();
+    await waitFor(() => {
+      expect(onDiscarded).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByRole('dialog', { name: /Payment record/ })).toBeNull();
+    expect(await screen.findByText('Order #5 cancelled.')).toBeTruthy();
+    expect(
+      screen.getByText('Give back $5.00 cash. Refund $4.32 on the card terminal.'),
+    ).toBeTruthy();
+    expect(hub.callsTo('POST', UNDO)).toHaveLength(0);
+  });
+});
+
+describe('cancelling a paid order the hub could not take the money back from', () => {
   it.each([['PAID'], ['PARTIALLY_PAID']] as const)(
     'a %s order opens the payment record to record the money given back; closing it leaves the order',
     async (status) => {
