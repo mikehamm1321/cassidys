@@ -2,6 +2,7 @@ import type { CartLine } from '@cassidys/contracts';
 import { useState } from 'react';
 import { Button, Sheet } from '@cassidys/ui';
 import { MAX_NOTE_LENGTH } from '../builder/state';
+import { NotePresets } from './NotePresets';
 import { money } from './menuView';
 import type { TicketLineView } from './ticketView';
 
@@ -94,6 +95,7 @@ export function LineSheet({
       )}
       {line.modifiers !== '' && <p className="pos-line-mods">{line.modifiers}</p>}
       {/* The same rule as the pizza builder's note: up to 200 characters, trimmed. */}
+      <NotePresets note={note} onChange={setNote} />
       <label className="pos-field">
         <span>Note for this item</span>
         <textarea

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { CartLine, MenuItem } from '@cassidys/contracts';
 import { Button, Sheet, Tile, TileGrid } from '@cassidys/ui';
 import { MAX_NOTE_LENGTH } from '../builder/state';
+import { NotePresets } from './NotePresets';
 import { money, type MenuView } from './menuView';
 import { useItemOptions } from './useItemOptions';
 
@@ -138,6 +139,7 @@ export function OptionsSheet({
         </section>
       ))}
       {/* The same rule as the pizza builder's note: up to 200 characters, trimmed. */}
+      <NotePresets note={note} onChange={setNote} />
       <label className="pos-field">
         <span>Note for this item</span>
         <textarea

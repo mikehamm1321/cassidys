@@ -348,6 +348,31 @@ describe('a sandwich asks one question at a time, in the menu’s order', () => 
     expect(revises()[0]?.[0]).toMatchObject({ type: 'LineAdded', line: { note: 'Toasted' } });
   });
 
+  it('note presets add and remove phrases beside typed text and go on the line (note 2)', async () => {
+    setUp([]);
+    renderEntry();
+    const panel = await openSandwich('Ham Sandwich');
+    tap(band(panel, 'Forced choice: Cheese'), 'American cheese');
+    tap(band(panel, 'Forced choice: Side'), 'Chips');
+    fireEvent.click(within(panel).getByRole('button', { name: /^Item note/ }));
+    const field = within(panel).getByLabelText<HTMLTextAreaElement>('Note for this item');
+    fireEvent.change(field, { target: { value: 'cut in half' } });
+    const presets = within(panel).getByRole('group', { name: 'Note presets' });
+    fireEvent.click(within(presets).getByRole('button', { name: 'Crispy' }));
+    fireEvent.click(within(presets).getByRole('button', { name: 'On account' }));
+    expect(field.value).toBe('cut in half, Crispy, On account');
+    fireEvent.click(within(presets).getByRole('button', { name: 'Crispy' }));
+    expect(field.value).toBe('cut in half, On account');
+    fireEvent.click(nextButton(panel));
+    await waitFor(() => {
+      expect(revises()).toHaveLength(1);
+    });
+    expect(revises()[0]?.[0]).toMatchObject({
+      type: 'LineAdded',
+      line: { note: 'cut in half, On account' },
+    });
+  });
+
   it('keyboard: Enter answers nothing on a forced step, adds on the last; Escape closes', async () => {
     setUp([]);
     renderEntry();

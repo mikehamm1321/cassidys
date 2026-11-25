@@ -1893,3 +1893,29 @@ code {
   display: block;
   color: var(--ui-text-muted);
 }
+
+/* Note presets (owner's note 2): one or two compact rows of big buttons above a note box. */
+.pos-note-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-xs);
+}
+.pos-note-preset {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 56px;
+  padding: 0 var(--ui-space-sm);
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-raised);
+  color: inherit;
+  font: inherit;
+  font-size: var(--ui-text-sm);
+  font-weight: 600;
+  line-height: 1.1;
+}
+.pos-note-preset-on {
+  background: var(--ui-selected);
+  border-color: var(--ui-selected);
+  color: var(--ui-selected-text);
+}
