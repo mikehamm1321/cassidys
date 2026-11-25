@@ -1079,6 +1079,24 @@
 .pos-app .pos-corner-order:has(> .ui-button:nth-child(5)) > .pos-corner-main {
   min-width: 96px;
 }
+/* R-126 (wave 20, owner's note 11): "On hold" is a fifth button in the row of an order not yet
+   sent. Beside an item's stepper (Qty, 86, then the five) the row needs 405 px of 382 and
+   Finish & pay, kept on one line, ended past a 1024 screen (measured 1029, then 1035). Only
+   there it takes two lines like its neighbours ("Finish &" over "pay"; U-07 keeps the
+   shortcut hint off the first word). On the Pizza tab, with no stepper, it stays on one. */
+.pos-app
+  .pos-corner:has(.pos-corner-items)
+  .pos-corner-order:has(> .ui-button:nth-child(5))
+  > .pos-corner-main {
+  min-width: min-content;
+}
+.pos-app
+  .pos-corner:has(.pos-corner-items)
+  .pos-corner-order:has(> .ui-button:nth-child(5))
+  > .pos-corner-main
+  .ui-button-label {
+  white-space: normal;
+}
 
 /* R-120 (owner's screenshot, 2026-11-24): the Orders board's sheet for a finished order holds
    Payment, Receipt, "Cancel order (manager)" and Close in a 480 px panel; they need about

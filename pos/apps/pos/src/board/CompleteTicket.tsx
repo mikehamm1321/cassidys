@@ -87,12 +87,14 @@ export function CompleteTicketSheet({
   /** A press the hub did not answer: Try again sends this same one. */
   const [unanswered, setUnanswered] = useState<Press | null>(null);
   const mounted = useRef(true);
-  useEffect(
-    () => () => {
+  // Set again on every mount: a development build mounts, unmounts and mounts once more
+  // (strict mode), and a ref left false would drop every answer from the hub.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
       mounted.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
 
   const read = () => {
     setBalance({ state: 'reading' });

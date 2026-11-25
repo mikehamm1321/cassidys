@@ -95,6 +95,20 @@ describe('the order row fits a 1024-wide screen however many buttons it has (R-1
     expect(block(`${CROWDED} > .pos-corner-main`)).toMatch(/min-width: 96px;/);
   });
 
+  it('beside an item stepper, with five or more, Finish & pay may take two lines (R-126)', () => {
+    // Wave 20: "On hold" made a fifth button; measured at 1024 wide, Finish & pay ended at 1029.
+    const flat = look.replace(/\s+/g, ' ');
+    const selector =
+      '.pos-app .pos-corner:has(.pos-corner-items) .pos-corner-order:has(> .ui-button:nth-child(5)) > .pos-corner-main {';
+    const at = flat.indexOf(selector);
+    expect(at).toBeGreaterThan(-1);
+    expect(flat.slice(at, flat.indexOf('}', at))).toMatch(/min-width: min-content;/);
+    // Its words were kept on one line by a rule further down; here they may wrap.
+    const words = flat.indexOf(selector.replace(' {', ' .ui-button-label {'));
+    expect(words).toBeGreaterThan(-1);
+    expect(flat.slice(words, flat.indexOf('}', words))).toMatch(/white-space: normal;/);
+  });
+
   it('an order not yet sent keeps its row of four as it was', () => {
     // The rule starts at a fifth button; the row before sending has four.
     const draft = draftSnapshot({ type: 'PICKUP' }, 2) as unknown as OrderSnapshot;

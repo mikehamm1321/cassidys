@@ -62,12 +62,14 @@ export function OnHoldSheet({
   const [busy, setBusy] = useState(false);
   const [completing, setCompleting] = useState<OrderSnapshot | null>(null);
   const mounted = useRef(true);
-  useEffect(
-    () => () => {
+  // Set again on every mount: a development build mounts, unmounts and mounts once more
+  // (strict mode), and a ref left false would drop every answer from the hub.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
       mounted.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
   // Read at each load; a new function on each render must not start another load.
   const clock = useRef(now);
   clock.current = now;
