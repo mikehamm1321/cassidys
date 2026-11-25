@@ -114,21 +114,24 @@ describe('PizzaBuilder interactions', () => {
     expect(line.modifiers).toEqual([mod('pepperoni')]);
   });
 
-  it('a topping on the whole pizza chosen again on a half moves there, with a note (108d14e)', async () => {
+  // 108d14e, changed by the owner's note 1 of 2026-11-25: the half shows the whole pizza's
+  // topping as on it, and a tap there takes it off that half only, with a note.
+  it('a topping on the whole pizza tapped on a half comes off that half only, with a note', async () => {
     const ui = renderBuilder('pizza_cheese');
     ui.split('Halves');
     ui.section('Whole');
     ui.tap('Pepperoni');
     ui.section('Left half');
+    expect(ui.topping('Pepperoni, on this section')).toBeTruthy();
     ui.tap('Pepperoni');
     expect(screen.getByRole('status', { name: 'Notices' }).textContent).toContain(
-      'Pepperoni was on the whole pizza; moved to the left half.',
+      'Only the left half changed; Pepperoni stays on the right half.',
     );
     const line = await ui.finish();
     expect(line.modifiers).toEqual([]);
     expect(line.sections?.parts).toEqual([
-      { portion: 'LEFT', itemId: 'pizza_cheese', modifiers: [mod('pepperoni')] },
-      { portion: 'RIGHT', itemId: 'pizza_cheese', modifiers: [] },
+      { portion: 'LEFT', itemId: 'pizza_cheese', modifiers: [] },
+      { portion: 'RIGHT', itemId: 'pizza_cheese', modifiers: [mod('pepperoni')] },
     ]);
   });
 

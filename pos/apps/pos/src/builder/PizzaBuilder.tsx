@@ -252,7 +252,7 @@ export function PizzaBuilder({
   const split = state.style !== null;
   const scopeItem = scopeItemId(view, state);
   const scopeRecipe = recipeOf(view, scopeItem);
-  const selections = scopeToppings(state);
+  const selections = scopeToppings(view, state);
   const canSplit =
     lockedTo === undefined &&
     variant?.allowsSections !== false &&
