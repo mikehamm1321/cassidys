@@ -65,7 +65,9 @@ the **Rules** and its own work package (WP). The lead keeps the **Status** table
 | G `drivercash` | 6 | Opus | two | DONE, committed e495d44 (agent a968207039185543d) |
 | H `payflow` | 3b, 4b, 5, 11, 12, 13 | Opus maps, lead designs | two | DONE, committed acbe0fb (agent a2998e21710eff4cc) |
 | Full check | all | scripts | | 05:05 green: 35 tasks, format, 128 script tests |
-| Screen check | all | Sonnet verifier | | running against a throwaway hub (port 4010, database `cassidys_w20_try`) |
+| Screen check | all | Sonnet verifier | | DONE 05:50: ten checks at 1024x768 on a throwaway hub; two failures found and fixed (f048fbd), then all ten pass |
+| Practice hub | | lead | | NOT updated (still `2ca7716`): the app's safety check stopped it; it waits for the owner's yes |
+| Pull request | | lead | | opened to `main`, not merged: the owner decides |
 
 A helper's worktree is `C:\Dev\cassidys-pos\.claude\worktrees\agent-<agent id>`.
 
