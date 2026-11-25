@@ -193,13 +193,13 @@ const finishAndPay = () => screen.getByRole('button', { name: /^Finish & pay/ })
 const paySheet = () => screen.findByRole('dialog', { name: 'Finish & pay' });
 /**
  * On the Finish & pay sheet: send it unpaid, then Done. Nothing is sent before. The unpaid
- * choice is "On hold" on a pickup or dine-in and "Driver collects" on a delivery (owner,
- * 2026-11-23).
+ * choice is "On hold" on a pickup or dine-in and "Cash (driver collects)" on a delivery
+ * (owner, 2026-11-23; note 3 of 2026-11-25).
  */
 async function holdAndDone() {
   const sheet = within(await paySheet());
   expect(hub.callsTo('POST', SUBMIT)).toHaveLength(0);
-  fireEvent.click(sheet.getByRole('button', { name: /^(On hold|Driver collects)/ }));
+  fireEvent.click(sheet.getByRole('button', { name: /^(On hold|Cash \(driver collects\))/ }));
   fireEvent.click(sheet.getByRole('button', { name: /^Done/ }));
 }
 

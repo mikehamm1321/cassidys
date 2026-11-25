@@ -24,6 +24,7 @@ import {
   testDatabaseBaseUrl,
 } from '@cassidys/testing';
 import { buildApp } from '../src/app';
+import type { StaffPrincipal } from '../src/auth/service';
 import { loadConfig } from '../src/config';
 import { scheduledFireHandler } from '../src/orders/scheduled';
 import { seedCustomer } from './helpers/customer';
@@ -116,6 +117,25 @@ describe.skipIf(!base)('held money and open work on orders taken ahead', () => {
       reason: 'Customer called off',
     });
     expect(res.statusCode, res.body).toBe(200);
+  };
+  /**
+   * Note 5 (owner, 2026-11-25): the cancel route now takes counter Cash and Credit back by
+   * itself. A cancelled order still holds money only when that return did not happen (the
+   * undo refused or failed): this cancels through the order service alone, without the
+   * route's return step, so the money stays on the order as it would then.
+   */
+  const cancelKeepingMoney = async (id: string) => {
+    const principal = (
+      await app.inject({ method: 'GET', url: '/v1/auth/session', headers: staff.owner.headers })
+    ).json<StaffPrincipal>();
+    const current = await get(id);
+    const orders = app.orders;
+    if (orders === undefined) throw new Error('the hub has no order service');
+    await orders.cancel(
+      id,
+      { expectedRevision: current.revision, reason: 'Customer called off' },
+      principal,
+    );
   };
   const step = async (o: OrderSnapshot, action: string) => {
     const res = await post(`/v1/orders/${o.id}/fulfillment`, {
@@ -284,8 +304,8 @@ describe.skipIf(!base)('held money and open work on orders taken ahead', () => {
     expect((await review(FRIDAY)).readiness.openOrders).toBe(0);
   });
 
-  it('Friday: paid Thursday for Saturday and cancelled Friday without undo blocks Friday, not Thursday', async () => {
-    await cancel(saturday.id);
+  it('Friday: paid Thursday for Saturday, cancelled Friday and its payment not taken back, blocks Friday, not Thursday', async () => {
+    await cancelKeepingMoney(saturday.id);
     const cancelled = await get(saturday.id);
     expect(cancelled).toMatchObject({ businessDate: null, displayNumber: null });
     const fri = await review(FRIDAY);

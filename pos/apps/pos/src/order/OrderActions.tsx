@@ -1,4 +1,6 @@
 import { Button } from '@cassidys/ui';
+import type { LocalOrder } from '../outbox/types';
+import { OnHoldButton } from './OnHold';
 
 export interface OrderActionsProps {
   busy: boolean;
@@ -25,6 +27,11 @@ export interface OrderActionsProps {
   onDiscounts?: (() => void) | undefined;
   /** Opens the Lunch specials sheet (owner, 2026-11-14); absent where the menu has none. */
   onLunchSpecials?: (() => void) | undefined;
+  /**
+   * Note 11 (owner, 2026-11-25): "On hold" beside Finish & pay, opening the list of pickup and
+   * dine-in orders sent and not paid in full. Absent where the screen cannot open another order.
+   */
+  heldOrders?: { onOpen: (order: LocalOrder) => void; canComplete: boolean } | undefined;
   onDone: () => void;
   onDiscard: () => void;
   onCancelOrder: () => void;
@@ -50,6 +57,7 @@ export function OrderActions({
   onRefundCard,
   onDiscounts,
   onLunchSpecials,
+  heldOrders,
   onDone,
   onDiscard,
   onCancelOrder,
@@ -143,6 +151,14 @@ export function OrderActions({
             Discard order
           </Button>
           {discounts}
+          {heldOrders && (
+            <OnHoldButton
+              className="pos-ticket-wide"
+              disabled={busy}
+              onOpen={heldOrders.onOpen}
+              canComplete={heldOrders.canComplete}
+            />
+          )}
           <Button
             size="lg"
             variant="primary"

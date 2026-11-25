@@ -136,6 +136,8 @@ describe('route access (M10-T02)', () => {
         'GET /v1/orders/:id/tenders PAYMENT_RECORD',
         'POST /v1/tenders PAYMENT_RECORD',
         'POST /v1/tenders/customer-credit PAYMENT_RECORD',
+        // Note 12 (owner, 2026-11-25): Complete ticket, whoever may record a payment.
+        'POST /v1/tenders/complete-ticket PAYMENT_RECORD',
         'POST /v1/tenders/undo PAYMENT_RECORD',
         'POST /v1/tenders/correct REFUND',
         'POST /v1/tenders/refund REFUND',

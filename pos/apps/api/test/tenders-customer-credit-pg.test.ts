@@ -837,7 +837,9 @@ describe.skipIf(!base)('paying with customer credit over HTTP (ADR-0019)', () =>
     ).toEqual([]);
   });
 
-  it('a cancel of an order paid partly in cash returns the credit and leaves the cash for a person to hand back', async () => {
+  // Note 5 (owner, 2026-11-25) changes this: the counter cash is taken back by the hub too
+  // (it used to stay on the order for a person to undo on the payment record).
+  it('a cancel of an order paid partly in cash returns the credit and takes back the cash', async () => {
     const dana = await customerWithCredit(1200);
     const orderId = await order(2402, dana, 'ACCEPTED');
     await payWithPin({ orderId, expectedRevision: 1, amountCents: 1200, dueCents: 2402 });
@@ -860,11 +862,12 @@ describe.skipIf(!base)('paying with customer credit over HTTP (ADR-0019)', () =>
     );
     expect(res.statusCode, res.body).toBe(200);
     expect(await onFile(dana.customerId)).toBe(1200);
-    expect(await held(orderId)).toBe(1202);
+    expect(await held(orderId)).toBe(0);
+    expect(res.json<OrderSnapshot>().paymentStatus).toBe('UNPAID');
     expect((await tendersOf(orderId)).payments.map((p) => [p.tender, p.undone, p.canUndo])).toEqual(
       [
         ['CUSTOMER_CREDIT', true, false],
-        ['CASH', false, true],
+        ['CASH', true, false],
       ],
     );
   });
@@ -1169,7 +1172,8 @@ describe.skipIf(!base)('paying with customer credit over HTTP (ADR-0019)', () =>
       expect((await payCredit({ ...rest, overrideId }, 'cashier', key, auto)).statusCode).toBe(201);
       const jobs = await jobsOf(orderId);
       expect(jobs).toHaveLength(1);
-      expect(jobs[0]?.job_key).toMatch(/^receipt\/.+\/auto:/);
+      // Note 13: one automatic receipt per order, its key the order's.
+      expect(jobs[0]?.job_key).toMatch(/^receipt\/.+\/auto$/);
       // The terminal has a drawer on that printer: a payment by credit never opens it.
       expect(
         (

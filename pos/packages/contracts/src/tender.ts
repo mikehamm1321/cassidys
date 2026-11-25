@@ -66,6 +66,58 @@ export const RecordedTenderResultSchema = z
 export type RecordedTenderResult = z.infer<typeof RecordedTenderResultSchema>;
 
 /**
+ * Note 12 (owner, 2026-11-25): "complete ticket - cash/credit, amount, done then the ticket
+ * prints" (POST /v1/tenders/complete-ticket). A pickup or dine-in order the kitchen has: the
+ * hub records the payment, when one is named (exactly as POST /v1/tenders does), and once the
+ * order is paid walks it on to COMPLETED with the usual lifecycle events, in one transaction.
+ * Without `payment` the order must already be paid in full.
+ */
+export const CompleteTicketRequestSchema = z
+  .object({
+    orderId: uuid,
+    expectedRevision: z.number().int().positive(),
+    payment: z
+      .object({
+        tender: RecordedTenderSchema,
+        amountCents: cents,
+        dueCents: cents.optional(),
+        tenderedCents: cents.optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    const p = value.payment;
+    if (p === undefined) return;
+    if (p.dueCents !== undefined && p.amountCents > p.dueCents)
+      ctx.addIssue({ code: 'custom', message: 'A part cannot be more than the balance due' });
+    if (p.tender === 'CASH') {
+      if (p.tenderedCents === undefined)
+        ctx.addIssue({ code: 'custom', message: 'Cash needs the amount handed over' });
+      else if (p.tenderedCents < p.amountCents)
+        ctx.addIssue({ code: 'custom', message: 'Cash handed over must cover the amount' });
+    } else if (p.tenderedCents !== undefined)
+      ctx.addIssue({ code: 'custom', message: 'Only cash has an amount handed over' });
+  });
+export type CompleteTicketRequest = z.infer<typeof CompleteTicketRequestSchema>;
+
+export const CompletedTicketResultSchema = z
+  .object({
+    orderId: uuid,
+    /** The order's revision after this command. */
+    orderRevision: z.number().int().positive(),
+    /** True once the order is COMPLETED; false when a part payment left a balance. */
+    completed: z.boolean(),
+    /** What the order still owes (zero once completed). */
+    remainingCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+    /** The payment this command recorded, when it named one. */
+    payment: RecordedTenderResultSchema.optional(),
+  })
+  .strict();
+export type CompletedTicketResult = z.infer<typeof CompletedTicketResultSchema>;
+
+/**
  * ADR-0019 (owner, 2026-11-24): pay an order with the credit on its customer's file
  * (POST /v1/tenders/customer-credit). Its own request, not a third value of the Cash-or-Credit
  * choice above: that choice is also what a refund and a correction name, and credit is never

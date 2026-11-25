@@ -14,6 +14,8 @@ import { comboWindowAt, OrderEventError } from '@cassidys/domain';
 import { Button, PagedGrid, Sheet, Tile, TileGrid, useToast } from '@cassidys/ui';
 import { ApiError, describeError } from '../api';
 import { getCustomerCredits } from '../api/customer-credits';
+import { getOrderTenders } from '../api/tenders';
+import { cancelNotice, returnedOnCancel } from './cancelNotice';
 import { staffToken } from '../api/session';
 import type { LocalOrder, TakenPayment } from '../outbox/types';
 import type { OrderClient } from '../sync/orderClient';
@@ -150,6 +152,11 @@ export interface OrderEntryScreenProps {
   /** The order was discarded (draft) or cancelled with a reason (sent). */
   onDiscarded: () => void;
   /**
+   * Note 11: open another order on this screen, picked from the On hold list. Absent: no On
+   * hold button.
+   */
+  onOpenOrder?: ((order: LocalOrder) => void) | undefined;
+  /**
    * R-76: Cash or Credit was taken at Finish & pay while the order could only be queued, so
    * no payment is recorded. The items name the order (it has no number yet).
    */
@@ -285,6 +292,7 @@ export function OrderEntryScreen({
   onSent,
   onDone,
   onDiscarded,
+  onOpenOrder,
   onPaymentTaken,
   askOrderType = false,
   onOrderTypeChosen,
@@ -1174,6 +1182,15 @@ export function OrderEntryScreen({
   const cancel = async (reason: string, overrideId?: string) => {
     setBusy(true);
     try {
+      // Note 5: what is recorded on it now, so the screen can say what the hub took back.
+      const recordedBefore =
+        sent &&
+        !canPayByCard &&
+        recordsPayments &&
+        order.queued === 0 &&
+        ['PAID', 'PARTIALLY_PAID'].includes(order.snapshot?.paymentStatus ?? '')
+          ? await getOrderTenders(order.id).catch(() => undefined)
+          : undefined;
       await client.discard(order, reason, overrideId);
       // ADR-0019: the hub put back any customer credit that paid for this order.
       readCredits();
@@ -1191,6 +1208,26 @@ export function OrderEntryScreen({
           recordsPayments && order.queued === 0
             ? (await client.reload(order).catch(() => undefined))?.snapshot
             : undefined;
+        // Note 5 (owner, 2026-11-25): the hub took the counter Cash and Credit back itself.
+        // Said once, what to hand back; no payment record for what it already undid.
+        const recordedAfter =
+          recordedBefore === undefined
+            ? undefined
+            : await getOrderTenders(order.id).catch(() => undefined);
+        const notice =
+          recordedBefore === undefined || recordedAfter === undefined
+            ? null
+            : cancelNotice(
+                snapshotOrderLabel(order.snapshot),
+                returnedOnCancel(recordedBefore, recordedAfter),
+              );
+        if (notice !== null)
+          toast.show({
+            kind: 'info',
+            title: notice.title,
+            message: notice.lines.join(' '),
+            durationMs: 0,
+          });
         if (
           cancelled?.fulfillmentStatus === 'CANCELLED' &&
           ['PAID', 'PARTIALLY_PAID'].includes(cancelled.paymentStatus)
@@ -1199,14 +1236,16 @@ export function OrderEntryScreen({
           setSheet({ kind: 'payment-record', revision: cancelled.revision, afterCancel: true });
           return;
         }
-        toast.show({
-          kind: 'info',
-          title: 'This order was paid',
-          message: recordsPayments
-            ? 'Record the money given back: open the order from Orders and press Payment record.'
-            : 'Ask a manager to record the money given back.',
-          durationMs: 0,
-        });
+        // Not known to be taken back (the hub's lists did not answer): as before.
+        if (notice === null)
+          toast.show({
+            kind: 'info',
+            title: 'This order was paid',
+            message: recordsPayments
+              ? 'Record the money given back: open the order from Orders and press Payment record.'
+              : 'Ask a manager to record the money given back.',
+            durationMs: 0,
+          });
       }
       onDiscarded();
     } catch (error) {
@@ -1721,6 +1760,11 @@ export function OrderEntryScreen({
               setSheet({ kind: 'discounts' });
             }}
             onLunchSpecials={lunchOffered ? openLunch : undefined}
+            heldOrders={
+              onOpenOrder === undefined
+                ? undefined
+                : { onOpen: onOpenOrder, canComplete: recordsPayments }
+            }
             onDone={onDone}
             onDiscard={askDiscard}
             onCancelOrder={() => {

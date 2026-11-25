@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import type { FastifyPluginCallback, FastifyRequest } from 'fastify';
 import { z, ZodError } from 'zod';
 import {
+  CompleteTicketRequestSchema,
+  type CompletedTicketResult,
   RecordCustomerCreditRequestSchema,
   RecordTenderRequestSchema,
   UndoTenderRequestSchema,
@@ -99,13 +101,14 @@ export const tenderRoutes: FastifyPluginCallback = (app, _options, done) => {
   };
 
   /**
-   * The payment is recorded: from here nothing may fail it. With auto-print on, the payment
-   * that settles the order also queues its receipt, once per payment (the key is the
-   * payment's id, so a repeat of the request never prints a second one).
+   * The payment is recorded: from here nothing may fail it. With auto-print on (the default,
+   * note 13), the payment that settles the order also queues its receipt, once per order: the
+   * key is the order's, so a repeated request, or a payment undone and made again, never
+   * prints a second one by itself (Receipt prints any copy wanted).
    */
   const autoPrintReceipt = async (
     request: FastifyRequest,
-    saved: { orderId: string; paymentId: string; remainingCents: number },
+    saved: { orderId: string; remainingCents: number },
   ): Promise<void> => {
     if (app.config.RECEIPT_AUTO_PRINT === 'on' && saved.remainingCents === 0 && app.db) {
       const staff = requireStaff(request);
@@ -113,7 +116,7 @@ export const tenderRoutes: FastifyPluginCallback = (app, _options, done) => {
         await new ReceiptPrintStore(app.db, app.clock, app.idGen).request({
           locationId: app.locationId,
           orderId: saved.orderId,
-          key: `auto:${saved.paymentId}`,
+          key: 'auto',
           copy: false,
           actor: { deviceId: staff.deviceId, employeeId: staff.employee.id },
         });
@@ -137,6 +140,26 @@ export const tenderRoutes: FastifyPluginCallback = (app, _options, done) => {
         const saved = await store().record(app.locationId, body, identity(request));
         void reply.status(201);
         await autoPrintReceipt(request, saved);
+        return saved;
+      });
+    },
+  );
+
+  /**
+   * Note 12 (owner, 2026-11-25): "complete ticket - cash/credit, amount, done then the ticket
+   * prints." A pickup or dine-in order the kitchen has: the payment (when named) and the
+   * order completed, in one transaction. No manager: whoever may record a payment. The
+   * receipt prints as for any payment that settles the order (once per order).
+   */
+  app.post(
+    '/tenders/complete-ticket',
+    { config: { auth: { permission: 'PAYMENT_RECORD' }, idempotency } },
+    (request, reply) => {
+      const body = parseWith(CompleteTicketRequestSchema, request.body, 'body');
+      return safe(async (): Promise<CompletedTicketResult> => {
+        const saved = await store().completeTicket(app.locationId, body, identity(request));
+        void reply.status(201);
+        if (saved.payment !== undefined) await autoPrintReceipt(request, saved.payment);
         return saved;
       });
     },

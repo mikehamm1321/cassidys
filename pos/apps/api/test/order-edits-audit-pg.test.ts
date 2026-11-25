@@ -82,6 +82,17 @@ describe.skipIf(!base)('order edits after the audit', () => {
     );
   const revise = (o: OrderSnapshot, events: object[], who: Who = 'manager') =>
     post(`/v1/orders/${o.id}/revise`, { expectedRevision: o.revision, events }, who);
+  /** Note 11: the manager rule on a sent order holds once a payment is recorded on it. */
+  const pay = async (o: OrderSnapshot): Promise<OrderSnapshot> => {
+    const total = o.quote.ok ? o.quote.totalCents : 0;
+    const res = await post(
+      '/v1/tenders',
+      { orderId: o.id, expectedRevision: o.revision, tender: 'CREDIT', amountCents: total },
+      'cashier',
+    );
+    expect(res.statusCode, res.body).toBe(201);
+    return { ...o, revision: res.json<{ orderRevision: number }>().orderRevision };
+  };
   const sell = (itemId: string, available: boolean) =>
     post(`/v1/menu/items/${itemId}/availability`, { available }).then((r) => ok(r));
   const latestMenuId = async () => {
@@ -141,8 +152,18 @@ describe.skipIf(!base)('order edits after the audit', () => {
   });
 
   describe('A2-02: changing where or when on an order the kitchen has', () => {
-    it('a cashier needs a manager to change the order type or table once it is sent', async () => {
+    it('note 11: while nothing is paid, a cashier changes the type or table of a sent order freely', async () => {
       const sent = await fire(await submit(await draft()));
+      const toDineIn = await revise(
+        sent,
+        [{ type: 'FulfillmentSet', fulfillment: { type: 'DINE_IN', tableNumber: '4' } }],
+        'cashier',
+      );
+      expect(toDineIn.statusCode, toDineIn.body).toBe(200);
+    });
+
+    it('a cashier needs a manager to change the order type or table once it is sent and paid', async () => {
+      const sent = await pay(await fire(await submit(await draft())));
       expect(sent.fulfillmentStatus).toBe('IN_PRODUCTION');
       const toDineIn = await revise(
         sent,
@@ -167,10 +188,10 @@ describe.skipIf(!base)('order edits after the audit', () => {
       expect(moveTable.statusCode, moveTable.body).toBe(403);
     });
 
-    it('a cashier needs a manager to change the scheduled time once it is sent', async () => {
+    it('a cashier needs a manager to change the scheduled time once it is sent and paid', async () => {
       const at = new Date(clock.now().getTime() + 3 * 3600_000).toISOString();
-      const fired = await fire(
-        await submit(await draft({ fulfillment: { type: 'PICKUP', scheduledAt: at } })),
+      const fired = await pay(
+        await fire(await submit(await draft({ fulfillment: { type: 'PICKUP', scheduledAt: at } }))),
       );
       expect(fired.fulfillmentStatus).toBe('IN_PRODUCTION');
       const later = new Date(Date.parse(at) + 3600_000).toISOString();

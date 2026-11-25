@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  CompleteTicketRequestSchema,
   OrderSnapshotSchema,
   OrderTendersSchema,
   RecordCustomerCreditRequestSchema,
@@ -8,6 +9,7 @@ import {
   RecordedTenderResultSchema,
   UndoTenderRequestSchema,
   UndoneTenderResultSchema,
+  type CompletedTicketResult,
   type LedgerPost,
   type OrderEventBody,
   type OrderSnapshot,
@@ -19,7 +21,9 @@ import {
 } from '@cassidys/contracts';
 import {
   applyOrderEvent,
+  applyOrderEvents,
   cents,
+  SETTLED_PAYMENT_STATUSES,
   subtract,
   ZERO,
   type Cents,
@@ -66,7 +70,10 @@ export class TenderError extends Error {
       | 'DRIVER_NOT_SETTLED'
       | 'DRIVER_CASH_RETURN_ONLY'
       | 'ALREADY_UNDONE'
-      | 'APPROVAL_SPENT',
+      | 'APPROVAL_SPENT'
+      | 'TICKET_NOT_SENT'
+      | 'TICKET_NOT_COMPLETABLE'
+      | 'TICKET_PAYMENT_DUE',
   ) {
     super(
       {
@@ -88,6 +95,11 @@ export class TenderError extends Error {
           'Cash a driver collected is undone only as money given back from the drawer, on a cancelled order. To give back money on a finished order, complete it and record a refund.',
         ALREADY_UNDONE: 'This payment was already undone',
         APPROVAL_SPENT: 'The manager approval was used or has expired; ask again',
+        TICKET_NOT_SENT:
+          'This order has not gone to the kitchen yet, so it cannot be completed. Send it to the kitchen first; an order for later is completed once it is made.',
+        TICKET_NOT_COMPLETABLE:
+          'Only a pickup or dine-in order that is in the kitchen, ready or handed over can be completed here.',
+        TICKET_PAYMENT_DUE: 'This order still owes money: take the payment to complete it.',
       }[kind],
     );
   }
@@ -117,6 +129,35 @@ async function driverCollects(
   fulfillmentType: string,
 ): Promise<boolean> {
   return fulfillmentType === 'DELIVERY' && (await outWithDriver(db, locationId, orderId));
+}
+
+/**
+ * Note 5: the order's cancel is the plain one (OrderCancelled: before the food left the shop),
+ * not a manager's cancel after the sale (Q-81) nor a failed delivery's.
+ */
+async function cancelledBeforeLeaving(trx: Db, orderId: string): Promise<boolean> {
+  const last = await trx
+    .selectFrom('order_events')
+    .select('type')
+    .where('order_id', '=', orderId)
+    .where('type', 'in', ['OrderCancelled', 'OrderCancelledAfterSale', 'OrderDeliveryCancelled'])
+    .orderBy('seq', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  return last?.type === 'OrderCancelled';
+}
+
+/** Note 12: the statuses Complete ticket finishes from (the kitchen has the order). */
+const TICKET_FROM: ReadonlySet<string> = new Set(['IN_PRODUCTION', 'READY', 'PICKED_UP', 'SERVED']);
+
+/** Why an order cannot be finished by Complete ticket, before anything is written. */
+function refuseIncompletable(order: OrderSnapshot): void {
+  const type = order.fulfillment.type;
+  if (type !== 'PICKUP' && type !== 'DINE_IN') throw new TenderError('TICKET_NOT_COMPLETABLE');
+  // ACCEPTED is an order the kitchen has never been sent (an order for later, or a send that
+  // failed): there is nothing made to hand over yet.
+  if (order.fulfillmentStatus === 'ACCEPTED') throw new TenderError('TICKET_NOT_SENT');
+  if (!TICKET_FROM.has(order.fulfillmentStatus)) throw new TenderError('TICKET_NOT_COMPLETABLE');
 }
 
 /** Whether a driver shift is cashed out: its cash is then in the register drawer. */
@@ -355,6 +396,131 @@ export class TenderStore {
       availableAt: now,
     });
     return result;
+  }
+
+  /**
+   * Note 12 (owner, 2026-11-25): "complete ticket - cash/credit, amount, done". A pickup or
+   * dine-in order the kitchen has (IN_PRODUCTION, READY, PICKED_UP or SERVED): the payment it
+   * names is recorded exactly as `record` does (same checks, drawer and key), and once the
+   * order is paid it is walked on to COMPLETED in the same transaction with the lifecycle's
+   * own events (Ready, Picked up or Served, Completed), so everything that reads them sees a
+   * normal finish. All or nothing. A part payment completes nothing; an order already paid
+   * completes with no payment; an order not yet sent to the kitchen is refused. No manager:
+   * whoever may record a payment.
+   */
+  async completeTicket(
+    locationId: string,
+    raw: unknown,
+    context: TenderContext,
+  ): Promise<CompletedTicketResult> {
+    if (!context.canRecord) throw new TenderError('FORBIDDEN');
+    const request = CompleteTicketRequestSchema.parse(raw);
+    if (!context.key.trim() || context.key.length > 512) throw new TenderError('KEY_REUSED');
+    const requestKey = `complete-ticket:${createHash('sha256').update(context.key).digest('hex')}`;
+    return this.db.transaction().execute(async (trx) => {
+      const lockedRevision = await this.lockOrder(trx, locationId, request.orderId);
+      const snapshotAt = async (revision: number) =>
+        OrderSnapshotSchema.parse(
+          (
+            await trx
+              .selectFrom('order_revisions')
+              .select('snapshot')
+              .where('order_id', '=', request.orderId)
+              .where('revision', '=', revision)
+              .executeTakeFirstOrThrow()
+          ).snapshot,
+        );
+      // The same press again, after its completion was written: the order as it is now.
+      const done = await trx
+        .selectFrom('order_revisions')
+        .select('revision')
+        .where('order_id', '=', request.orderId)
+        .where('request_key', '=', requestKey)
+        .executeTakeFirst();
+      const tenderKey = `tender:${createHash('sha256').update(context.key).digest('hex')}`;
+      const paidBefore =
+        request.payment === undefined
+          ? undefined
+          : await this.savedCommand(trx, locationId, tenderKey);
+      if (done === undefined && paidBefore === undefined) {
+        if (lockedRevision !== request.expectedRevision) throw new TenderError('CONFLICT');
+        refuseIncompletable(await snapshotAt(lockedRevision));
+      }
+      let payment: RecordedTenderResult | undefined;
+      if (request.payment !== undefined)
+        payment = await this.recordInTransaction(
+          trx,
+          locationId,
+          {
+            orderId: request.orderId,
+            expectedRevision: request.expectedRevision,
+            ...request.payment,
+          },
+          context,
+        );
+      const revision = (
+        await trx
+          .selectFrom('orders')
+          .select('revision')
+          .where('id', '=', request.orderId)
+          .executeTakeFirstOrThrow()
+      ).revision;
+      const order = await snapshotAt(revision);
+      const answer = (completed: boolean, orderRevision: number): CompletedTicketResult => ({
+        orderId: order.id,
+        orderRevision,
+        completed,
+        remainingCents: completed ? 0 : (payment?.remainingCents ?? 0),
+        ...(payment === undefined ? {} : { payment }),
+      });
+      if (order.fulfillmentStatus === 'COMPLETED') return answer(true, revision);
+      if (!SETTLED_PAYMENT_STATUSES.includes(order.paymentStatus)) {
+        if (payment === undefined) throw new TenderError('TICKET_PAYMENT_DUE');
+        return answer(false, revision);
+      }
+      // The steps left, by the lifecycle's own table: the reducer refuses any it does not allow.
+      const events: OrderEventBody[] = [
+        ...(order.fulfillmentStatus === 'IN_PRODUCTION' ? [{ type: 'OrderReady' } as const] : []),
+        ...(['IN_PRODUCTION', 'READY'].includes(order.fulfillmentStatus)
+          ? [
+              order.fulfillment.type === 'DINE_IN'
+                ? ({ type: 'OrderServed' } as const)
+                : ({ type: 'OrderPickedUp' } as const),
+            ]
+          : []),
+        { type: 'OrderCompleted' },
+      ];
+      const state = applyOrderEvents(
+        {
+          channel: order.channel,
+          cart: order.cart,
+          fulfillment: order.fulfillment,
+          fulfillmentStatus: order.fulfillmentStatus,
+          paymentStatus: order.paymentStatus,
+        },
+        events,
+      );
+      const now = this.clock.now();
+      await new OrderStore(this.db, this.clock, this.ids).reviseInTransaction(
+        trx,
+        order.id,
+        order.revision,
+        {
+          snapshot: {
+            ...order,
+            revision: order.revision + 1,
+            fulfillmentStatus: state.fulfillmentStatus,
+            paymentStatus: state.paymentStatus,
+            updatedAt: now.toISOString(),
+          },
+          events,
+          actor: context.actor,
+          occurredAt: now,
+          requestKey,
+        },
+      );
+      return answer(true, order.revision + 1);
+    });
   }
 
   // ---- what every recorded payment shares (Cash, Credit, customer credit) ------------------
@@ -903,11 +1069,22 @@ export class TenderStore {
       const locked = { revision: await this.lockOrder(trx, locationId, request.orderId) };
       // M6-T11: cash handed back comes out of the register; its drawer is found before the
       // location is locked (RegisterStore.hold). The hub's own return of customer credit
-      // after a cancel hands nothing over, so it holds no drawer.
-      const drawer: HeldDrawer | null =
-        request.reason === 'MONEY_RETURNED' && authority.by !== 'CANCELLED_ORDER'
-          ? await RegisterStore.hold(trx, locationId, actor)
-          : null;
+      // after a cancel hands nothing over, so it holds no drawer; its return of counter cash
+      // after a cancel (note 5) is handed back from the drawer like any other.
+      const handsBackCash =
+        request.reason === 'MONEY_RETURNED' &&
+        (authority.by !== 'CANCELLED_ORDER' ||
+          (
+            await trx
+              .selectFrom('payments')
+              .select('tender_type')
+              .where('location_id', '=', locationId)
+              .where('id', '=', request.paymentId)
+              .executeTakeFirst()
+          )?.tender_type === 'CASH');
+      const drawer: HeldDrawer | null = handsBackCash
+        ? await RegisterStore.hold(trx, locationId, actor)
+        : null;
       await trx
         .selectFrom('locations')
         .select('id')
@@ -969,15 +1146,23 @@ export class TenderStore {
       // was erased since) there is nowhere to put the credit back, and nothing is undone.
       const creditCustomer = credit ? await creditPaidBy(trx, payment.id) : undefined;
       if (credit && creditCustomer === undefined) throw new TenderError('NOT_UNDOABLE');
-      // The return after a cancel is the hub's own step, allowed without REFUND or a PIN only
-      // because nothing is handed over a counter: it puts a customer's own credit back on
-      // their file, on an order whose cancel was itself authorized. So it is only ever a
-      // payment by customer credit, on a cancelled order, as money given back.
-      if (
-        authority.by === 'CANCELLED_ORDER' &&
-        !(credit && order.fulfillmentStatus === 'CANCELLED' && request.reason === 'MONEY_RETURNED')
-      )
-        throw new TenderError('NOT_UNDOABLE');
+      // The return after a cancel is the hub's own step, allowed without REFUND or a PIN
+      // because the cancel that leads here was itself authorized (a manager, or a manager's
+      // PIN), and only as money given back on a cancelled order:
+      //  - a payment by customer credit (ADR-0019): it goes back on the customer's file;
+      //  - note 5 (owner, 2026-11-25): a counter Cash or Credit record on an order cancelled
+      //    before it left the shop (OrderCancelled, not a cancel after the sale, Q-81, nor a
+      //    failed delivery). Never driver cash, never the hub's own card reader.
+      if (authority.by === 'CANCELLED_ORDER') {
+        const returnable =
+          order.fulfillmentStatus === 'CANCELLED' &&
+          request.reason === 'MONEY_RETURNED' &&
+          (credit ||
+            (counter &&
+              (payment.tender_type === 'CASH' || payment.tender_type === 'CARD_EXTERNAL') &&
+              (await cancelledBeforeLeaving(trx, order.id))));
+        if (!returnable) throw new TenderError('NOT_UNDOABLE');
+      }
       // Q-81: cash a driver collected comes back out of the register drawer, so only once the
       // driver handed it in (cashed out), only as money given back (anything else would take
       // handed-in cash out of the books), and only on a cancelled order (a finished one is
@@ -1223,8 +1408,9 @@ export class TenderStore {
    * No new approval and no REFUND permission, on purpose: nothing is handed over a counter,
    * only the customer's own credit goes back on their file, and the cancel that leads here
    * was itself authorized (a manager, or a manager's PIN). `undoWith` refuses this authority
-   * for anything but a payment by customer credit on a cancelled order, so it cannot be used
-   * to take back cash or a card record.
+   * for anything but a payment by customer credit on a cancelled order, or (note 5,
+   * `returnMoneyAfterCancel`) a counter Cash or Credit record on an order cancelled before it
+   * left the shop.
    *
    * One transaction per payment. A payment that cannot be put back stays standing and is
    * reported in `failed` for the caller to log (the kind of failure only): the order's
@@ -1261,6 +1447,59 @@ export class TenderStore {
           returned.push({
             paymentId: undone.paymentId,
             reversalId: undone.reversalId,
+            amountCents: undone.amountCents,
+          });
+      } catch (error) {
+        failed.push({
+          paymentId: payment.id,
+          reason: error instanceof TenderError ? error.kind : 'ERROR',
+        });
+      }
+    }
+    return { returned, failed };
+  }
+
+  /**
+   * Note 5 (owner, 2026-11-25): "no payment actually transacted through the system". Right
+   * after an order is cancelled before it left the shop (the plain cancel), the hub takes back
+   * each Cash and Credit record made at the counter, through the same undo, as money given
+   * back, in the name of the person who cancelled (whose cancel needed a manager). Cash comes
+   * out of the drawer as for any cash handed back; a Credit record is refunded on the card
+   * terminal. Not touched: driver cash, the hub's own card reader, a cancel after the sale
+   * (Q-81) or of a failed delivery: `undoWith` refuses those, and they stay on the order's
+   * Payment sheet and hold the day's close as before (Q-84). One transaction per payment.
+   */
+  async returnMoneyAfterCancel(
+    locationId: string,
+    orderId: string,
+    actor: TenderContext['actor'],
+  ): Promise<{
+    returned: { paymentId: string; tender: 'CASH' | 'CREDIT'; amountCents: number }[];
+    failed: { paymentId: string; reason: string }[];
+  }> {
+    const standing = await this.db
+      .selectFrom('payments as p')
+      .innerJoin('orders as o', 'o.id', 'p.order_id')
+      .select('p.id')
+      .where('p.location_id', '=', locationId)
+      .where('p.order_id', '=', orderId)
+      .where('o.fulfillment_status', '=', 'CANCELLED')
+      .where('p.tender_type', 'in', ['CASH', 'CARD_EXTERNAL'])
+      .where('p.shift_id', 'is', null)
+      .where('p.reverses_payment_id', 'is', null)
+      .where(sql<boolean>`NOT EXISTS(SELECT 1 FROM payments r WHERE r.reverses_payment_id = p.id)`)
+      .orderBy('p.order_revision')
+      .orderBy('p.id')
+      .execute();
+    const returned: { paymentId: string; tender: 'CASH' | 'CREDIT'; amountCents: number }[] = [];
+    const failed: { paymentId: string; reason: string }[] = [];
+    for (const payment of standing) {
+      try {
+        const undone = await this.returnOne(locationId, orderId, payment.id, actor);
+        if (undone !== null && undone.tender !== 'CUSTOMER_CREDIT')
+          returned.push({
+            paymentId: undone.paymentId,
+            tender: undone.tender,
             amountCents: undone.amountCents,
           });
       } catch (error) {

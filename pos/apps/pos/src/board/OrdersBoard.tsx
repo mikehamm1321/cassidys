@@ -23,6 +23,13 @@ import { OnlineOrderingSwitch } from '../online/OnlineOrderingSwitch';
 import { ReceiptButton } from '../printing/ReceiptButton';
 import { CounterRowLine, CounterSheetList, counterSpoken } from './CounterItems';
 import { CANCEL_AFTER_SALE_FROM, CancelAfterSale } from './CancelAfterSale';
+import {
+  CompleteTicketSheet,
+  completePaidTicket,
+  completesByTicket,
+  ticketCompletable,
+  ticketPaid,
+} from './CompleteTicket';
 
 /** What the payment state of a finished order reads as on the board's order sheet. */
 const PAYMENT_LABEL: Partial<Record<OrderSnapshot['paymentStatus'], string>> = {
@@ -198,6 +205,8 @@ export function OrdersBoard({
   const [paymentOf, setPaymentOf] = useState<OrderSnapshot | null>(null);
   /** The order being cancelled after it left or was finished (Q-81): reason, then manager PIN. */
   const [cancelOf, setCancelOf] = useState<OrderSnapshot | null>(null);
+  /** Note 12: the order whose Complete ticket sheet (Cash or Credit, amount, Done) is open. */
+  const [ticketOf, setTicketOf] = useState<OrderSnapshot | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialFilter);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('ALL');
@@ -317,6 +326,43 @@ export function OrdersBoard({
         });
     }
     void load();
+  };
+
+  /** Note 12: the hub completed the order; show it as the hub has it now. */
+  const ticketCompleted = (order: OrderSnapshot, changeCents: number) => {
+    setTicketOf(null);
+    toast.show({
+      kind: 'success',
+      title: `Order ${snapshotLabel(order)} completed`,
+      ...(changeCents > 0 ? { message: `Change due ${money(changeCents)}`, durationMs: 0 } : {}),
+    });
+    void getOrder(order.id).then(
+      (next) => {
+        setDetail((d) => (d?.summary.id === next.id ? { ...d, snapshot: next, busy: false } : d));
+      },
+      () => undefined,
+    );
+    void load();
+  };
+
+  /** Complete ticket: paid in full completes with one tap; otherwise the pay step opens. */
+  const startTicket = async (snapshot: OrderSnapshot) => {
+    if (!ticketPaid(snapshot)) {
+      setTicketOf(snapshot);
+      return;
+    }
+    setDetail((d) => (d === null ? d : { ...d, busy: true }));
+    try {
+      await completePaidTicket(snapshot);
+      ticketCompleted(snapshot, 0);
+    } catch (e) {
+      setDetail((d) => (d === null ? d : { ...d, busy: false }));
+      toast.show({
+        kind: 'error',
+        title: `Could not complete order ${snapshotLabel(snapshot)}`,
+        message: describeError(e),
+      });
+    }
   };
 
   // Esc goes back to the order-type screen when no sheet is open (BLUEPRINT §13.4).
@@ -552,7 +598,29 @@ export function OrdersBoard({
           }}
         />
       )}
-      {detail !== null && paymentOf === null && cancelOf === null && (
+      {ticketOf !== null && (
+        <CompleteTicketSheet
+          key={ticketOf.id}
+          order={ticketOf}
+          onCompleted={(result) => {
+            ticketCompleted(ticketOf, result.payment?.changeCents ?? 0);
+          }}
+          onPartPaid={() => {
+            void load();
+          }}
+          onClose={() => {
+            const id = ticketOf.id;
+            setTicketOf(null);
+            void getOrder(id).then(
+              (next) => {
+                setDetail((d) => (d?.summary.id === next.id ? { ...d, snapshot: next } : d));
+              },
+              () => undefined,
+            );
+          }}
+        />
+      )}
+      {detail !== null && paymentOf === null && cancelOf === null && ticketOf === null && (
         <Sheet
           open
           side="right"
@@ -582,7 +650,8 @@ export function OrdersBoard({
                 payable(localFromSnapshot(snapshot)) && (
                   <Button
                     size="lg"
-                    variant="primary"
+                    // Note 12: Complete ticket is the one primary button where it is offered.
+                    variant={ticketCompletable(snapshot) ? 'secondary' : 'primary'}
                     onClick={() => {
                       setDetail(null);
                       onOpenOrder(localFromSnapshot(snapshot), statusFilter, 'pay');
@@ -591,24 +660,43 @@ export function OrdersBoard({
                     Pay
                   </Button>
                 )}
+              {/* Note 12 (owner, 2026-11-25): pickup and dine-in finish with one Complete
+                  ticket (Cash or Credit, amount, Done); Ready stays on the kitchen screen. */}
+              {canSeePayments && snapshot !== undefined && ticketCompletable(snapshot) && (
+                <Button
+                  size="lg"
+                  variant="primary"
+                  disabled={detail.busy}
+                  onClick={() => {
+                    void startTicket(snapshot);
+                  }}
+                >
+                  Complete ticket
+                </Button>
+              )}
               {snapshot !== undefined &&
-                boardActions(
-                  snapshot.fulfillmentStatus,
-                  snapshot.fulfillment.type,
-                  permissions,
-                ).map((step) => (
-                  <Button
-                    key={step.action}
-                    size="lg"
-                    variant={step.action === 'COMPLETED' ? 'secondary' : 'primary'}
-                    disabled={detail.busy}
-                    onClick={() => {
-                      void act(snapshot, step.action, step.label);
-                    }}
-                  >
-                    {step.label}
-                  </Button>
-                ))}
+                boardActions(snapshot.fulfillmentStatus, snapshot.fulfillment.type, permissions)
+                  .filter(
+                    (step) =>
+                      !(
+                        canSeePayments &&
+                        completesByTicket(snapshot.fulfillment.type) &&
+                        step.action !== 'FIRE'
+                      ),
+                  )
+                  .map((step) => (
+                    <Button
+                      key={step.action}
+                      size="lg"
+                      variant={step.action === 'COMPLETED' ? 'secondary' : 'primary'}
+                      disabled={detail.busy}
+                      onClick={() => {
+                        void act(snapshot, step.action, step.label);
+                      }}
+                    >
+                      {step.label}
+                    </Button>
+                  ))}
               {canSeePayments &&
                 snapshot !== undefined &&
                 ((snapshot.fulfillmentStatus === 'COMPLETED' &&

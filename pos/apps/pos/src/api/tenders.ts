@@ -1,6 +1,8 @@
 import {
   RecordCustomerCreditRequestSchema,
   RecordedCustomerCreditResultSchema,
+  type CompleteTicketRequest,
+  type CompletedTicketResult,
   type OrderTenders,
   type RecordCustomerCreditRequest,
   type RecordedCustomerCreditResult,
@@ -19,6 +21,21 @@ export type {
   RecordTenderRequest,
   RecordedTenderResult,
 } from '@cassidys/contracts';
+
+/**
+ * Note 12 (owner, 2026-11-25): Complete ticket. The payment (when named) and the order
+ * completed, in one step on the hub. `key` identifies one press: asking again with it
+ * answers the saved result, never a second payment.
+ */
+export function completeTicket(
+  body: CompleteTicketRequest,
+  key: string,
+): Promise<CompletedTicketResult> {
+  return request<CompletedTicketResult>('POST', '/v1/tenders/complete-ticket', {
+    body,
+    headers: { 'idempotency-key': key },
+  });
+}
 
 /**
  * Record how an order was paid (M6-T06, ADR-0014): cash at the counter, or a card charged

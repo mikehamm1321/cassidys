@@ -52,6 +52,42 @@ export async function returnCustomerCreditAfterCancel(
 }
 
 /**
+ * Note 5 (owner, 2026-11-25): right after an order is cancelled before it left the shop, the
+ * Cash and Credit recorded on it at the counter are taken back by the hub itself
+ * (`returnMoneyAfterCancel`), so no payment record is left to undo by hand. Never fails the
+ * cancel: what could not be taken back stays on the order's Payment sheet, as before. Only
+ * how many and what kind of failure is logged. Answers how many payments went back.
+ */
+export async function returnCounterMoneyAfterCancel(
+  app: FastifyInstance,
+  log: FastifyBaseLogger,
+  orderId: string,
+  actor: CreditReturnActor,
+): Promise<number> {
+  const db = app.db;
+  if (db === undefined) return 0;
+  try {
+    const out = await new TenderStore(db, app.clock, app.idGen).returnMoneyAfterCancel(
+      app.locationId,
+      orderId,
+      actor,
+    );
+    if (out.failed.length > 0)
+      log.warn(
+        { failed: out.failed.length, reasons: [...new Set(out.failed.map((f) => f.reason))] },
+        'a payment was not taken back after the cancel',
+      );
+    return out.returned.length;
+  } catch (error) {
+    log.warn(
+      { reason: error instanceof Error ? error.name : 'ERROR' },
+      'a payment was not taken back after the cancel',
+    );
+    return 0;
+  }
+}
+
+/**
  * Whether a payment by customer credit stands on the order: one that is not itself a
  * reversal and has not been reversed. While one does, the order keeps its customer (409
  * `CUSTOMER_CREDIT_IN_USE`). Read-only; a payment recorded after this read moves the order's

@@ -9,7 +9,6 @@ import { cashSuggestions } from '../PaySheet';
 import type { TicketLineView } from '../ticketView';
 import { OverrideSheet } from '../OverrideSheet';
 import { useFileCredit } from '../useFileCredit';
-import { useCounterCash } from './useCounterCash';
 import './finish-pay.css';
 
 /** How the order is paid, as chosen on the sheet. Amounts are what the cashier entered. */
@@ -114,6 +113,16 @@ const KEYS: Readonly<Record<string, Method>> = {
   // ADR-0019: the next free key (the order screen behind keeps F5 to F8 off while a sheet is up).
   F5: 'CUSTOMER_CREDIT',
 };
+/**
+ * Note 3 (owner, 2026-11-25): on a delivery, Cash is the driver's to collect. F1 is "Cash
+ * (driver collects)", sent unpaid; there is no counter cash in Finish & pay and no F3.
+ */
+const DELIVERY_KEYS: Readonly<Record<string, Method>> = {
+  F1: 'HOLD',
+  F2: 'CREDIT',
+  F4: 'CARD',
+  F5: 'CUSTOMER_CREDIT',
+};
 
 /** What the cashier is told about the kitchen, by what the send did. */
 export function kitchenWords(kitchen: Kitchen): string {
@@ -166,14 +175,9 @@ export function FinishPaySheet({
   const delivery = order.fulfillment.type === 'DELIVERY';
   /** Cash and Credit need the hub's total and an order the hub has in full. */
   const canPay = total !== null && total > 0 && order.queued === 0;
-  // Q-83: a delivery's cash is the driver's while a driver has it; the hub says whether the
-  // counter may take it now (the payment's own check). Only a delivery can be refused.
-  const hubCash = useCounterCash(
-    order.id,
-    order.snapshot?.revision ?? null,
-    delivery && offers.cash && canPay,
-  );
-  const cashOffered = offers.cash && (!delivery || hubCash === true);
+  // Note 3 (owner, 2026-11-25): a delivery's cash is collected by its driver, so Finish & pay
+  // never records counter cash for one (the Pay sheet on a sent order still may, Q-83).
+  const cashOffered = offers.cash && !delivery;
   const [method, setMethod] = useState<Method | null>(null);
   // Cash chosen, then the hub's answer changed: the choice goes.
   useEffect(() => {
@@ -237,15 +241,15 @@ export function FinishPaySheet({
   // also when a choice or a pad key has the focus (its own Enter would only press it again).
   // The sheet's own buttons (Close, Back, Done, Record payment) keep their Enter, so
   // nothing is pressed twice.
-  const latest = useRef({ choose, done, stage, onNext });
-  latest.current = { choose, done, stage, onNext };
+  const latest = useRef({ choose, done, stage, onNext, keys: delivery ? DELIVERY_KEYS : KEYS });
+  latest.current = { choose, done, stage, onNext, keys: delivery ? DELIVERY_KEYS : KEYS };
   const start = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       const now = latest.current;
-      const key = KEYS[event.key];
+      const key = now.keys[event.key];
       if (key !== undefined) {
         event.preventDefault();
         now.choose(key);
@@ -419,6 +423,21 @@ export function FinishPaySheet({
                 </p>
               )}
               <div className="pos-finish-pay-methods" role="group" aria-label="How it is paid">
+                {delivery && (
+                  <Button
+                    size="lg"
+                    variant={method === 'HOLD' ? 'primary' : 'secondary'}
+                    aria-pressed={method === 'HOLD'}
+                    shortcut="F1"
+                    disabled={working}
+                    onClick={() => {
+                      choose('HOLD');
+                    }}
+                  >
+                    {/* Note 3 (owner, 2026-11-25): sent unpaid; the driver receipt says COLLECT. */}
+                    Cash (driver collects)
+                  </Button>
+                )}
                 {cashOffered && (
                   <Button
                     size="lg"
@@ -476,29 +495,26 @@ export function FinishPaySheet({
                     Pay by card
                   </Button>
                 )}
-                <Button
-                  size="lg"
-                  variant={method === 'HOLD' ? 'primary' : 'secondary'}
-                  aria-pressed={method === 'HOLD'}
-                  shortcut="F3"
-                  disabled={working}
-                  onClick={() => {
-                    choose('HOLD');
-                  }}
-                >
-                  {/* The owner, 2026-11-23: On hold is for pickup and dine-in. A delivery sent
-                      unpaid is the same choice under its true name: its driver collects. */}
-                  {delivery ? 'Driver collects' : 'On hold'}
-                </Button>
+                {/* The owner, 2026-11-23: On hold is for pickup and dine-in. A delivery sent
+                    unpaid is the same choice under its true name, first in its row. */}
+                {!delivery && (
+                  <Button
+                    size="lg"
+                    variant={method === 'HOLD' ? 'primary' : 'secondary'}
+                    aria-pressed={method === 'HOLD'}
+                    shortcut="F3"
+                    disabled={working}
+                    onClick={() => {
+                      choose('HOLD');
+                    }}
+                  >
+                    On hold
+                  </Button>
+                )}
               </div>
               {creditOffered && (
                 <p id={fileNoteId} className="pos-pay-hint">
                   {`Customer credit: ${money(fileCents)} on file`}
-                </p>
-              )}
-              {delivery && offers.cash && canPay && hubCash === false && (
-                <p className="pos-pay-hint">
-                  This delivery has left with its driver, who collects its cash.
                 </p>
               )}
               {(offers.cash || offers.credit) && !canPay && (

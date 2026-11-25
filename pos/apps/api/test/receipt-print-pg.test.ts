@@ -75,7 +75,13 @@ describe.skipIf(!base)('customer receipt print job', () => {
     await menu.saveDraft(location, placeholderMenuInput(location), { updatedBy: null });
     menuId = (await menu.publish(location)).id;
     app = buildApp({
-      config: loadConfig({ NODE_ENV: 'test', LOCATION_ID: 'receipt_print' }),
+      // Off here, said so (note 13 made `on` the default): these tests count the jobs that
+      // Receipt makes; the auto-print test below builds its own app with it on.
+      config: loadConfig({
+        NODE_ENV: 'test',
+        LOCATION_ID: 'receipt_print',
+        RECEIPT_AUTO_PRINT: 'off',
+      }),
       db,
       clock,
       outbox: { enabled: false },
@@ -323,7 +329,7 @@ describe.skipIf(!base)('customer receipt print job', () => {
     expect((await receipt(orderId, { totalCents: 1 })).statusCode).toBe(400);
   });
   it('auto-print: the payment that settles the order prints one receipt, and can never fail the payment', async () => {
-    // Off (this app's default): a paid order prints nothing by itself.
+    // Off (this app is built with it off): a paid order prints nothing by itself.
     const quiet = await order(1000);
     await tender({
       orderId: quiet,
@@ -377,7 +383,53 @@ describe.skipIf(!base)('customer receipt print job', () => {
       expect((await pay(rest, key)).statusCode).toBe(201);
       const jobs = await jobsOf(split);
       expect(jobs).toHaveLength(1);
-      expect(jobs[0]?.job_key).toMatch(/^receipt\/.+\/auto:/);
+      // Note 13: one automatic receipt per order (its key is the order's), never two.
+      expect(jobs[0]?.job_key).toBe(`receipt/${split}/auto`);
+
+      // The settling payment undone (a manager) and made again: still one receipt by itself.
+      const listed = await auto.inject({
+        method: 'GET',
+        url: `/v1/orders/${split}/tenders`,
+        headers: staff.cashier.headers,
+      });
+      const last = listed
+        .json<{ payments: { paymentId: string; amountCents: number }[] }>()
+        .payments.find((p) => p.amountCents === 1599);
+      const undone = await auto.inject({
+        method: 'POST',
+        url: '/v1/tenders/undo',
+        payload: {
+          paymentId: last?.paymentId,
+          orderId: split,
+          expectedRevision: 3,
+          reason: 'WRONG_BUTTON',
+        },
+        headers: { ...staff.manager.headers, 'idempotency-key': systemIdGen.next() },
+      });
+      expect(undone.statusCode).toBe(201);
+      expect(
+        (await pay({ ...rest, expectedRevision: 4, tender: 'CASH', tenderedCents: 1599 }))
+          .statusCode,
+      ).toBe(201);
+      expect(await jobsOf(split)).toHaveLength(1);
+
+      // Note 12: Complete ticket with the payment prints the receipt, once.
+      const ticket = await order(1250, 'READY');
+      const completeKey = systemIdGen.next();
+      const completeTicket = () =>
+        auto.inject({
+          method: 'POST',
+          url: '/v1/tenders/complete-ticket',
+          payload: {
+            orderId: ticket,
+            expectedRevision: 1,
+            payment: { tender: 'CASH', amountCents: 1250, tenderedCents: 2000 },
+          },
+          headers: { ...staff.cashier.headers, 'idempotency-key': completeKey },
+        });
+      expect((await completeTicket()).statusCode).toBe(201);
+      expect((await completeTicket()).statusCode).toBe(201);
+      expect((await jobsOf(ticket)).map((j) => j.job_key)).toEqual([`receipt/${ticket}/auto`]);
 
       // No receipt printer on this terminal: the payment is still recorded, nothing printed.
       await setReceiptPrinter(null);

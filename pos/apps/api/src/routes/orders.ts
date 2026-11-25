@@ -14,7 +14,11 @@ import { TenderStore, type CancelAfterSaleRefusal } from '@cassidys/database';
 import { requireStaff, type StaffPrincipal } from '../auth';
 import { ApiError, parseWith } from '../errors';
 import { commandContext } from '../orders/command-context';
-import { customerCreditStands, returnCustomerCreditAfterCancel } from '../orders/customer-credit';
+import {
+  customerCreditStands,
+  returnCounterMoneyAfterCancel,
+  returnCustomerCreditAfterCancel,
+} from '../orders/customer-credit';
 import { replanQuietly } from './dispatch-plan';
 
 /**
@@ -192,15 +196,26 @@ export const ordersRoutes: FastifyPluginCallback = (app, _opts, done) => {
       const { id } = parseWith(ParamsSchema, request.params, 'params');
       const body = parseWith(CancelOrderRequestSchema, request.body, 'body');
       const credit = creditReturn(request);
+      // Note 5: cancelled before it left the shop, its counter Cash and Credit go back too.
+      let money = 0;
       const saved = await service().cancel(
         id,
         body,
         requireStaff(request),
         commandContext(request),
-        { afterCancel: credit.afterCancel },
+        {
+          afterCancel: async (cancelled, principal) => {
+            await credit.afterCancel(cancelled, principal);
+            money = await returnCounterMoneyAfterCancel(app, request.log, cancelled.id, {
+              employeeId: principal.employee.id,
+              deviceId: principal.deviceId,
+            });
+          },
+        },
       );
       await kickPlanner(saved);
-      return visible(await credit.latest(saved), request);
+      const latest = await credit.latest(saved);
+      return visible(money === 0 ? latest : ((await service().get(saved.id)) ?? latest), request);
     },
   );
 
