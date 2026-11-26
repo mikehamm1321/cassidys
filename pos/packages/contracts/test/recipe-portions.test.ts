@@ -169,6 +169,32 @@ describe('kitchen amounts', () => {
       { portion: 'RIGHT', name: 'Hawaiian' },
     ]);
   });
+  // Owner, 2026-11-25 (Q-115): "make it proportional to the whole pizza weights, for example if
+  // a large has 4 oz pepperoni then half has 2 oz pepperoni." A topping on part of a pizza gets
+  // that part's share of the whole-pizza build-your-own weight; a weight typed in later in the
+  // back office follows the same rule with nothing else to enter.
+  it('a topping on part of a pizza gets its share of the whole-pizza weight', () => {
+    const kitchenModifiers = [
+      { label: 'Pepperoni', portion: 'WHOLE', action: 'ADD' },
+      { label: 'Pepperoni', portion: 'LEFT', action: 'ADD' },
+      { label: 'Pepperoni', portion: 'T1', action: 'ADD' },
+      { label: 'Pepperoni', portion: 'Q2', action: 'ADD' },
+      { label: 'XTRA Pepperoni', portion: 'RIGHT', action: 'EXTRA' },
+      { label: 'LIGHT Bacon', portion: 'LEFT', action: 'LIGHT' },
+    ] as const;
+    for (const [i, km] of kitchenModifiers.entries()) {
+      const a = kitchenAmounts({
+        ...base,
+        line: {
+          itemId: 'cheese',
+          modifiers: [mod(km.action === 'LIGHT' ? 'bacon' : 'pepperoni', km.action, km.portion)],
+        },
+        kitchenModifiers: [km],
+      });
+      // Large pepperoni 4.5 oz, bacon 3 oz: whole, half, third, quarter, extra half, light half.
+      expect(a?.modifiers[0]).toBe([4500, 2250, 1500, 1125, 3375, 750][i]);
+    }
+  });
   it('a build-your-own pizza lists only its base', () => {
     const a = kitchenAmounts({
       ...base,

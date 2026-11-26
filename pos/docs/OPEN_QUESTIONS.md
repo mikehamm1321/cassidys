@@ -1859,6 +1859,16 @@ Until they are entered (back office, the recipe editor), the kitchen ticket prin
 the weight would be, so a missing weight is seen. Extra meat on a sandwich is 1.5 oz, as he
 said.
 
+**Owner's answer, 2026-11-25:** "for the build your own weights, make it proportional to the whole
+pizza weights, for example if a large has 4 oz pepperoni then half has 2 oz pepperoni." That is
+how the ticket already works: a topping on part of a pizza prints that part's share of the
+whole-pizza build-your-own weight (a half a half, a third a third, a quarter a quarter; extra or
+light on a half is 1.5 times or half the whole, then halved). Pinned by a test in
+`packages/contracts/test/recipe-portions.test.ts`. Asked how the sixteen missing weights should be
+filled, he chose to type the whole-pizza weights in himself (back office, Recipes); nothing is
+copied or guessed, and the parts follow on their own. **Open until he enters them:** the ticket
+prints "?" for those toppings meanwhile.
+
 ## Q-116 — No ticket when an order is cancelled
 **The owner's note 4:** "no ticket should print out when an order is cancelled." **Built as he
 said:** a cancel prints no kitchen ticket, no driver receipt and no "take it down" wall ticket.
