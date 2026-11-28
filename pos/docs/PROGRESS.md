@@ -333,6 +333,16 @@
 Entries before 2026-11-22 are in [progress/ARCHIVE-2026-11.md](progress/ARCHIVE-2026-11.md), unchanged. Search there when a note names an older session entry.
 
 
+### 2026-11-28 — the owner's to-do page brought up to date
+- **Asked:** "Yes, update it" (`docs/OWNER_TODO.md`, last written 2026-11-23).
+- **Done:** rewritten from `docs/OPEN_QUESTIONS.md` and the risk register. New at the top: the
+  three practice-hub jobs (publish the menu draft, the ten missing topping weights, the sandwich
+  extra prices Q-114); then the decisions taken for him on 2026-11-25 (Q-113, Q-116 to Q-126) to
+  confirm or change; then the pilot, online-ordering and can-wait tables, now with Q-97 to Q-107,
+  R-117, R-118 and Dependabot pull requests 3 and 4; the shop list names the POSBANK A11 (not
+  Star) and the TM-U220 bench test; a short record of what he answered since 2026-11-23.
+- **Not changed:** no question's text, default or status. Docs only.
+
 ### 2026-11-28 — the owner's ingredient list (Q-115)
 - **Asked:** "read and implement the ingredient list in the project folder": an SP-1 ingredient
   export (`ingredient lists` at the root, copied to `docs/discovery/ingredient-list-2026-11-28.csv`),
