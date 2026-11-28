@@ -16,10 +16,11 @@ import { readSecret, secretLines } from './staff/prompt';
 import { parsePrivacyRegister, PrivacyStore, type RegisterEntry } from './customers/privacy';
 import { privacySweepCommand } from './customers/sweep-command';
 import { readFile } from 'node:fs/promises';
-import { basename } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { FirstMenuRefused, loadFirstMenu } from './menu/first-menu';
 import { MenuStore, MenuValidationError } from './menu/store';
 import { loadRecipePortions } from './production/recipe-portions';
+import { applyIngredientList } from './production/ingredient-list';
 
 /**
  * pnpm db:migrate | db:reset | db:status | hub:pair | privacy:sweep | hub:setup
@@ -289,6 +290,67 @@ async function main(): Promise<number> {
             }
             return 0;
           }
+          if (sub === 'ingredients') {
+            // Q-115 (owner, 2026-11-28): build-your-own weights, regular and pan, from SP-1's
+            // ingredient list. Shows the changes; writes them only with --apply.
+            const file = flag('file');
+            if (file === undefined) {
+              process.stderr.write(
+                'hub:setup ingredients --file <ingredient-list.csv> [--apply]\n' +
+                  '  (the shop: docs/discovery/ingredient-list-2026-11-28.csv)\n',
+              );
+              return 2;
+            }
+            const location = await db
+              .selectFrom('locations')
+              .select('id')
+              .where('slug', '=', slug)
+              .executeTakeFirst();
+            if (!location) {
+              process.stderr.write(`No location ${slug}: run hub:setup location first.\n`);
+              return 1;
+            }
+            let csv: string;
+            try {
+              // pnpm runs this in packages/database: a relative path is read from where it was typed.
+              csv = await readFile(resolve(process.env['INIT_CWD'] ?? process.cwd(), file), 'utf8');
+            } catch {
+              process.stderr.write(`Cannot read ${file}.\n`);
+              return 1;
+            }
+            const apply = process.argv.includes('--apply');
+            const result = await applyIngredientList(
+              db,
+              location.id,
+              { csv, apply, actorId: null },
+              { clock: systemClock, idGen: systemIdGen },
+            );
+            const oz = (milli: number | null) =>
+              milli === null ? 'none' : `${String(milli / 1000)} oz`;
+            for (const c of result.changes)
+              process.stdout.write(
+                `  ${c.recipeKey === 'byo_pan' ? 'Pan     ' : 'Regular '} ${c.name}, ${c.sizeKey}: ${oz(c.beforeMilli)} -> ${oz(c.afterMilli)}\n`,
+              );
+            process.stdout.write(
+              `${String(result.changes.length)} weights to change, ${String(result.unchanged)} already right, ${String(result.skipped.length)} rows skipped (heart-shaped, inactive or no weight).\n`,
+            );
+            for (const b of result.bad)
+              process.stdout.write(`  line ${String(b.line)}: ${b.reason}\n`);
+            for (const u of result.unmatched)
+              process.stdout.write(`  line ${String(u.line)}: ${u.ingredient}: ${u.reason}\n`);
+            if (result.bad.length + result.unmatched.length > 0) {
+              process.stdout.write('Nothing was written: fix the lines above first.\n');
+              return 1;
+            }
+            process.stdout.write(
+              result.applied
+                ? 'Saved. The kitchen ticket prints these weights from the next order.\n'
+                : result.changes.length === 0
+                  ? 'Nothing to change.\n'
+                  : 'Nothing written yet. Run again with --apply to save these weights.\n',
+            );
+            return 0;
+          }
           if (sub === 'menu') {
             // R-100: the hub's first menu, from a file. Never over a menu that is there.
             const file = flag('file');
@@ -350,7 +412,8 @@ async function main(): Promise<number> {
         process.stderr.write(
           'hub:setup location --name "<shop name>" [--timezone <zone>] [--cutoff HH:MM]\n' +
             'hub:setup owner --name "<owner name>"  (asks for the PIN)\n' +
-            'hub:setup printers --file <printers.json>\n',
+            'hub:setup printers --file <printers.json>\n' +
+            'hub:setup ingredients --file <ingredient-list.csv> [--apply]\n',
         );
         return 2;
       }

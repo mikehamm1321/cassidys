@@ -1,5 +1,5 @@
 import {
-  BYO_RECIPE_KEY,
+  BYO_RECIPE_KEYS,
   RECIPE_BASE_NAME_MAX,
   RECIPE_BASE_NAME_PATTERN,
   RECIPE_MAX_MILLI_OUNCES,
@@ -61,10 +61,9 @@ export function formatOunces(milli: number): string {
 
 /** The size columns: the item's own sizes; for build-your-own every pizza size on the menu. */
 export function sizesFor(doc: MenuDocument, recipeKey: string): RecipeSize[] {
-  const items =
-    recipeKey === BYO_RECIPE_KEY
-      ? doc.items.filter((i) => i.kind === 'PIZZA')
-      : doc.items.filter((i) => i.id === recipeKey);
+  const items = BYO_RECIPE_KEYS.includes(recipeKey)
+    ? doc.items.filter((i) => i.kind === 'PIZZA')
+    : doc.items.filter((i) => i.id === recipeKey);
   const sizes: RecipeSize[] = [];
   for (const item of items)
     for (const v of [...item.variants].sort((a, b) => a.sortOrder - b.sortOrder))

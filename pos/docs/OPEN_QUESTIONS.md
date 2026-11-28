@@ -1869,6 +1869,21 @@ filled, he chose to type the whole-pizza weights in himself (back office, Recipe
 copied or guessed, and the parts follow on their own. **Open until he enters them:** the ticket
 prints "?" for those toppings meanwhile.
 
+**Owner's ingredient list, 2026-11-28:** he exported SP-1's ingredient setup (kept as
+`docs/discovery/ingredient-list-2026-11-28.csv`) and asked for it to be put in. Asked three things,
+he answered: the weight is the `standard_quantity` column ("yes that's right"); "Unit is ounces
+too"; and "follow the file, pan gets its own weight". **Built:** `pnpm hub:setup ingredients --file
+docs/discovery/ingredient-list-2026-11-28.csv` (shows the changes; `--apply` saves them) sets the
+regular weights in Build your own and the pan weights in a new recipe, "Build your own, pan
+crust"; a topping on a pan pizza prints its pan weight. It covers thirteen toppings, seven of the
+sixteen missing ones (Salami, Linguica, Ham, Bacon, Chicken, Artichoke Hearts, Tomatoes). It also
+changes the build-your-own pepperoni from the recipe file's 5.5 / 4.5 / 3.5 / 2.5 oz (XL to S) to
+the list's 5 / 4 / 3 / 2 oz, which matches his "a large has 4 oz pepperoni". Heart-shaped rows are
+skipped: the menu sells no heart-shaped pizza. **Still open, ten toppings with no weight:**
+Chorizo, Bell Pepper, Garlic, Anchovies, Zucchini, White Onion, Red Onion, Seasoning, Strawberries,
+Cream Cheese. They print "?" until weights are entered (back office, Recipes, or another export).
+**Loaded on the practice hub on his yes, 2026-11-28** (after a backup).
+
 ## Q-116 — No ticket when an order is cancelled
 **The owner's note 4:** "no ticket should print out when an order is cancelled." **Built as he
 said:** a cancel prints no kitchen ticket, no driver receipt and no "take it down" wall ticket.

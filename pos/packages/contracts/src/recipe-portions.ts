@@ -19,6 +19,17 @@ export const RECIPE_SIZE_COLUMNS = [
 
 /** The recipe key for a build-your-own pizza: per-topping amounts plus the base. */
 export const BYO_RECIPE_KEY = 'byo';
+/**
+ * Owner, 2026-11-28 ("pan gets its own weight"): a topping added to a pan pizza takes its amount
+ * from this recipe when it has one for the size, else the build-your-own amount. Toppings only:
+ * a pan pizza's base (dough, sauce, cheese) still comes from `byo`, and a specialty pizza's own
+ * recipe amounts stay as they are.
+ */
+export const BYO_PAN_RECIPE_KEY = 'byo_pan';
+/** The two build-your-own recipe keys, which are not menu items. */
+export const BYO_RECIPE_KEYS: readonly string[] = [BYO_RECIPE_KEY, BYO_PAN_RECIPE_KEY];
+/** The menu's pan crust (Q-43): on a line, it makes the pizza a pan pizza. */
+export const PAN_CRUST_MODIFIER_ID = 'crust_pan';
 /** Under BYO these three are the base of every build-your-own pizza, not per-topping amounts. */
 export const BYO_BASE_INGREDIENTS: readonly string[] = ['Dough', 'Pizza Sauce', 'Cheese'];
 
@@ -60,7 +71,7 @@ export interface RecipeCsvResult {
 }
 
 /** Splits one CSV line (quotes, doubled quotes). */
-function splitCsvLine(text: string): string[] {
+export function splitCsvLine(text: string): string[] {
   const cells: string[] = [];
   let cell = '';
   let quoted = false;
@@ -262,6 +273,14 @@ export function kitchenAmounts(input: KitchenAmountsInput): KitchenLineAmounts |
   };
   const lineItem = items.get(line.itemId);
   if (lineItem?.kind !== 'PIZZA') return undefined;
+  // The crust is on the whole pizza; a section is read too in case a crust ever lands there.
+  const pan = [...line.modifiers, ...(line.sections?.parts.flatMap((p) => p.modifiers) ?? [])].some(
+    (m) => m.modifierId === PAN_CRUST_MODIFIER_ID && m.action !== 'REMOVE',
+  );
+  /** A topping's build-your-own amount: the pan one on a pan pizza when there is one. */
+  const byoAmount = (ingredientKey: string): number | undefined =>
+    (pan ? table.amount(BYO_PAN_RECIPE_KEY, ingredientKey, sizeKey) : undefined) ??
+    table.amount(BYO_RECIPE_KEY, ingredientKey, sizeKey);
 
   const scopes: Scope[] =
     line.sections === undefined
@@ -376,7 +395,7 @@ export function kitchenAmounts(input: KitchenAmountsInput): KitchenLineAmounts |
         !found.base
           ? table.amount(found.key, m.modifierId, sizeKey)
           : undefined;
-      const byo = specific ?? table.amount(BYO_RECIPE_KEY, m.modifierId, sizeKey);
+      const byo = specific ?? byoAmount(m.modifierId);
       const percent = ACTION_PERCENT[m.action];
       adds.push({
         portion: portionOf(m),
