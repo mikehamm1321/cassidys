@@ -33,6 +33,7 @@ export * from './customers/privacy';
 export * from './staff/setup';
 export * from './production/hardware-config';
 export * from './production/recipe-portions';
+export * from './production/ingredient-list';
 export * from './delivery/driver-shifts';
 export * from './delivery/dispatch';
 export * from './delivery/dispatch-queries';

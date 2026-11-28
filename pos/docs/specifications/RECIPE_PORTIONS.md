@@ -17,7 +17,22 @@ Names that differ from the menu are matched only through the table in
 `packages/database/src/production/recipe-names.ts`; anything else must match exactly. Unmatched
 rows are skipped and listed by name, never guessed.
 
-Pan crust is a crust choice, not a size, so a pan pizza uses the ounces of its regular size.
+Pan crust is a crust choice, not a size. Owner, 2026-11-28: "pan gets its own weight". A topping
+added to a pan pizza (the line has `crust_pan`) takes its amount from the recipe `byo_pan` when
+that has one for the size, else from `byo`. The base (dough, sauce, cheese) of a pan pizza still
+comes from `byo`, and a specialty's own recipe amounts are the same on pan.
+
+## The ingredient list (Q-115, 2026-11-28)
+
+`pnpm hub:setup ingredients --file docs/discovery/ingredient-list-2026-11-28.csv` reads the
+owner's SP-1 ingredient export and sets the build-your-own weights it gives: `standard_quantity`
+is the whole-pizza weight (Large pepperoni 4 oz; `additional_quantity` is not read), "Unit" and
+"OZ" are both ounces, a `... PAN` size group goes to `byo_pan`, the others to `byo`. Heart-shaped
+rows are skipped (the menu sells none), as are inactive rows and weights of 0. Without `--apply`
+it only lists what would change; with it, each changed recipe is saved through the same audited,
+version-checked path as the back office. Only the listed toppings and sizes change: the base and
+every other row stay. A row it cannot read or match stops the whole load. In the back office the
+pan weights are the recipe "Build your own, pan crust".
 
 **Loading the file again replaces every row of the location, including amounts edited in the
 back office.** Edit on the screen after the last load, or not at all.
@@ -77,8 +92,8 @@ unchanged. The layout copies the owner's SelbySoft SP-1 tag (2026-11-11).
   `1st Quarter:`), the part's pizza name in capitals, its recipe at its share of the whole
   amount, then that part's own changes. Changes on the whole pizza go in a last `Whole pizza:`
   group. `KitchenLineAmounts.sections` carries each part's portion and pizza name.
-- An added topping prints the build-your-own amount for the size (or the pizza's own amount if
-  it is in the recipe).
+- An added topping prints the build-your-own amount for the size, the pan one on a pan pizza
+  (or the pizza's own amount if it is in the recipe).
 - Extra is 1.5 times, light is half, double is twice (`EXTRA_PERCENT`, `LIGHT_PERCENT`,
   `DOUBLE_PERCENT` in `packages/contracts/src/recipe-portions.ts`). **Owner to confirm (Q-67).**
   Extra, light and double of a recipe ingredient replace its recipe line.

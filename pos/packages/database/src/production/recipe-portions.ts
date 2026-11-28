@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
-  BYO_RECIPE_KEY,
+  BYO_RECIPE_KEYS,
   DOUBLE_PERCENT,
   EMPTY_RECIPE_VERSION,
   EXTRA_PERCENT,
@@ -374,8 +374,9 @@ export interface RecipeEditIssue {
 }
 
 /**
- * Checks one recipe edit against the published menu. Pure. The recipe key is `byo` or an item
- * on the menu; each size is one of that item's sizes (any pizza size for `byo`); each
+ * Checks one recipe edit against the published menu. Pure. The recipe key is `byo`, `byo_pan` or
+ * an item on the menu; each size is one of that item's sizes (any pizza size for the two
+ * build-your-own recipes); each
  * ingredient is a topping on the menu or a plain base name; no ingredient twice.
  */
 export function validateRecipeEdit(
@@ -385,7 +386,7 @@ export function validateRecipeEdit(
 ): RecipeEditIssue[] {
   const issues: RecipeEditIssue[] = [];
   const item = menu.items.find((i) => i.id === recipeKey);
-  const byo = recipeKey === BYO_RECIPE_KEY;
+  const byo = BYO_RECIPE_KEYS.includes(recipeKey);
   if (!byo && item === undefined) {
     return [
       {
@@ -453,7 +454,8 @@ export interface ReplaceRecipeInput {
   recipeKey: string;
   expectedVersion: string;
   ingredients: readonly RecipeIngredientEdit[];
-  actorId: string;
+  /** Null when no staff member is signed in: `hub:setup ingredients` on the hub itself. */
+  actorId: string | null;
   deviceId?: string;
   requestId?: string;
 }

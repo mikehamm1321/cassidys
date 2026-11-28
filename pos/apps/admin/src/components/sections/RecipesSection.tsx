@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  BYO_PAN_RECIPE_KEY,
   BYO_RECIPE_KEY,
   EMPTY_RECIPE_VERSION,
   type MenuDocument,
@@ -80,6 +81,7 @@ export function RecipesSection(props: RecipesSectionProps) {
   const choices = useMemo(
     () => [
       { value: BYO_RECIPE_KEY, label: 'Build your own (base and each topping)' },
+      { value: BYO_PAN_RECIPE_KEY, label: 'Build your own, pan crust (each topping)' },
       ...[...doc.items]
         .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'PIZZA' ? -1 : 1))
         .map((i) => ({
@@ -89,11 +91,13 @@ export function RecipesSection(props: RecipesSectionProps) {
     ],
     [doc.items],
   );
-  const recipeKey = props.recipeKey ?? choices[1]?.value ?? BYO_RECIPE_KEY;
+  const recipeKey = props.recipeKey ?? choices[2]?.value ?? BYO_RECIPE_KEY;
   const recipeName =
     recipeKey === BYO_RECIPE_KEY
       ? 'Build your own'
-      : (doc.items.find((i) => i.id === recipeKey)?.name ?? recipeKey);
+      : recipeKey === BYO_PAN_RECIPE_KEY
+        ? 'Build your own, pan crust'
+        : (doc.items.find((i) => i.id === recipeKey)?.name ?? recipeKey);
   const sizes = useMemo(() => sizesFor(doc, recipeKey), [doc, recipeKey]);
 
   const openRecipe = useCallback((key: string, from: Map<string, RecipeAdminRecipe>) => {
@@ -265,6 +269,13 @@ export function RecipesSection(props: RecipesSectionProps) {
             <p className="help">
               Dough, Pizza Sauce and Cheese are the base of every build-your-own pizza. Every other
               row is the amount of that topping when it is added.
+            </p>
+          )}
+          {recipeKey === BYO_PAN_RECIPE_KEY && (
+            <p className="help">
+              The amount of each topping when it is added to a pan pizza. A topping with no amount
+              here uses its Build your own amount. The base (dough, sauce, cheese) always comes from
+              Build your own.
             </p>
           )}
           {sizes.length === 0 && (
