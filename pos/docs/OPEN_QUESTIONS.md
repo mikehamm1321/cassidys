@@ -1882,7 +1882,7 @@ the list's 5 / 4 / 3 / 2 oz, which matches his "a large has 4 oz pepperoni". Hea
 skipped: the menu sells no heart-shaped pizza. **Still open, ten toppings with no weight:**
 Chorizo, Bell Pepper, Garlic, Anchovies, Zucchini, White Onion, Red Onion, Seasoning, Strawberries,
 Cream Cheese. They print "?" until weights are entered (back office, Recipes, or another export).
-**Not on the practice hub yet:** the load needs his yes (it writes the hub's recipes).
+**Loaded on the practice hub on his yes, 2026-11-28** (after a backup).
 
 ## Q-116 — No ticket when an order is cancelled
 **The owner's note 4:** "no ticket should print out when an order is cancelled." **Built as he
