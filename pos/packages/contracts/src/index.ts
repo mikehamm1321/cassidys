@@ -54,6 +54,7 @@ export * from './report-customers';
 export * from './report-summary';
 export * from './report-delivery';
 export * from './report-exceptions';
+export * from './report-labor';
 export * from './item-availability';
 export * from './audit';
 export * from './recipe-portions';
