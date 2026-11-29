@@ -1970,3 +1970,18 @@ the order note?
 **The owner's note 1.** When a topping that was on the whole pizza is taken off one half, the
 builder says "Only the left half changed; Pepperoni stays on the right half." Staff-facing
 words written by the lead; his to change.
+
+## Q-127 to Q-130 — Reporting audit questions (answered 2026-11-29)
+From `docs/audits/REPORTING_AUDIT_2026-11-29.md` (asked there as R-Q1 to R-Q4). The owner wrote
+his answers into that file on 2026-11-29.
+
+- **Q-127 (R-Q1), ingredient variance.** Should the POS show theoretical ounces used from the
+  recipe weights? **Answer: "yes we want variance analysis in tandem with profitplus."** See
+  ADR-0020: theoretical usage in the POS, actual usage brought in from ProfitPlus, variance
+  between them. The import's CSV columns are a default until a ProfitPlus file is seen.
+- **Q-128 (R-Q2), refunds on the sales reports.** **Answer: on the day the refund was given**,
+  as the daily close does.
+- **Q-129 (R-Q3), labor target.** **Answer: 26%.** It is a setting, default 26%.
+- **Q-130 (R-Q4), late delivery.** **Answer: over 45 minutes** door to door (from sent to the
+  kitchen to delivered). It is a setting, default 45 minutes. The promised-time figures stay on
+  the Deliveries panel as a second measure.
