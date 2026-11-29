@@ -56,7 +56,10 @@
  *    `chunk-2345678901.js`, or that ends in `:line:col`).
  *
  * Known gaps: a person's name written as plain text with no key (`No customer Dana Smith`)
- * stays, as do spoken-style emails (`dana at gmail dot com`) and a note with no key.
+ * stays, as do spoken-style emails (`dana at gmail dot com`) and a note with no key. Two found
+ * on 2026-11-29 and left for their own fix: an email right after `Bearer ` loses only its
+ * local part (`Bearer dana@gmail.com` keeps `@gmail.com`), and a key whose value is itself a
+ * quoted key keeps the second value (`authorization:"pin":"1234"` keeps `1234`).
  *
  * Applying it twice changes nothing more: a rule never depends on whether digits or a marker
  * stand next to its match (both or neither protect it).
@@ -106,11 +109,18 @@ function apply(text: string, edits: readonly Edit[]): string {
 // ---- 1. secrets ---------------------------------------------------------------------------
 
 const KEYED_TOKEN = /(?<![A-Za-z_])(?:cpk_|sk_live_|rk_live_|sk_test_|rk_test_)[A-Za-z0-9_]+/g;
+// The token is never a scheme word followed by a space: in `Basic Bearer x`, `Bearer x` is the
+// pair to read. A token that only starts with one (`Bearer123abc`) is still a token.
 const AUTH_SCHEME =
-  /(?<![A-Za-z_])(Bearer|Basic)(?![A-Za-z])(\s{1,3})(?!\[)([A-Za-z0-9._~+/=-]{1,2000})/gi;
+  /(?<![A-Za-z_])(Bearer|Basic)(?![A-Za-z])(\s{1,3})(?!\[|(?:Bearer|Basic)\s)([A-Za-z0-9._~+/=-]{1,2000})/gi;
 const PIN_SPACED = /(?<![A-Za-z])(pin|PIN|Pin)(\s{1,3}|\s?#\s?)(\d{4,8})(?!\d)/g;
-/** A key and what joins it to its value; the value is read by hand (`valueEnd`). */
-const KEY_SEP = /(?<![A-Za-z_-])(["']?)([A-Za-z][\w-]{0,40})(["']?)(\s{0,3}[:=]\s{0,3})/g;
+/**
+ * A key and what joins it to its value; the value is read by hand (`valueEnd`). An opening
+ * quote is itself a boundary, so only a key without one must not follow a letter: whatever
+ * stands before a quote (a letter, or the `]` of a value a first pass removed) never changes
+ * whether the key counts as quoted, and a second pass reads the same keys as the first.
+ */
+const KEY_SEP = /(?:(["'])|(?<![A-Za-z_-]))([A-Za-z][\w-]{0,40})(["']?)(\s{0,3}[:=]\s{0,3})/g;
 const SECRET_KEY = /token|secret|passw|passcode|api[_-]?key|authorization|cookie/i;
 const PIN_KEY = /(?:^|[^A-Za-z])[pP]in(?![a-z])|[a-z]Pin(?![a-z])|PIN/;
 const ERROR_CLASS = /(?:Error|Exception)$/;
@@ -133,7 +143,42 @@ const PERSONAL_KEYS = new Set([
 const UNQUOTED_VALUE_STOP = charSet(' \t\r\n,;&"\'}])<>');
 const ALREADY_CLEAN = /^(?:\[(?:[a-z]+ )?removed\]|(?:Bearer|Basic)\b)/i;
 
-function authScheme(_m: string, scheme: string, space: string, token: string): string {
+const KEY_AFTER = /^\s{0,3}:/;
+/** The longest key KEY_SEP reads: `[A-Za-z][\w-]{0,40}`. */
+const KEY_MAX = 41;
+const SECRET_WORD_LOWER =
+  '(?:authorization|cookie|token|secret|password|passwd|passcode|api[_-]?key|pin)';
+const SECRET_WORD_UPPER =
+  '(?:Authorization|Cookie|Token|Secret|Password|Passwd|Passcode|Api[_-]?[Kk]ey|Pin|PIN|TOKEN)';
+/**
+ * A whole secret key name: the word alone (`cookie`, `PIN`), after a prefix ending in `-` or `_`
+ * (`x-device-token`, `staff_pin`), or camelCase after a lowercase prefix (`deviceToken`). Not a
+ * token that merely ends in one (`zk3tokvalcookie`).
+ */
+const KEY_NAME = new RegExp(
+  `^(?:(?:[A-Za-z][\\w-]{0,30}[_-])?(?:${SECRET_WORD_LOWER}|${SECRET_WORD_UPPER})|[a-z][a-z0-9]{0,30}${SECRET_WORD_UPPER})$`,
+);
+
+function authScheme(
+  m: string,
+  scheme: string,
+  space: string,
+  token: string,
+  offset: number,
+  whole: string,
+): string {
+  // `Bearer authorization: <secret>`: the "token" is a secret key, and the key rule after this
+  // one removes its value. Taking the key as the token would hide it from that rule.
+  // Only a whole key name counts (`Zk3tokvalcookie:` is a token followed by a colon), and only
+  // one short enough for KEY_SEP to read (1 + 40 characters), or no rule would take it.
+  if (
+    token.length <= KEY_MAX &&
+    KEY_NAME.test(token) &&
+    KEY_AFTER.test(whole.slice(offset + m.length, offset + m.length + 4)) &&
+    ((SECRET_KEY.test(token) && !ERROR_CLASS.test(token)) || PIN_KEY.test(token))
+  ) {
+    return m;
+  }
   const looksLikeToken =
     scheme.toLowerCase() === 'bearer' ||
     (token.length >= 8 && (/[\d=]/.test(token) || (/[a-z]/.test(token) && /[A-Z]/.test(token))));
@@ -178,10 +223,19 @@ function keyedValues(text: string): string {
     const end = valueEnd(text, p);
     if (end < 0) continue;
     const quote = text[p] === '"' || text[p] === "'" ? (text[p] ?? '') : '';
-    if (ALREADY_CLEAN.test(text.slice(p + quote.length, p + quote.length + 20))) continue;
+    const clean = ALREADY_CLEAN.exec(text.slice(p + quote.length, p + quote.length + 20));
+    if (clean !== null) {
+      // Move past the marker, and a closing quote right after it, but no further: the marker
+      // must not lend that quote to the next key (a second pass would read more than the
+      // first), and a secret later in the same value must still be read.
+      let after = p + quote.length + clean[0].length;
+      if (quote !== '' && text[after] === quote) after++;
+      KEY_SEP.lastIndex = Math.max(after, KEY_SEP.lastIndex);
+      continue;
+    }
+    KEY_SEP.lastIndex = Math.max(end, KEY_SEP.lastIndex);
     const closing = quote !== '' && end - 1 > p && text[end - 1] === quote ? quote : '';
     edits.push({ start: p, end, text: `${quote}${replacement}${closing}` });
-    KEY_SEP.lastIndex = Math.max(end, KEY_SEP.lastIndex);
   }
   return apply(text, edits);
 }
