@@ -364,3 +364,92 @@ audit) and the admin screen tests `report-overview.test.tsx` and `report-targets
 Owner questions, with the default built: an hour with labor but no sales is not listed as
 above target (it has no labor %); "up by 50%" fires at exactly 50%; the labor target is the
 owner's to change.
+
+## Drill-down and comparisons (2026-11-29)
+
+From the reporting audit (`docs/audits/REPORTING_AUDIT_2026-11-29.md`, G7 and G8, waves R5
+and R6) and the refunds of wave R1 (Q-128), now on screen. Card RPT-R56.
+
+**Refunds on screen.** The business summary shows **Refunds** and **Net after refunds** beside
+net sales, each against the dates compared with. Net sales stays the headline figure; under it
+the screen adds "Refunds $x" only when money was given back on these dates. Sales by day has
+Refunds and Net after refunds columns; Sales by employee has Net after refunds (the net of the
+orders a person took less the refunds they gave) when the hub sends it. The (i) beside Refunds
+reads "Money given back on these dates, whatever day the order was."
+
+**Compare with** (`&compare=` on `GET /v1/reports/summary` and `GET /v1/reports/trend`, and
+their CSV; `ComparedReportQuerySchema`). The date bar has a "Compare with" select, kept in the
+address (`&compare=weekday4`; the default leaves it out, and Back returns to the choice before):
+
+| Choice | `compare` | The dates compared with | The figure before |
+|---|---|---|---|
+| Days before | `previous` (default) | The same number of days just before | As before |
+| Same weekdays, last 4 weeks | `weekday4` | The same dates moved back 7, 14, 21 and 28 days (a range longer than a week moves by its length rounded up to whole weeks: 10 days by 14, 28, 42 and 56), so the weekdays match and nothing overlaps | The average of the weeks that had counted orders (a week with none, the shop shut, is left out): money rounded half up to the cent, counts to one decimal (`beforeTenths`: 2.3 orders), the average ticket and items per order from those weeks' totals |
+| Last year | `lastYear` | The same dates 52 weeks (364 days) back, so a Friday compares with a Friday, not the same calendar date | As before |
+
+Every report says what it compared with: `compare` (`mode`, the `ranges` with `hadSales`, and
+`used`, the weeks averaged), `previous` is the nearest of those ranges, and every delta label
+names it ("against the same weekday over the last 4 weeks (average of 3)", "against the same
+weekday last year, Fri 28 Nov 2025"). With no counted orders in any of the ranges the screen
+says "No earlier sales to compare", as before. On the trend, `previous.days` has one day for each
+chosen day (weekday4: each the average of the same weekday in the weeks used, with
+`ordersTenths`), and the totals are averaged on their own, so a day's rounding may differ from
+the total's by a cent. The CSV's "Orders before" column is the whole number. Only the summary's
+figures and the trend's sales follow the choice; the operations, service and customer
+comparisons stay the days just before.
+
+**Rolling average.** A trend of 14 days or more carries `rolling7NetCents` on each day: that
+day's net sales and the 6 days before it (days before the range included, a day with no orders
+as zero) divided by 7, rounded half up. The day chart draws it as a dark mark on each column,
+"7-day average" in the legend and the table. (The audit also named 30- and 90-day averages; not
+built.)
+
+**Drill-down** (`GET /v1/reports/orders?from&to&…`, `ReportDrillSchema`, `REPORTS_VIEW`, at
+most 366 days, one read-only snapshot on the reports' pool). The orders are the counted ones
+(`counted.ts`), narrowed by filters, each found exactly as the report it opens from finds it:
+
+| Filter | Matches | Opened from |
+|---|---|---|
+| `channel`, `type` | The order's channel and order type | Summary channel and order-type rows; the sales channel table (both) |
+| `employee` (`UNRECORDED`: a counter or phone order with nobody recorded) | Who took it, as the operations report: the first send's employee, else who started the order; website, phone assistant and marketplace orders have nobody | Sales by employee (a channel row opens by `channel`) |
+| `hour` (0 to 23) | The hour it was first sent, in the shop's time zone | Sales by hour; deliveries by hour (with `type=DELIVERY`) |
+| `kitchenHour` (0 to 23) | The hour it was fired, with a kitchen time | Kitchen time by hour |
+| `date` (inside the range, else 400) | One business date | Sales by day ("Show this day" sets the dates to it) |
+| `item` | A menu item id on any line | (for later screens) |
+| `zone` (`NONE`: no zone recorded) | The zone recorded with a delivery | Deliveries by zone |
+| `driver` | A delivery whose delivered stop was on this driver's trip | Deliveries by driver; Drivers (delivery times) |
+| `lateMinutes` | A delivery delivered more than N minutes after it was fired (door to door) | Late deliveries over 45 minutes ("Show them") |
+| `order` | One order | Order numbers on the late list and on the events to review |
+
+Rows: order id, number, business date, sent time, channel, type, who took it, net, refunds
+(given on these dates on that order), fulfillment and payment status. Never a customer's name,
+phone, address or note. At most 200, newest sent first, with `total` (all of them), `truncated`,
+and totals of net, refunds and net after refunds over every match. The counts and net add up to
+the figure clicked (tests hold the drill to the summary's channel and order-type rows, the
+delivery report's drivers, zones and totals, the service report's late deliveries and kitchen
+hours, the sales report's hours and the operations report's people). The refunds column need not
+add up to the summary's refunds: a refund given on these dates on an order of another day is on
+no row here. An order number from an event to review may not be listed: a cancelled order, or
+one of another business day, is not in the sales; the dialog says so.
+
+`DrillDialog.tsx`: a figure that opens its orders is a dotted-underlined button (its title says
+what it opens; 44 px). The list is a modal over the page: everything behind it inert, focus on
+Close, Tab and Shift+Tab stay inside, Escape or Close shuts it and gives focus back to the figure;
+44 px rows. On a trend day (a table cell, or a column chosen on the chart) it also offers "Show
+this day". There is no order screen in the back office (order history is in the POS, per
+customer; ORDER_HISTORY.md), so a row is the end of the drill.
+
+Tested in `packages/database/test/report-compare.test.ts` (the ranges, the rounding, a Friday
+against last year's Friday with a same-date and a day-before decoy, the weekday average with a
+shut week and a cancelled order in it, no earlier weeks, the rolling average; every number by
+hand), `packages/database/test/report-drill.test.ts` (each filter, the 200 cap, no customer
+field, the totals against the summary, delivery, service, sales and operations stores),
+`apps/api/test/report-drill-pg.test.ts` (the routes, managers only, the range and filter
+rules, `compare` on the summary, trend and its CSV) and `apps/admin/test/report-drill.test.tsx`
+(the dialog's keyboard under StrictMode, "Show this day", the figures that open it, the
+`compare` address, refunds on screen).
+
+Assumptions the owner may want to change: a week with no counted orders is left out of the
+4-week average (not counted as zero); a range longer than a week compares with whole-week
+blocks of its own length; last year means 52 weeks back, not the same calendar date; the
+rolling average counts a day with no orders as zero.

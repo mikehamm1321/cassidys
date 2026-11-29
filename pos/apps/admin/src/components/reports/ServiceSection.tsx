@@ -5,6 +5,7 @@ import { describeError } from '../../state/useMenuEditor';
 import { ColumnChart, Panel, Stat, minutesText, percentText } from './charts';
 import { CsvButton } from './CsvButton';
 import { Compared } from './Compared';
+import { DrillValue } from './DrillDialog';
 
 /** Seconds as the kit's minutes text ("12 min"); a missing figure as a dash. */
 const mins = (seconds: number | null) => minutesText(seconds === null ? null : seconds / 60);
@@ -129,7 +130,16 @@ function KitchenView({ report }: { report: ServiceReport }) {
                   {kitchen.byHour.map((h) => (
                     <tr key={h.hour}>
                       <td>{hourText(h.hour)}</td>
-                      <td className="num">{h.orders}</td>
+                      <td className="num">
+                        {/* RPT-R56: the orders fired in that hour with a kitchen time. */}
+                        <DrillValue
+                          title={`Kitchen times, orders fired at ${hourText(h.hour)}`}
+                          filters={{ kitchenHour: h.hour }}
+                          empty={h.orders === 0}
+                        >
+                          {h.orders}
+                        </DrillValue>
+                      </td>
                       <td className="num">{mins(h.medianSeconds)}</td>
                       <td className="num">{mins(h.p90Seconds)}</td>
                     </tr>
@@ -166,7 +176,19 @@ function DeliveryTimesView({ report }: { report: ServiceReport }) {
             label="Late deliveries"
             define="lateDeliveries"
             value={String(delivery.late)}
-            foot={`${percentText(delivery.lateBps)} took over ${mins(delivery.lateThresholdSeconds)}`}
+            foot={
+              <>
+                {`${percentText(delivery.lateBps)} took over ${mins(delivery.lateThresholdSeconds)}`}{' '}
+                <DrillValue
+                  title={`Deliveries over ${mins(delivery.lateThresholdSeconds)} door to door`}
+                  filters={{ lateMinutes: Math.round(delivery.lateThresholdSeconds / 60) }}
+                  empty={delivery.late === 0}
+                  fallback={null}
+                >
+                  Show them
+                </DrillValue>
+              </>
+            }
           />
           <Stat
             label="On the road"
@@ -226,7 +248,15 @@ function DeliveryTimesView({ report }: { report: ServiceReport }) {
                 {drivers.map((d) => (
                   <tr key={d.employeeId}>
                     <td>{d.name}</td>
-                    <td className="num">{d.deliveries}</td>
+                    <td className="num">
+                      <DrillValue
+                        title={`Deliveries by ${d.name}`}
+                        filters={{ driver: d.employeeId }}
+                        empty={d.deliveries === 0}
+                      >
+                        {d.deliveries}
+                      </DrillValue>
+                    </td>
                     <td className="num">{mins(d.roadMedianSeconds)}</td>
                     <td className="num">{mins(d.doorMedianSeconds)}</td>
                   </tr>

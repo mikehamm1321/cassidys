@@ -14,6 +14,7 @@ import { describeError } from '../../state/useMenuEditor';
 import { formatShopDateTime, getShopTime } from '../../model/shop-time';
 import { Panel, Stat, dollarsText } from './charts';
 import { HubCsvButton } from './LaborDetailSection';
+import { DrillValue } from './DrillDialog';
 
 /** Kinds that carry an amount (No Sale and approvals have none). */
 const HAS_AMOUNT = (kind: ExceptionKind) => kind !== 'NO_SALE' && kind !== 'MANAGER_OVERRIDE';
@@ -258,7 +259,16 @@ function EventRow({ x }: { x: ExceptionRow }) {
         {EXCEPTION_KIND_LABELS[x.kind]}
         {detail !== null && <span className="muted"> · {detail}</span>}
       </td>
-      <td className="num">{x.orderNumber === null ? '—' : `#${String(x.orderNumber)}`}</td>
+      <td className="num">
+        {/* RPT-R56: the order as the drill-down lists it (when it counts in these dates). */}
+        <DrillValue
+          title={x.orderNumber === null ? 'The order' : `Order #${String(x.orderNumber)}`}
+          filters={x.orderId === null ? {} : { order: x.orderId }}
+          empty={x.orderId === null || x.orderNumber === null}
+        >
+          {x.orderNumber === null ? '—' : `#${String(x.orderNumber)}`}
+        </DrillValue>
+      </td>
       <td>
         {x.employee.kind === 'EMPLOYEE' ? (
           x.employee.name

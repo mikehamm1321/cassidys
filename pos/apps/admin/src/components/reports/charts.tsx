@@ -1,6 +1,15 @@
-import { useId, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
+import type { ReportCompare, SummaryChange } from '@cassidys/contracts';
 import { cents as asCents, formatCents } from '@cassidys/domain';
 import { DEFINITIONS, type DefinitionKey } from './definitions';
+import { describeRange } from './dates';
 import './charts.css';
 
 /**
@@ -220,6 +229,8 @@ export interface ColumnPoint {
   value: number;
   /** The same point in the dates compared with (drawn as a grey column behind). */
   before?: number | undefined;
+  /** RPT-R56: a second series drawn as a short dark bar across the column (a rolling average). */
+  line?: number | undefined;
   /** The tip text: say the label and the figures in words. */
   tip: string;
 }
@@ -263,6 +274,8 @@ export function ColumnChart({
   legend,
   format = 'count',
   label = 'Chart',
+  lineLegend,
+  onChoose,
 }: {
   points: readonly ColumnPoint[];
   height?: number;
@@ -272,19 +285,37 @@ export function ColumnChart({
   format?: AxisFormat;
   /** Names the chart for screen readers and keyboard users. */
   label?: string;
+  /** RPT-R56: names the `line` series in the legend, e.g. "7-day average". */
+  lineLegend?: string | undefined;
+  /** RPT-R56: told which column was chosen (a tap, or the arrow keys). */
+  onChoose?: ((index: number) => void) | undefined;
 }) {
-  const max = Math.max(0, ...points.map((p) => Math.max(p.value, p.before ?? 0)));
+  const max = Math.max(0, ...points.map((p) => Math.max(p.value, p.before ?? 0, p.line ?? 0)));
   const { ticks, top } = niceAxis(max, format === 'money' ? 100 : 1);
   // With many columns, label every nth so the labels never collide.
   const every = Math.max(1, Math.ceil(points.length / 16));
   const nav = useTipNav(points.length);
   const shown = nav.active === undefined ? undefined : points[nav.active];
+  const chosen = nav.active;
+  useEffect(() => {
+    // Only when the chosen column changes (a new callback each render is not a new choice).
+    if (chosen !== undefined) onChoose?.(chosen);
+  }, [chosen]);
   return (
     <div className="rc-columns-wrap">
-      {legend !== undefined && (
+      {(legend !== undefined || lineLegend !== undefined) && (
         <p className="rc-legend" aria-hidden="true">
-          <span className="rc-key rc-key-now" /> {legend[0]}
-          <span className="rc-key rc-key-before" /> {legend[1]}
+          {legend !== undefined && (
+            <>
+              <span className="rc-key rc-key-now" /> {legend[0]}
+              <span className="rc-key rc-key-before" /> {legend[1]}
+            </>
+          )}
+          {lineLegend !== undefined && (
+            <>
+              <span className="rc-key-line" /> {lineLegend}
+            </>
+          )}
         </p>
       )}
       <div className="rc-plot" style={{ height: `${String(height)}px` }}>
@@ -334,6 +365,12 @@ export function ColumnChart({
                 className="rc-column-now"
                 style={{ height: `${String((p.value / top) * 100)}%` }}
               />
+              {p.line !== undefined && (
+                <span
+                  className="rc-column-line"
+                  style={{ bottom: `${String((p.line / top) * 100)}%` }}
+                />
+              )}
               {i % every === 0 && <span className="rc-column-label">{p.label}</span>}
             </div>
           ))}
@@ -483,4 +520,35 @@ export function dollarsText(cents: number): string {
 /** Basis points as "12.4%"; a missing figure as a dash. */
 export function percentText(bps: number | null): string {
   return bps === null ? '—' : `${(bps / 100).toFixed(1)}%`;
+}
+
+/**
+ * RPT-R56 (G8): what a report's figures were compared with, in words, for every delta label:
+ * "the day before", "the 7 days before", "the same weekday over the last 4 weeks (average of
+ * 3)", "the same weekday last year, Fri 28 Nov 2025". `days` is the length of the chosen range.
+ */
+export function comparedWithText(compare: ReportCompare | undefined, days: number): string {
+  const one = days === 1;
+  if (compare?.mode === 'weekday4') {
+    const what = one
+      ? 'the same weekday over the last 4 weeks'
+      : 'the same weekdays over the last 4 weeks';
+    return compare.used > 0 && compare.used < 4
+      ? `${what} (average of ${String(compare.used)})`
+      : what;
+  }
+  if (compare?.mode === 'lastYear') {
+    const range = compare.ranges[0];
+    const when = range === undefined ? '' : `, ${describeRange(range.from, range.to)}`;
+    return `${one ? 'the same weekday' : 'the same weekdays'} last year${when}`;
+  }
+  return one ? 'the day before' : `the ${String(days)} days before`;
+}
+
+/**
+ * RPT-R56: a count's earlier figure as text: "2.3" when it is an average of weeks (tenths),
+ * else the whole number.
+ */
+export function countBeforeText(c: SummaryChange): string {
+  return c.beforeTenths === undefined ? String(c.before) : (c.beforeTenths / 10).toFixed(1);
 }

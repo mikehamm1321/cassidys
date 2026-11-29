@@ -15,6 +15,10 @@ export const DEFINITIONS = {
     'Orders sent to the kitchen on these business dates. Cancelled orders and drafts are left out.',
   averageTicket: 'Net sales divided by orders, rounded to the nearest cent.',
   itemsPerOrder: 'Items on the order lines divided by orders, to two decimals.',
+  // RPT-R56: refunds on screen (Q-128) and what the figures are compared with.
+  netAfterRefunds: 'Net sales minus the money given back on these dates.',
+  compareWith:
+    'Days before: the same number of days just before. Last 4 weeks: the average of the same weekdays, a week with no sales left out. Last year: 52 weeks back, Friday against Friday.',
 
   // Sales
   byChannel:
@@ -70,7 +74,7 @@ export const DEFINITIONS = {
 
   // Loss prevention
   cancelledOrders: 'Orders cancelled after they were sent, as a share of sent orders.',
-  refunds: 'Money given back, counted on the day it was recorded.',
+  refunds: 'Money given back on these dates, whatever day the order was.',
   paymentsUndone: 'Payments taken off an order after they were recorded.',
   byEmployee:
     'Orders each person sent, and the cancellations, undone payments, refunds and No Sale presses they made.',

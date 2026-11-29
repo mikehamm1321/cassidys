@@ -12,6 +12,7 @@ import { describeError } from '../../state/useMenuEditor';
 import { dollars } from '../../model/money';
 import { InfoTip, tipEnd, useTipNav } from './charts';
 import type { DefinitionKey } from './definitions';
+import { DrillValue } from './DrillDialog';
 
 const CHANNEL: Record<string, string> = {
   COUNTER: 'Counter',
@@ -170,15 +171,30 @@ function SalesBy({ r }: { r: SalesReport }) {
             </tr>
           </thead>
           <tbody>
-            {r.channels.map((c) => (
-              <tr key={`${c.channel} ${c.fulfillmentType}`}>
-                <td>{CHANNEL[c.channel] ?? c.channel}</td>
-                <td>{ORDER_TYPE[c.fulfillmentType] ?? c.fulfillmentType}</td>
-                <td className="num">{c.orders}</td>
-                <td className="num">{dollars(c.netCents)}</td>
-                <td className="num">{dollars(c.averageCents)}</td>
-              </tr>
-            ))}
+            {r.channels.map((c) => {
+              // RPT-R56: the orders behind the row (channel and order type together).
+              const title = `${CHANNEL[c.channel] ?? c.channel} ${(
+                ORDER_TYPE[c.fulfillmentType] ?? c.fulfillmentType
+              ).toLowerCase()} orders`;
+              const filters = { channel: c.channel, type: c.fulfillmentType };
+              return (
+                <tr key={`${c.channel} ${c.fulfillmentType}`}>
+                  <td>{CHANNEL[c.channel] ?? c.channel}</td>
+                  <td>{ORDER_TYPE[c.fulfillmentType] ?? c.fulfillmentType}</td>
+                  <td className="num">
+                    <DrillValue title={title} filters={filters} empty={c.orders === 0}>
+                      {c.orders}
+                    </DrillValue>
+                  </td>
+                  <td className="num">
+                    <DrillValue title={title} filters={filters} empty={c.orders === 0}>
+                      {dollars(c.netCents)}
+                    </DrillValue>
+                  </td>
+                  <td className="num">{dollars(c.averageCents)}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </Section>
@@ -432,8 +448,25 @@ function HourlyChart({ r }: { r: SalesReport }) {
             {hours.map((h) => (
               <tr key={h.hour}>
                 <td>{hourLabel(h.hour)}</td>
-                <td className="num">{h.orders}</td>
-                <td className="num">{dollars(h.netCents)}</td>
+                {/* RPT-R56: the orders sent in that hour. */}
+                <td className="num">
+                  <DrillValue
+                    title={`Orders sent at ${hourLabel(h.hour)}`}
+                    filters={{ hour: h.hour }}
+                    empty={h.orders === 0}
+                  >
+                    {h.orders}
+                  </DrillValue>
+                </td>
+                <td className="num">
+                  <DrillValue
+                    title={`Orders sent at ${hourLabel(h.hour)}`}
+                    filters={{ hour: h.hour }}
+                    empty={h.orders === 0}
+                  >
+                    {dollars(h.netCents)}
+                  </DrillValue>
+                </td>
               </tr>
             ))}
           </tbody>

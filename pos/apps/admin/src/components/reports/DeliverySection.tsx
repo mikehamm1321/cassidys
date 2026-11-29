@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { DeliveryReport } from '@cassidys/contracts';
+import { DRILL_ZONE_NONE, type DeliveryReport, type ReportDrillFilters } from '@cassidys/contracts';
 import { getDeliveryReport } from '../../api/report-delivery';
 import { ApiError } from '../../api/menu-admin';
 import { describeError } from '../../state/useMenuEditor';
@@ -8,6 +8,7 @@ import { CsvButton } from './CsvButton';
 import { Panel, RankBars, Stat, dollarsText, minutesText, percentText } from './charts';
 import type { DefinitionKey } from './definitions';
 import { useSort } from './sort';
+import { DrillValue } from './DrillDialog';
 
 const BAND: Record<string, string> = {
   UNDER_1: 'Under 1 mile',
@@ -147,7 +148,17 @@ function DeliveryView({ r }: { r: DeliveryReport }) {
                   {r.late.map((l) => (
                     <tr key={l.orderId}>
                       <td>
-                        {l.displayNumber === null ? '—' : `#${String(l.displayNumber)}`}
+                        {/* RPT-R56: the order itself, as the drill-down lists it. */}
+                        <DrillValue
+                          title={
+                            l.displayNumber === null
+                              ? 'Late delivery'
+                              : `Order #${String(l.displayNumber)}`
+                          }
+                          filters={{ order: l.orderId }}
+                        >
+                          {l.displayNumber === null ? '—' : `#${String(l.displayNumber)}`}
+                        </DrillValue>
                         {r.from !== r.to && <span className="muted"> {l.businessDate}</span>}
                       </td>
                       <td className="num">{clock(l.promisedAt, r.timeZone)}</td>
@@ -173,7 +184,15 @@ function DeliveryView({ r }: { r: DeliveryReport }) {
             <tbody>
               {r.hours.length === 0 && <EmptyRow columns={5} text="No deliveries by hour." />}
               {r.hours.map((h) => (
-                <GroupRow key={h.hour} label={hourText(h.hour)} g={h} />
+                <GroupRow
+                  key={h.hour}
+                  label={hourText(h.hour)}
+                  g={h}
+                  drill={{
+                    title: `Deliveries sent at ${hourText(h.hour)}`,
+                    filters: { type: 'DELIVERY', hour: h.hour },
+                  }}
+                />
               ))}
             </tbody>
           </Table>
@@ -232,6 +251,7 @@ function GroupRow({
   label,
   extra,
   g,
+  drill,
 }: {
   label: string;
   extra?: string;
@@ -241,13 +261,23 @@ function GroupRow({
     onTimeBps: number | null;
     doorAverageSeconds: number | null;
   };
+  /** RPT-R56: the deliveries and sales open the orders behind them. */
+  drill?: { title: string; filters: ReportDrillFilters };
 }) {
+  const value = (text: ReactNode) =>
+    drill === undefined ? (
+      text
+    ) : (
+      <DrillValue title={drill.title} filters={drill.filters} empty={g.deliveries === 0}>
+        {text}
+      </DrillValue>
+    );
   return (
     <tr>
       <td>{label}</td>
       {extra !== undefined && <td className="num">{extra}</td>}
-      <td className="num">{g.deliveries}</td>
-      <td className="num">{dollarsText(g.netCents)}</td>
+      <td className="num">{value(g.deliveries)}</td>
+      <td className="num">{value(dollarsText(g.netCents))}</td>
       <td className="num">{onTime(g.onTimeBps)}</td>
       <td className="num">{mins(g.doorAverageSeconds)}</td>
     </tr>
@@ -335,7 +365,15 @@ function Drivers({ r, actions }: { r: DeliveryReport; actions: ReactNode }) {
         {sorted.map((d) => (
           <tr key={d.employeeId}>
             <td>{d.name}</td>
-            <td className="num">{d.deliveries}</td>
+            <td className="num">
+              <DrillValue
+                title={`Deliveries by ${d.name}`}
+                filters={{ driver: d.employeeId }}
+                empty={d.deliveries === 0}
+              >
+                {d.deliveries}
+              </DrillValue>
+            </td>
             <td className="num">{d.runs}</td>
             <td className="num">{(d.stopsPerRunHundredths / 100).toFixed(2)}</td>
             <td className="num">{mins(d.roadAverageSeconds)}</td>
@@ -398,7 +436,17 @@ function Zones({ r, actions }: { r: DeliveryReport; actions: ReactNode }) {
       <tbody>
         {r.zones.length === 0 && <EmptyRow columns={6} text="No zones to show." />}
         {sorted.map((z) => (
-          <GroupRow key={z.zoneId ?? 'none'} label={z.name} extra={dollarsText(z.feeCents)} g={z} />
+          <GroupRow
+            key={z.zoneId ?? 'none'}
+            label={z.name}
+            extra={dollarsText(z.feeCents)}
+            g={z}
+            drill={{
+              title:
+                z.zoneId === null ? 'Deliveries with no zone recorded' : `Deliveries in ${z.name}`,
+              filters: { zone: z.zoneId ?? DRILL_ZONE_NONE },
+            }}
+          />
         ))}
       </tbody>
       {r.zones.length > 0 && (

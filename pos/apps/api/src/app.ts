@@ -116,6 +116,7 @@ import { reportExceptionsRoutes } from './routes/report-exceptions';
 import { reportLaborRoutes } from './routes/report-labor';
 import { reportUsageRoutes } from './routes/report-usage';
 import { reportOverviewRoutes } from './routes/report-overview';
+import { reportDrillRoutes } from './routes/report-drill';
 import { itemAvailabilityRoutes } from './routes/item-availability';
 import { auditRoutes } from './routes/audit';
 
@@ -980,6 +981,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(reportLaborRoutes, { prefix: '/v1' });
   void app.register(reportUsageRoutes, { prefix: '/v1' });
   void app.register(reportOverviewRoutes, { prefix: '/v1' });
+  void app.register(reportDrillRoutes, { prefix: '/v1' });
   void app.register(itemAvailabilityRoutes, { prefix: '/v1' });
   void app.register(auditRoutes, { prefix: '/v1' });
   void app.register(supportRoutes, { prefix: '/v1' });

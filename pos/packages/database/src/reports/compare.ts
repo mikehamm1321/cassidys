@@ -1,6 +1,7 @@
 import type {
   CustomersReport,
   OperationsReport,
+  ReportCompareMode,
   ReportComparison,
   ServiceReport,
   SummaryChange,
@@ -9,6 +10,82 @@ import { businessDates } from './dates';
 import { compareFigure } from './summary';
 
 const DAY_MS = 86_400_000;
+/** RPT-R56: 52 weeks, so a Friday compares with a Friday. */
+const LAST_YEAR_DAYS = 364;
+/** RPT-R56: how many earlier weeks the weekday comparison averages. */
+export const WEEKDAY_WEEKS = 4;
+
+interface DateRange {
+  from: string;
+  to: string;
+}
+
+/** The range moved by whole days (negative: earlier). */
+export function shiftRange(range: DateRange, days: number): DateRange {
+  const shift = (date: string) =>
+    new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+  return { from: shift(range.from), to: shift(range.to) };
+}
+
+/**
+ * RPT-R56 (G8): the dates a range is compared with, nearest first.
+ * - previous: the same number of days just before (one range).
+ * - lastYear: the same dates moved back 52 weeks (364 days), so the weekdays match.
+ * - weekday4: the 4 earlier periods with the same weekdays: moved back by the range's length
+ *   rounded up to whole weeks (7 for up to a week, 14 for 8 to 14 days…), 1 to 4 times, so
+ *   they never overlap the range or each other.
+ */
+export function compareRangesOf(range: DateRange, mode: ReportCompareMode): DateRange[] {
+  const length = businessDates(range.from, range.to).length;
+  if (mode === 'lastYear') return [shiftRange(range, -LAST_YEAR_DAYS)];
+  if (mode === 'weekday4') {
+    const step = Math.max(1, Math.ceil(length / 7)) * 7;
+    return Array.from({ length: WEEKDAY_WEEKS }, (_, i) => shiftRange(range, -step * (i + 1)));
+  }
+  return [previousRangeOf(range)];
+}
+
+/** a / b rounded half away from zero, in integers (b > 0), as the reports round. */
+function roundHalfUp(a: number, b: number): number {
+  const q = Math.floor(Math.abs(a) / b);
+  const r = Math.abs(a) - q * b;
+  const rounded = 2 * r >= b ? q + 1 : q;
+  return a < 0 ? -rounded : rounded;
+}
+
+/** The average of some whole numbers (cents), rounded half up; 0 with none. */
+export function averageHalfUp(values: readonly number[]): number {
+  if (values.length === 0) return 0;
+  return roundHalfUp(
+    values.reduce((s, v) => s + v, 0),
+    values.length,
+  );
+}
+
+/** The average of some counts in tenths (10.25 orders is 103), rounded half up; 0 with none. */
+export function averageTenths(values: readonly number[]): number {
+  if (values.length === 0) return 0;
+  return roundHalfUp(values.reduce((s, v) => s + v, 0) * 10, values.length);
+}
+
+/**
+ * A count against an average in tenths (weekday4): `before` and `change` in whole numbers
+ * (the average rounded half up) as before, the tenths beside them, and the percent taken
+ * against the tenths.
+ */
+export function compareCountTenths(now: number, beforeTenths: number): SummaryChange {
+  const before = roundHalfUp(beforeTenths, 10);
+  const changeTenths = now * 10 - beforeTenths;
+  return {
+    now,
+    before,
+    change: now - before,
+    changeBps:
+      beforeTenths === 0 ? null : roundHalfUp(changeTenths * 10_000, Math.abs(beforeTenths)),
+    beforeTenths,
+    changeTenths,
+  };
+}
 
 /** The same number of days, ending the day before `from` (as the summary and trend use). */
 export function previousRangeOf(range: { from: string; to: string }): { from: string; to: string } {

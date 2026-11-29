@@ -12,7 +12,17 @@ import { OverviewNeedsALook } from './reports/OverviewNeedsALook';
 import { UsageSection } from './reports/UsageSection';
 import { describeRange, presetsFor } from './reports/dates';
 import { tabsFor, useReportsLocation, type ReportTabKey } from './reports/tabs';
-import { useRef, useSyncExternalStore, type KeyboardEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from 'react';
+import type { ReportCompareMode } from '@cassidys/contracts';
+import { DrillHost } from './reports/DrillDialog';
+import { InfoTip } from './reports/charts';
 import { useIsFetching, useQueryClient, type Query, type QueryClient } from '@tanstack/react-query';
 import { businessDate, useShopTime } from '../api/reports';
 import { formatCutoff, formatShopTime } from '../model/shop-time';
@@ -36,6 +46,49 @@ const REPORT_QUERIES = new Set([
   'overview-report',
   'usage-report',
 ]);
+
+/** RPT-R56 (G8): the date bar's "Compare with" choices, in the order they show. */
+export const COMPARE_CHOICES: readonly { mode: ReportCompareMode; label: string }[] = [
+  { mode: 'previous', label: 'Days before' },
+  { mode: 'weekday4', label: 'Same weekdays, last 4 weeks' },
+  { mode: 'lastYear', label: 'Last year' },
+];
+
+function readCompare(): ReportCompareMode {
+  const value = new URLSearchParams(window.location.search).get('compare');
+  return COMPARE_CHOICES.find((c) => c.mode === value)?.mode ?? 'previous';
+}
+
+/**
+ * The comparison in the address bar (`&compare=weekday4`), beside the tab and dates; the days
+ * before (the default) leaves it out. A choice is a step in the browser's history, as a
+ * quick range is, and Back returns to the one before.
+ */
+function useCompare(): [ReportCompareMode, (mode: ReportCompareMode) => void] {
+  const [mode, setMode] = useState(readCompare);
+  useEffect(() => {
+    const onPop = () => {
+      setMode(readCompare());
+    };
+    window.addEventListener('popstate', onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+    };
+  }, []);
+  const choose = useCallback((next: ReportCompareMode) => {
+    const q = new URLSearchParams(window.location.search);
+    if (next === 'previous') q.delete('compare');
+    else q.set('compare', next);
+    const query = q.toString();
+    window.history.pushState(
+      null,
+      '',
+      `${window.location.pathname}${query === '' ? '' : `?${query}`}${window.location.hash}`,
+    );
+    setMode(next);
+  }, []);
+  return [mode, choose];
+}
 
 const isReportQuery = (query: Query, from: string, to: string) =>
   REPORT_QUERIES.has(String(query.queryKey[0])) &&
@@ -74,6 +127,7 @@ export function ReportsTab({
   const shop = useShopTime();
   const today = businessDate(now(), shop);
   const [where, go] = useReportsLocation();
+  const [compare, setCompare] = useCompare();
   // Until someone picks dates, the range follows today (it can move once the hub answers).
   const from = where.from ?? where.to ?? today;
   const to = where.to ?? where.from ?? today;
@@ -117,6 +171,10 @@ export function ReportsTab({
   };
   const setDates = (range: { from: string; to: string }, mode: 'push' | 'replace') => {
     go({ tab: where.tab, from: range.from, to: range.to }, mode);
+  };
+  // RPT-R56: "Show this day" from a trend day sets both dates to it.
+  const showDay = (day: string) => {
+    setDates({ from: day, to: day }, 'push');
   };
 
   return (
@@ -184,6 +242,23 @@ export function ReportsTab({
                 />
               </label>
             </div>
+            {/* RPT-R56: what the summary and the trend compare these dates with. */}
+            <label className="reports-date reports-compare">
+              Compare with
+              <select
+                value={compare}
+                onChange={(e) => {
+                  setCompare(e.target.value as ReportCompareMode);
+                }}
+              >
+                {COMPARE_CHOICES.map((c) => (
+                  <option key={c.mode} value={c.mode}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <InfoTip term="Compare with" define="compareWith" />
           </div>
           <div className="reports-when">
             <p className="reports-words" aria-live="polite">
@@ -257,14 +332,18 @@ export function ReportsTab({
           aria-labelledby={`reports-tab-${tab}`}
         >
           <JumpNav within={panelRef} />
-          <TabBody
-            tab={tab}
-            from={from}
-            to={to}
-            today={today}
-            showLabor={showLabor}
-            showTime={showTime}
-          />
+          {/* RPT-R56: a count or amount opens the orders behind it, for the same dates. */}
+          <DrillHost from={from} to={to} onShowDay={showDay}>
+            <TabBody
+              tab={tab}
+              from={from}
+              to={to}
+              today={today}
+              showLabor={showLabor}
+              showTime={showTime}
+              compare={compare}
+            />
+          </DrillHost>
         </div>
       )}
     </section>
@@ -282,6 +361,7 @@ function TabBody({
   today,
   showLabor,
   showTime,
+  compare,
 }: {
   tab: ReportTabKey;
   from: string;
@@ -289,12 +369,13 @@ function TabBody({
   today: string;
   showLabor: boolean;
   showTime: boolean;
+  compare: ReportCompareMode;
 }) {
   switch (tab) {
     case 'overview':
       return (
         <>
-          <SummarySection from={from} to={to} part="overview" />
+          <SummarySection from={from} to={to} part="overview" compare={compare} />
           <OverviewNeedsALook from={from} to={to} />
         </>
       );
@@ -302,7 +383,7 @@ function TabBody({
       return (
         <>
           <SummarySection from={from} to={to} part="sales" />
-          <TrendSection from={from} to={to} part="sales" />
+          <TrendSection from={from} to={to} part="sales" compare={compare} />
           <SalesReportSection from={from} to={to} part="sales" />
         </>
       );

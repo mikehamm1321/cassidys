@@ -1,16 +1,27 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type {
+  ReportCompareMode,
   SummaryChange,
   SummaryItemRow,
   SummaryReport,
   SummaryReportSection,
 } from '@cassidys/contracts';
-import { getSummaryCsv, getSummaryReport } from '../../api/report-summary';
+import { getSummaryCsv } from '../../api/report-summary';
+import { getComparedSummary } from '../../api/report-drill';
 import { saveCsv } from '../../api/reports';
 import { ApiError } from '../../api/menu-admin';
 import { describeError } from '../../state/useMenuEditor';
-import { Delta, Panel, Stat, dollarsText, percentText } from './charts';
+import {
+  Delta,
+  Panel,
+  Stat,
+  comparedWithText,
+  countBeforeText,
+  dollarsText,
+  percentText,
+} from './charts';
+import { DrillValue } from './DrillDialog';
 import type { DefinitionKey } from './definitions';
 import { useSort } from './sort';
 import './trend.css';
@@ -65,14 +76,19 @@ export function SummarySection({
   from,
   to,
   part = 'overview',
+  compare = 'previous',
 }: {
   from: string;
   to: string;
   part?: SummaryPart;
+  /** RPT-R56: what the figures are compared with (the Overview's date bar choice). */
+  compare?: ReportCompareMode;
 }) {
+  // Only the figures depend on the comparison; the tables share the plain report.
+  const mode = part === 'overview' ? compare : 'previous';
   const summary = useQuery({
-    queryKey: ['summary-report', from, to],
-    queryFn: () => getSummaryReport(from, to),
+    queryKey: ['summary-report', from, to, mode],
+    queryFn: () => getComparedSummary(from, to, mode),
     retry: false,
   });
   if (summary.isPending) return <p className="loading">Loading the business summary…</p>;
@@ -86,7 +102,7 @@ export function SummarySection({
   }
   const r = summary.data;
   const days = Math.round((Date.parse(r.to) - Date.parse(r.from)) / 86_400_000) + 1;
-  const before = days === 1 ? 'the day before' : `the ${String(days)} days before`;
+  const before = comparedWithText(r.compare, days);
   if (part === 'sales')
     return r.totals.orders === 0 ? null : (
       <div className="summary">
@@ -128,8 +144,10 @@ export function SummarySection({
 
 function Figures({ r, before }: { r: SummaryReport; before: string }) {
   const f = r.figures;
+  const refunds = f.refundCents?.now ?? 0;
   // The first row (net sales, orders, average ticket) is larger; the list keeps the order
-  // screen readers meet, and the larger three are drawn first (CSS order).
+  // screen readers meet, and the larger three are drawn first (CSS order). Refunds and net
+  // after refunds (wave R1, Q-128) follow net sales, when the hub sends them.
   const rows: {
     label: string;
     c: SummaryChange;
@@ -137,8 +155,39 @@ function Figures({ r, before }: { r: SummaryReport; before: string }) {
     define: DefinitionKey;
     lead?: boolean;
     goodWhenUp?: boolean;
+    count?: boolean;
+    note?: string;
   }[] = [
-    { label: 'Net sales', c: f.netCents, text: dollarsText, define: 'netSales', lead: true },
+    {
+      label: 'Net sales',
+      c: f.netCents,
+      text: dollarsText,
+      define: 'netSales',
+      lead: true,
+      // The headline keeps net sales; the money given back is named under it when there is some.
+      ...(refunds > 0 ? { note: `Refunds ${dollarsText(refunds)}` } : {}),
+    },
+    ...(f.refundCents === undefined
+      ? []
+      : [
+          {
+            label: 'Refunds',
+            c: f.refundCents,
+            text: dollarsText,
+            define: 'refunds' as const,
+            goodWhenUp: false,
+          },
+        ]),
+    ...(f.netAfterRefundsCents === undefined
+      ? []
+      : [
+          {
+            label: 'Net after refunds',
+            c: f.netAfterRefundsCents,
+            text: dollarsText,
+            define: 'netAfterRefunds' as const,
+          },
+        ]),
     { label: 'Gross sales', c: f.grossCents, text: dollarsText, define: 'grossSales' },
     {
       label: 'Discounts',
@@ -149,7 +198,7 @@ function Figures({ r, before }: { r: SummaryReport; before: string }) {
     },
     { label: 'Tax', c: f.taxCents, text: dollarsText, define: 'tax' },
     { label: 'Delivery fees', c: f.deliveryFeeCents, text: dollarsText, define: 'deliveryFees' },
-    { label: 'Orders', c: f.orders, text: String, define: 'orders', lead: true },
+    { label: 'Orders', c: f.orders, text: String, define: 'orders', lead: true, count: true },
     {
       label: 'Average ticket',
       c: f.averageTicketCents,
@@ -166,31 +215,49 @@ function Figures({ r, before }: { r: SummaryReport; before: string }) {
   ];
   return (
     <dl className="rc-kpis summary-figures" aria-label="The day's sales">
-      {rows.map((row) => (
-        <Stat
-          key={row.label}
-          label={row.label}
-          define={row.define}
-          lead={row.lead === true}
-          value={row.text(row.c.now)}
-          foot={
-            r.hadPreviousSales ? (
-              <>
-                <Delta
-                  now={row.c.now}
-                  before={row.c.before}
-                  goodWhenUp={row.goodWhenUp ?? true}
-                  label={`against ${before}`}
-                />
-                <br />
-                <span className="muted">
-                  {signed(row.c.change, row.text)} against {row.text(row.c.before)} {before}
-                </span>
-              </>
-            ) : undefined
-          }
-        />
-      ))}
+      {rows.map((row) => {
+        // A count against an average of weeks is a decimal (2.3 orders): in tenths.
+        const tenths = row.count === true && row.c.beforeTenths !== undefined;
+        const beforeText = row.count === true ? countBeforeText(row.c) : row.text(row.c.before);
+        const changeText = tenths
+          ? signed(row.c.changeTenths ?? 0, (n) => (n / 10).toFixed(1))
+          : signed(row.c.change, row.text);
+        return (
+          <Stat
+            key={row.label}
+            label={row.label}
+            define={row.define}
+            lead={row.lead === true}
+            value={row.text(row.c.now)}
+            foot={
+              r.hadPreviousSales || row.note !== undefined ? (
+                <>
+                  {row.note !== undefined && (
+                    <>
+                      <span className="summary-refunds">{row.note}</span>
+                      {r.hadPreviousSales && <br />}
+                    </>
+                  )}
+                  {r.hadPreviousSales && (
+                    <>
+                      <Delta
+                        now={tenths ? row.c.now * 10 : row.c.now}
+                        before={tenths ? (row.c.beforeTenths ?? 0) : row.c.before}
+                        goodWhenUp={row.goodWhenUp ?? true}
+                        label={`against ${before}`}
+                      />
+                      <br />
+                      <span className="muted">
+                        {changeText} against {beforeText} {before}
+                      </span>
+                    </>
+                  )}
+                </>
+              ) : undefined
+            }
+          />
+        );
+      })}
     </dl>
   );
 }
@@ -206,6 +273,37 @@ function ShareCell({ bps }: { bps: number }) {
       />
       <span className="reports-share-value">{percentText(bps)}</span>
     </td>
+  );
+}
+
+/**
+ * RPT-R56: a row's orders and net sales, each opening the orders behind them (the same list:
+ * its count is the orders, its total the net).
+ */
+function DrillCells({
+  title,
+  filters,
+  orders,
+  netCents,
+}: {
+  title: string;
+  filters: Parameters<typeof DrillValue>[0]['filters'];
+  orders: number;
+  netCents: number;
+}) {
+  return (
+    <>
+      <td className="num">
+        <DrillValue title={title} filters={filters} empty={orders === 0}>
+          {orders}
+        </DrillValue>
+      </td>
+      <td className="num">
+        <DrillValue title={title} filters={filters} empty={orders === 0}>
+          {dollarsText(netCents)}
+        </DrillValue>
+      </td>
+    </>
   );
 }
 
@@ -267,8 +365,12 @@ function Channels({ r }: { r: SummaryReport }) {
         {sorted.map((c) => (
           <tr key={c.channel}>
             <td>{CHANNEL[c.channel] ?? c.channel}</td>
-            <td className="num">{c.orders}</td>
-            <td className="num">{dollarsText(c.netCents)}</td>
+            <DrillCells
+              title={`${CHANNEL[c.channel] ?? c.channel} orders`}
+              filters={{ channel: c.channel }}
+              orders={c.orders}
+              netCents={c.netCents}
+            />
             <ShareCell bps={c.shareBps} />
             <td className="num">{c.orders === 0 ? '—' : dollarsText(c.averageCents)}</td>
           </tr>
@@ -307,8 +409,12 @@ function OrderTypes({ r }: { r: SummaryReport }) {
         {sorted.map((c) => (
           <tr key={c.fulfillmentType}>
             <td>{ORDER_TYPE[c.fulfillmentType] ?? c.fulfillmentType}</td>
-            <td className="num">{c.orders}</td>
-            <td className="num">{dollarsText(c.netCents)}</td>
+            <DrillCells
+              title={`${ORDER_TYPE[c.fulfillmentType] ?? c.fulfillmentType} orders`}
+              filters={{ type: c.fulfillmentType }}
+              orders={c.orders}
+              netCents={c.netCents}
+            />
             <ShareCell bps={c.shareBps} />
             <td className="num">{c.orders === 0 ? '—' : dollarsText(c.averageCents)}</td>
           </tr>

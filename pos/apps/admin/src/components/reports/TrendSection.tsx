@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { TrendReport, TrendTopping } from '@cassidys/contracts';
-import { getTrendReport } from '../../api/report-trend';
+import type { ReportCompareMode, TrendDay, TrendReport, TrendTopping } from '@cassidys/contracts';
+import { getComparedTrend } from '../../api/report-drill';
 import { ApiError } from '../../api/menu-admin';
 import { describeError } from '../../state/useMenuEditor';
 import {
@@ -10,10 +11,12 @@ import {
   Panel,
   RankBars,
   Stat,
+  comparedWithText,
   dollarsText,
   percentText,
   type RankRow,
 } from './charts';
+import { DrillValue, useDrill, useShowDay } from './DrillDialog';
 import './trend.css';
 import { CsvButton } from './CsvButton';
 
@@ -49,6 +52,13 @@ const longDay = (date: string) =>
 const timesText = (hundredths: number) =>
   (hundredths / 100).toFixed(2).replace(/\.?0+$/, '') || '0';
 const averageOf = (net: number, orders: number) => (orders === 0 ? 0 : Math.round(net / orders));
+/** RPT-R56: the rolling average line shows from 14 days (the hub sends it from then). */
+const ROLLING_FROM_DAYS = 14;
+/** A count of orders, with one decimal when it is an average of weeks (tenths). */
+const ordersBefore = (d: Pick<TrendDay, 'orders' | 'ordersTenths'>) =>
+  d.ordersTenths === undefined
+    ? ordersText(d.orders)
+    : `${(d.ordersTenths / 10).toFixed(1)} orders`;
 
 /**
  * Wave 10: how sales moved against the same number of days just before, what sells, and
@@ -59,15 +69,19 @@ export function TrendSection({
   from,
   to,
   part,
+  compare = 'previous',
 }: {
   from: string;
   to: string;
   /** The Sales tab shows the sales against the days before and when it is busy; the Menu tab what sells. */
   part: 'sales' | 'menu';
+  /** RPT-R56: what the sales are compared with (the date bar's choice; the Menu tab needs none). */
+  compare?: ReportCompareMode;
 }) {
+  const mode = part === 'sales' ? compare : 'previous';
   const trend = useQuery({
-    queryKey: ['trend-report', from, to],
-    queryFn: () => getTrendReport(from, to),
+    queryKey: ['trend-report', from, to, mode],
+    queryFn: () => getComparedTrend(from, to, mode),
     retry: false,
   });
   if (trend.isPending) return <p className="loading">Loading trends…</p>;
@@ -81,8 +95,7 @@ export function TrendSection({
   }
   const r = trend.data;
   if (r.totals.orders === 0) return null;
-  const before =
-    r.days.length === 1 ? 'the day before' : `the ${String(r.days.length)} days before`;
+  const before = comparedWithText(r.compare, r.days.length);
   if (part === 'menu')
     return (
       <div className="rc-pair">
@@ -113,7 +126,13 @@ function Headline({ r, before }: { r: TrendReport; before: string }) {
     </>
   );
   const avg = averageOf(now.netCents, now.orders);
-  const avgBefore = averageOf(then.netCents, then.orders);
+  // Against an average of weeks the orders are tenths: the average ticket uses them.
+  const avgBefore =
+    then.ordersTenths === undefined
+      ? averageOf(then.netCents, then.orders)
+      : averageOf(then.netCents * 10, then.ordersTenths);
+  const ordersNow = then.ordersTenths === undefined ? now.orders : now.orders * 10;
+  const ordersThen = then.ordersTenths ?? then.orders;
   return (
     <dl className="reports-totals" aria-label="Against the dates before">
       <Stat
@@ -126,7 +145,7 @@ function Headline({ r, before }: { r: TrendReport; before: string }) {
         label="Orders"
         define="orders"
         value={String(now.orders)}
-        foot={foot(now.orders, then.orders, ordersText(then.orders))}
+        foot={foot(ordersNow, ordersThen, ordersBefore(then))}
       />
       <Stat
         label="Average ticket"
@@ -140,6 +159,16 @@ function Headline({ r, before }: { r: TrendReport; before: string }) {
 
 function ByDay({ r, before }: { r: TrendReport; before: string }) {
   const rows = r.days.map((d, i) => ({ now: d, then: r.previous.days[i] }));
+  const rolling =
+    r.days.length >= ROLLING_FROM_DAYS && r.days.some((d) => d.rolling7NetCents !== undefined);
+  const drill = useDrill();
+  const showDay = useShowDay();
+  const [picked, setPicked] = useState<number | undefined>(undefined);
+  const chosen = picked === undefined ? undefined : rows[picked]?.now;
+  const thenText = (then: TrendDay | undefined) =>
+    then === undefined
+      ? ''
+      : ` (${then.ordersTenths === undefined ? longDay(then.date) : capitalise(before)}: ${dollarsText(then.netCents)})`;
   return (
     <Panel
       id="trend-by-day"
@@ -148,21 +177,62 @@ function ByDay({ r, before }: { r: TrendReport; before: string }) {
       actions={
         <CsvButton report="trend" file="days" title="Sales by day" from={r.from} to={r.to} />
       }
-      note={`Net sales each business day, beside the same day of ${before} in grey.`}
+      note={`Net sales each business day, beside the same day of ${before} in grey.${
+        rolling ? ' The dark mark is the 7-day average.' : ''
+      }`}
     >
       <ColumnChart
         label="Net sales by day"
         format="money"
         legend={['These dates', capitalise(before)]}
+        lineLegend={rolling ? '7-day average' : undefined}
+        onChoose={drill === undefined ? undefined : setPicked}
         points={rows.map(({ now, then }) => ({
           label: shortDay(now.date),
           value: now.netCents,
           before: then?.netCents,
-          tip: `${longDay(now.date)} · ${ordersText(now.orders)} · ${dollarsText(now.netCents)}${
-            then === undefined ? '' : ` (${longDay(then.date)}: ${dollarsText(then.netCents)})`
+          line: rolling ? now.rolling7NetCents : undefined,
+          tip: `${longDay(now.date)} · ${ordersText(now.orders)} · ${dollarsText(now.netCents)}${thenText(then)}${
+            rolling && now.rolling7NetCents !== undefined
+              ? ` · 7-day average ${dollarsText(now.rolling7NetCents)}`
+              : ''
           }`,
         }))}
       />
+      {chosen !== undefined && drill !== undefined && (
+        <div
+          className="trend-picked"
+          role="group"
+          aria-label={`Chosen day: ${longDay(chosen.date)}`}
+        >
+          <span>{longDay(chosen.date)}</span>
+          <button
+            type="button"
+            className="btn btn-small"
+            disabled={chosen.orders === 0}
+            onClick={() => {
+              drill({
+                title: `Orders on ${longDay(chosen.date)}`,
+                filters: { date: chosen.date },
+                day: chosen.date,
+              });
+            }}
+          >
+            Show its {ordersText(chosen.orders)}
+          </button>
+          {showDay !== undefined && (
+            <button
+              type="button"
+              className="btn btn-small"
+              onClick={() => {
+                showDay(chosen.date);
+              }}
+            >
+              Show this day
+            </button>
+          )}
+        </div>
+      )}
       <details className="trend-details">
         <summary>Show the numbers</summary>
         <div className="table-scroll">
@@ -176,6 +246,17 @@ function ByDay({ r, before }: { r: TrendReport; before: string }) {
                 <th scope="col" className="num">
                   Net sales
                 </th>
+                <th scope="col" className="num">
+                  Refunds
+                </th>
+                <th scope="col" className="num">
+                  Net after refunds
+                </th>
+                {rolling && (
+                  <th scope="col" className="num">
+                    7-day average
+                  </th>
+                )}
                 <th scope="col">Day before</th>
                 <th scope="col" className="num">
                   Net sales before
@@ -186,9 +267,33 @@ function ByDay({ r, before }: { r: TrendReport; before: string }) {
               {rows.map(({ now, then }) => (
                 <tr key={now.date}>
                   <td>{longDay(now.date)}</td>
-                  <td className="num">{now.orders}</td>
+                  <td className="num">
+                    <DrillValue
+                      title={`Orders on ${longDay(now.date)}`}
+                      filters={{ date: now.date }}
+                      day={now.date}
+                      empty={now.orders === 0}
+                    >
+                      {now.orders}
+                    </DrillValue>
+                  </td>
                   <td className="num">{dollarsText(now.netCents)}</td>
-                  <td>{then === undefined ? '—' : longDay(then.date)}</td>
+                  <td className="num">
+                    {(now.refundCents ?? 0) === 0 ? '—' : dollarsText(now.refundCents ?? 0)}
+                  </td>
+                  <td className="num">{dollarsText(now.netAfterRefundsCents ?? now.netCents)}</td>
+                  {rolling && (
+                    <td className="num">
+                      {now.rolling7NetCents === undefined ? '—' : dollarsText(now.rolling7NetCents)}
+                    </td>
+                  )}
+                  <td>
+                    {then === undefined
+                      ? '—'
+                      : then.ordersTenths === undefined
+                        ? longDay(then.date)
+                        : capitalise(before)}
+                  </td>
                   <td className="num">{then === undefined ? '—' : dollarsText(then.netCents)}</td>
                 </tr>
               ))}

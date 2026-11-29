@@ -1,11 +1,6 @@
 import { z } from 'zod';
 import { ChannelSchema, FulfillmentTypeSchema } from './menu';
-import {
-  DiscountRowSchema,
-  ProductMixRowSchema,
-  SalesReportQuerySchema,
-  SalesTotalsSchema,
-} from './reports';
+import { DiscountRowSchema, ProductMixRowSchema, SalesTotalsSchema } from './reports';
 
 const BusinessDateSchema = z.iso.date();
 
@@ -23,8 +18,54 @@ const BusinessDateSchema = z.iso.date();
  * basis points (8811 = 88.11%), pizza and topping counts in twelfths of a whole pizza (a half
  * is 6, a third 4, a quarter 3), so halves, thirds and quarters add up exactly.
  */
-export const SummaryReportQuerySchema = SalesReportQuerySchema;
+/**
+ * RPT-R56 (audit G8): what the summary and the trend compare these dates with.
+ * - `previous` (the default): the same number of days just before.
+ * - `weekday4`: the same weekdays in the 4 weeks before. The dates are moved back by whole
+ *   weeks: 7, 14, 21 and 28 days for a range of up to 7 days; a longer range moves by its
+ *   length rounded up to whole weeks (a 10-day range by 14, 28, 42 and 56), so the earlier
+ *   dates never overlap the chosen ones and keep their weekdays. A week with no counted
+ *   orders is left out, and the figures are the average of the weeks used: money rounded
+ *   half up to the cent, counts as decimals to one place (`beforeTenths`).
+ * - `lastYear`: the same weekdays 52 weeks earlier (364 days back), so a Friday compares
+ *   with a Friday.
+ */
+export const ReportCompareModeSchema = z.enum(['previous', 'weekday4', 'lastYear']);
+export type ReportCompareMode = z.infer<typeof ReportCompareModeSchema>;
+
+/** The query of the summary and the trend with the comparison (`&compare=`, default previous). */
+export const ComparedReportQuerySchema = z
+  .object({
+    from: BusinessDateSchema,
+    to: BusinessDateSchema,
+    compare: ReportCompareModeSchema.optional(),
+  })
+  .strict();
+export type ComparedReportQuery = z.infer<typeof ComparedReportQuerySchema>;
+
+/** The summary's query: the dates (as the sales report) and, RPT-R56, the comparison. */
+export const SummaryReportQuerySchema = ComparedReportQuerySchema;
 export type SummaryReportQuery = z.infer<typeof SummaryReportQuerySchema>;
+
+/** One of the date ranges compared with; `hadSales` when it had counted orders. */
+export const ReportCompareRangeSchema = z
+  .object({ from: BusinessDateSchema, to: BusinessDateSchema, hadSales: z.boolean() })
+  .strict();
+export type ReportCompareRange = z.infer<typeof ReportCompareRangeSchema>;
+
+/**
+ * What the figures were compared with: the mode, the ranges (one, or the 4 weeks nearest
+ * first) and how many were used (weekday4: the weeks with counted orders, the average's
+ * divisor; otherwise 1). Every delta label names this.
+ */
+export const ReportCompareSchema = z
+  .object({
+    mode: ReportCompareModeSchema,
+    ranges: z.array(ReportCompareRangeSchema).min(1).max(4),
+    used: z.number().int().min(0).max(4),
+  })
+  .strict();
+export type ReportCompare = z.infer<typeof ReportCompareSchema>;
 
 /** The CSV files: GET /v1/reports/summary/<section>.csv?from&to. */
 export const SummaryReportSectionSchema = z.enum([
@@ -53,6 +94,14 @@ export const SummaryChangeSchema = z
     before: z.number().int(),
     change: z.number().int(),
     changeBps: Bps.nullable(),
+    /**
+     * RPT-R56: a count compared with an average (weekday4) is a decimal: `beforeTenths` is
+     * the average in tenths (rounded half up; 10.3 orders is 103), `changeTenths` is now
+     * minus it in tenths, and `changeBps` is taken against it. `before` and `change` stay
+     * whole numbers (the average rounded half up) for a screen made before them.
+     */
+    beforeTenths: z.number().int().optional(),
+    changeTenths: z.number().int().optional(),
   })
   .strict();
 export type SummaryChange = z.infer<typeof SummaryChangeSchema>;
@@ -279,10 +328,16 @@ export const SummaryReportSchema = z
     to: BusinessDateSchema,
     timeZone: z.string(),
     generatedAt: z.iso.datetime({ offset: true }),
-    /** The same number of days, ending the day before `from`. */
+    /**
+     * The same number of days, ending the day before `from`. RPT-R56: with another
+     * comparison, the dates compared with (weekday4: the nearest of the 4 weeks; all four are
+     * in `compare`).
+     */
     previous: z.object({ from: BusinessDateSchema, to: BusinessDateSchema }).strict(),
     /** False when the dates before had no counted orders: "no earlier sales to compare". */
     hadPreviousSales: z.boolean(),
+    /** RPT-R56: what the figures are compared with. The hub always sends it. */
+    compare: ReportCompareSchema.optional(),
     /** The sales report's totals for these dates, unchanged. */
     totals: SalesTotalsSchema,
     figures: SummaryFiguresSchema,

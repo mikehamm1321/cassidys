@@ -1,11 +1,25 @@
 import { useQuery } from '@tanstack/react-query';
-import type { OperationsReport, OperationsTender } from '@cassidys/contracts';
+import {
+  DRILL_EMPLOYEE_UNRECORDED,
+  type OperationsEmployeeRow,
+  type OperationsReport,
+  type OperationsTender,
+  type ReportDrillFilters,
+} from '@cassidys/contracts';
 import { getOperationsReport } from '../../api/report-operations';
 import { describeError } from '../../state/useMenuEditor';
 import { Panel, RankBars, Stat, dollarsText, percentText } from './charts';
 import { CsvButton } from './CsvButton';
 import { Compared } from './Compared';
 import { useSort } from './sort';
+import { DrillValue } from './DrillDialog';
+
+/** RPT-R56: the orders a row took, as the drill-down finds them (a person, a channel, nobody). */
+function takenFilters(e: OperationsEmployeeRow): ReportDrillFilters {
+  if (e.kind === 'EMPLOYEE') return { employee: e.id };
+  if (e.kind === 'CHANNEL') return { channel: e.id as ReportDrillFilters['channel'] };
+  return { employee: DRILL_EMPLOYEE_UNRECORDED };
+}
 
 const TENDER_NAMES: Record<OperationsTender, string> = {
   CASH: 'Cash',
@@ -54,6 +68,7 @@ function OperationsBody({ r }: { r: OperationsReport }) {
   const { sorted, head } = useSort(r.employees, {
     orders: (e) => e.orders,
     net: (e) => e.netCents,
+    afterRefunds: (e) => e.netAfterRefundsCents ?? null,
     average: (e) => (e.orders === 0 ? null : e.averageCents),
     discounts: (e) => e.discountCents,
     cancelled: (e) => e.cancelledCents,
@@ -61,6 +76,8 @@ function OperationsBody({ r }: { r: OperationsReport }) {
     refunds: (e) => e.refundCents,
     noSale: (e) => e.noSaleCount,
   });
+  // Wave R1 (Q-128): net after refunds, when the hub sends it.
+  const afterRefunds = t.netAfterRefundsCents !== undefined;
   return (
     <>
       <dl className="reports-totals" aria-label="Money that went back out">
@@ -115,7 +132,11 @@ function OperationsBody({ r }: { r: OperationsReport }) {
             to={r.to}
           />
         }
-        note="Orders each person sent, and the cancellations, undone payments, refunds and No sale presses they made. Website and phone assistant orders have their own row."
+        note={`Orders each person sent, and the cancellations, undone payments, refunds and No sale presses they made. Website and phone assistant orders have their own row.${
+          afterRefunds
+            ? ' Net after refunds is the net of the orders they took less the refunds they gave.'
+            : ''
+        }`}
       >
         <div className="table-scroll">
           <table className="grid-table reports-table">
@@ -124,6 +145,7 @@ function OperationsBody({ r }: { r: OperationsReport }) {
                 <th scope="col">Employee</th>
                 {head('orders', 'Orders')}
                 {head('net', 'Net sales')}
+                {afterRefunds && head('afterRefunds', 'Net after refunds')}
                 {head('average', 'Average ticket')}
                 {head('discounts', 'Discounts')}
                 {head('cancelled', 'Cancelled')}
@@ -138,8 +160,31 @@ function OperationsBody({ r }: { r: OperationsReport }) {
                   <td>
                     {e.kind === 'EMPLOYEE' ? e.name : <span className="muted">{e.name}</span>}
                   </td>
-                  <td className="num">{e.orders}</td>
-                  <td className="num">{dollarsText(e.netCents)}</td>
+                  <td className="num">
+                    <DrillValue
+                      title={`Orders taken by ${e.name}`}
+                      filters={takenFilters(e)}
+                      empty={e.orders === 0}
+                    >
+                      {e.orders}
+                    </DrillValue>
+                  </td>
+                  <td className="num">
+                    <DrillValue
+                      title={`Orders taken by ${e.name}`}
+                      filters={takenFilters(e)}
+                      empty={e.orders === 0}
+                    >
+                      {dollarsText(e.netCents)}
+                    </DrillValue>
+                  </td>
+                  {afterRefunds && (
+                    <td className="num">
+                      {e.netAfterRefundsCents === undefined
+                        ? '—'
+                        : dollarsText(e.netAfterRefundsCents)}
+                    </td>
+                  )}
                   <td className="num">{e.orders === 0 ? '—' : dollarsText(e.averageCents)}</td>
                   <td className="num">{money(e.discountCount, e.discountCents)}</td>
                   <td className="num">{money(e.cancelledCount, e.cancelledCents)}</td>
@@ -154,6 +199,9 @@ function OperationsBody({ r }: { r: OperationsReport }) {
                 <th scope="row">Total</th>
                 <td className="num">{t.orders}</td>
                 <td className="num">{dollarsText(t.netCents)}</td>
+                {afterRefunds && (
+                  <td className="num">{dollarsText(t.netAfterRefundsCents ?? t.netCents)}</td>
+                )}
                 <td className="num">{t.orders === 0 ? '—' : dollarsText(t.averageCents)}</td>
                 <td className="num">{money(t.discountCount, t.discountCents)}</td>
                 <td className="num">{money(t.cancelledCount, t.cancelledCents)}</td>
