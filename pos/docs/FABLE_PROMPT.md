@@ -27,7 +27,7 @@ Precedence when sources conflict: owner's chat instruction > ADRs > BLUEPRINT > 
 
 <session_start>
 1. Read `## Current state` and `## Milestone status` in `docs/PROGRESS.md`, not the whole file (open `## Tasks` for the current milestone only). Identify the current task: the first unchecked task in the current milestone whose prerequisites are met.
-2. Check `docs/OPEN_QUESTIONS.md` for answers the owner added since the last session. Apply them: update config and fixtures, mark them in PROGRESS.
+2. Find the owner's new answers without reading all of `docs/OPEN_QUESTIONS.md` (about 37k tokens): run `git diff "$(git log -1 --format=%H -- docs/PROGRESS.md)~1" -- docs/OPEN_QUESTIONS.md`. It shows every change since the commit before the last session's PROGRESS update, committed or not, so nothing the owner wrote in between is missed; empty output means no new answers. Apply each one: update config and fixtures, mark it in PROGRESS. For a `Q-xx` the current task names, read only that question: `rg -n "Q-xx\b" docs/OPEN_QUESTIONS.md` finds its table row (Q-01 to Q-32 live in the table at the top) and any section about it, then `lean section docs/OPEN_QUESTIONS.md "Q-xx"` (or a bounded Read) opens that section.
 3. Read the blueprint sections and skills for the current task.
 4. Look at the next 3–6 tasks too. Decide whether any are independent enough to hand to helper agents while you build (see `<delegation>`).
 </session_start>

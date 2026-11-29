@@ -8,6 +8,7 @@ Custom, local-first point-of-sale system for Cassidy's Pizza, replacing SelbySof
 3. Load the relevant project skill(s) below.
 4. Work the build loop (BLUEPRINT §16): orient → plan → test first → implement → verify → self-review → document → commit → update PROGRESS.
 5. Use `docs/DELEGATION_PLAYBOOK.md` §6b for scoped reading/checks, reusable tools and compact checkpoints; correctness and functionality take priority over efficiency.
+   For new owner answers, use the `git diff` in `docs/FABLE_PROMPT.md` step 2 rather than reading all of OPEN_QUESTIONS. If the user-level `lean` skill is installed, open BLUEPRINT, OPEN_QUESTIONS and the specs with `lean section` (§6b says which project tool wins where they overlap).
 
 ## Key files
 - `docs/BLUEPRINT.md`: what to build, why, and in what order (task IDs like `M2-T07`)
