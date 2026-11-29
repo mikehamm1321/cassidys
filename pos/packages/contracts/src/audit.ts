@@ -115,6 +115,8 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   // Menu
   MENU_PUBLISHED: 'Menu published',
   RECIPE_AMOUNTS_SAVED: 'Recipe amounts saved',
+  USAGE_ACTUALS_SAVED: 'ProfitPlus usage brought in',
+  USAGE_ACTUALS_DELETED: 'ProfitPlus usage removed',
   MENU_ITEM_AVAILABILITY: 'Item availability changed',
   MENU_MODIFIER_AVAILABILITY: 'Topping availability changed',
   MENU_SIZE_AVAILABILITY: 'Size availability changed',

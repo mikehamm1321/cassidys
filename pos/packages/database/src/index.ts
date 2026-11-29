@@ -87,6 +87,7 @@ export * from './reports/summary';
 export * from './reports/delivery';
 export * from './reports/exceptions';
 export * from './reports/labor-detail';
+export * from './reports/usage';
 export * from './audit/search';
 export * from './audit/payment-reminders';
 export * from './support/index';
