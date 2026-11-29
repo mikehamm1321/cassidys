@@ -35,8 +35,11 @@ import type { Db } from '../db';
  * refund there (it makes the order owe again, or stops a cancelled order holding money).
  *
  * So the reports' **Refunds** are kinds 1 and 2 (TEST cards left out), on the business day
- * each was recorded, whatever day the order was sold: exactly the journal's "Refunds given"
- * and the operations report's refunds. **Net after refunds** is net minus those refunds,
+ * each was recorded, whatever day the order was sold: the journal's "Refunds given" and the
+ * operations report's refunds. One known gap (review, 2026-11-29): the journal posts a refund
+ * on a Stripe TEST card as "Refunds given" too, and these reports leave it out (test cards
+ * are not money). Card refunds are TEST-only today and Stripe is switched off at the shop
+ * (ADR-0014), so this only shows on a practice hub. **Net after refunds** is net minus those refunds,
  * as the journal's Sales − Discounts − Refunds given (a refund is the money handed back,
  * tax included; tax stays as charged). Refunds are never spread over items: the product mix,
  * menu groups and toppings stay as sold.
@@ -68,7 +71,13 @@ import type { Db } from '../db';
  * on a later one, a report of the earlier day alone no longer has the sale the close kept;
  * over a range that holds both days the net agrees with the close's net plus its earlier-order
  * changes. Keeping that sale on its day in the reports would move figures already reported,
- * so it is left to the lead and the owner (see REPORTS.md, wave R1).
+ * so it is left to the lead and the owner (see REPORTS.md, wave R1; Q-131).
+ *
+ * The same holds for ANY later change to an earlier day's order, not only a cancel: an order
+ * edited on a later business day (a payment undone, then a discount added) is read at its new
+ * amounts on its own day here, while the close keeps the day as it stood and shows the change
+ * as an earlier-order change on the day it was made. A closed day's report can therefore move
+ * after the close; over a range holding both days the figures agree.
  */
 
 export interface ReportRange {

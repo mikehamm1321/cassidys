@@ -1994,7 +1994,10 @@ what is built now.
   the sale on its own day and shows the cancel as a change on the cancel day; the sales reports
   read orders as they are now, so they drop the sale from its own day. Over a range covering both
   days the totals agree. **Default:** reports unchanged (earlier figures don't move). It can only
-  happen while the first day is still open (a closed day refuses the cancel).
+  happen while the first day is still open (a closed day refuses the cancel). The same is true
+  of any later change to an earlier day's order (for example a payment undone and a discount
+  added the next day): the reports show the order at its new amounts on its own day, while the
+  close keeps the day as it stood. Over a range holding both days the figures agree.
 - **Q-132, one food under two ingredient keys** (bacon / pc_bacon, ham / sandwich add ham,
   pepperoni / sandwich add pepperoni) in the usage report. **Default:** listed apart, not merged.
 - **Q-133, food made and then cancelled** (cancelled after the kitchen had it). **Default:** not

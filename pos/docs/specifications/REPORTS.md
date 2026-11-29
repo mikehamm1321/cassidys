@@ -272,6 +272,14 @@ Planted bug it catches: refunds dated by the order's day instead of the day give
 `apps/api/test/report-pool-pg.test.ts` checks the report routes go through the reports' pool
 and never hold more than two connections (planted bug caught: reports on the hub's pool).
 
+Known differences from the daily close and journal (independent review, 2026-11-29; Q-131):
+an earlier day's order changed or cancelled on a later business day shows at its new amounts on
+its own day here, while the close keeps that day as it stood (over a range holding both days
+the figures agree); and the journal counts a refund on a Stripe TEST card as "Refunds given"
+while these reports leave test cards out (card refunds are TEST-only and Stripe is off at the
+shop, so this shows only on a practice hub). The reports' pool waits up to 30 s for one of its
+two connections, so a tab asking for three reports at once queues instead of failing.
+
 Not done here: the 12-terminal rush step with a 366-day report (the audit's R1 item 4) needs
 the load-test harness; the delivery and customer reports count orders the same way but carry
 no refund figures (a refund is not tied to a delivery or a customer in these totals).

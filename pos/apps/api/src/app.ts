@@ -184,6 +184,9 @@ export interface AppDeps {
 export const REPORT_DB_POOL = {
   max: 2,
   statementTimeoutMillis: 15_000,
+  // A tab asks for up to three reports at once: the third waits for one of the two
+  // connections instead of failing after the hub's usual 5 s (review, 2026-11-29).
+  connectionTimeoutMillis: 30_000,
   applicationName: 'cassidys-hub-reports',
 } as const;
 

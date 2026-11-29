@@ -95,10 +95,11 @@ describe.skipIf(!base)('reports use their own database pool (wave R1, C4)', () =
     expect(held).toBeLessThanOrEqual(2);
   });
 
-  it('is two connections with a 15 second limit on each statement', async () => {
+  it('is two connections with a 15 second limit on each statement and a 30 second wait', async () => {
     expect(REPORT_DB_POOL).toEqual({
       max: 2,
       statementTimeoutMillis: 15_000,
+      connectionTimeoutMillis: 30_000,
       applicationName: 'cassidys-hub-reports',
     });
     const { rows } = await sql<{ statement_timeout: string }>`SHOW statement_timeout`.execute(
