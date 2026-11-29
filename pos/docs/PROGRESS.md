@@ -332,6 +332,12 @@
 ## Session log
 Entries before 2026-11-22 are in [progress/ARCHIVE-2026-11.md](progress/ARCHIVE-2026-11.md), unchanged. Search there when a note names an older session entry.
 
+### 2026-11-28 late — a shorter session start: new owner answers from `git diff`, lean pointers
+- **Asked:** stop reading all of `docs/OPEN_QUESTIONS.md` (about 37.5k tokens) at every session start without missing an answer; point to the user-level `lean` skill only where it doesn't duplicate project tools.
+- **Done:** `docs/FABLE_PROMPT.md` step 2 runs `git diff "$(git log -1 --format=%H -- docs/PROGRESS.md)~1" -- docs/OPEN_QUESTIONS.md` (every change since the commit before the last session's PROGRESS update, including uncommitted edits), then `rg`/`lean section` for a Q-number the task names. CLAUDE.md step 5 points to it. DELEGATION_PLAYBOOK §6b gains a lean entry that says which project tool wins where they overlap (check-pkg, ship.mjs, token-audit.mjs, ollama-draft.mjs, PROGRESS). §6e's tiers agree with the user-level standard; no change.
+- **Checked:** the command against the last two owner answers (Q-115, 3a1ddd5 and 06ada32), each as an uncommitted edit, an owner-only commit and the real commit with PROGRESS: found in all six. At today's HEAD it prints nothing (both already applied). Over the last 11 session gaps the diff was 0 to about 2.4k tokens (median about 350). Every path that CLAUDE.md, AGENTS.md, FABLE_PROMPT and §6b/§6e name exists.
+- **Branch:** `docs/lean-pos-standard`. Docs only.
+
 ### 2026-11-29 — CI skips the test jobs for docs-only changes (owner's request)
 - **Asked:** GitHub Actions' included minutes ran out (cassidys-pos used $9.35 of $12 in November); cut CI cost without lowering checks.
 - **Done:** `.github/workflows/ci.yml` gains a `changes` job. When every changed file is Markdown other than `docs/BLUEPRINT.md` and `docs/design/PICTURE_CREDITS.md` (both read by tests), `check`, `audit` and `windows` are skipped and `docs-secret-scan` runs the secret scan alone. `docs/discovery/`, `.github/`, `scripts/` and any non-Markdown file run everything; when the diff cannot be worked out, everything runs. Paths agreed with the POS session. Also: CLAUDE.md step 1 now reads only PROGRESS's two current sections.

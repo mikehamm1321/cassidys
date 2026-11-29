@@ -180,6 +180,19 @@ Mostly **L** + owner (live operations). W: training material drafts (`docs/train
 - Keep PROGRESS checkpoints compact and current: committed hashes, uncommitted paths, latest evidence, next action and blockers. Correct stale HANDOFF next steps instead of creating a second tracker. Preserve enough evidence to resume without repeating completed research.
 - For long historical trackers, search headings first (for example `rg -n '^### ' docs/PROGRESS.md`), then read only the needed entry. Use `rg -l` when only filenames are needed, and `-m`/`--max-columns` on broad discovery searches. If output truncates, narrow the query; do not increase the budget by default. Avoid speculative file paths: one scoped `rg --files` is cheaper than several failed reads.
 - Finish scoped checks and incorporate reviewer findings before the final full gate. While review runs, prepare documentation or inspect the diff; do not start the expensive gate early unless that overlap resolves a specific risk. New code after a green gate requires renewed validation; never reuse stale evidence.
+- **lean (the user-level skill, optional; if it is missing, use `rg` and bounded reads).** It
+  does not replace this project's tested tools. Where they overlap, use the project tool:
+  - `lean section FILE ["Heading"]`: headings with token sizes, then one section. Use it for
+    BLUEPRINT, OPEN_QUESTIONS, PROGRESS and `docs/specifications/`. `rg -n` stays the tool for
+    exact patterns.
+  - `lean run -- <cmd>`: only for long commands the project tools don't wrap (one E2E or
+    reliability suite, a migration dry run). For package checks use `check-pkg`; for the gate
+    and commit use `ship.mjs`.
+  - `lean audit` overlaps `scripts/dev/token-audit.mjs`: use token-audit for the wave numbers
+    in §6e rule 8.
+  - `lean local` overlaps `scripts/dev/ollama-draft.mjs`: use ollama-draft, under the tier-1 rules in §6e.
+  - `lean checkpoint`/`resume` keep notes on this machine only. PROGRESS stays the one tracker;
+    a lean checkpoint never replaces the PROGRESS entry.
 - Review authorization at task selection. A cash-work approval is not automatically provider activation approval. Prepare a bounded reviewable result before a new gate, but do not build a large gated branch or repeatedly ask about already-approved work.
 
 - **Standing lessons (efficiency reviews 1–13, docs/runbooks/efficiency-review-*.md).** Read
