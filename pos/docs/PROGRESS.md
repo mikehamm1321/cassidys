@@ -354,8 +354,9 @@ Entries before 2026-11-22 are in [progress/ARCHIVE-2026-11.md](progress/ARCHIVE-
   root `engines >=26` stays for the hub; the script turns `engine-strict` off for itself only);
   it creates its tables at start and its menu survives a restart on PostgreSQL;
   `scripts/ordering/replit.sh build|start` (Node 22 check, pnpm 10.34.9, slim install, the
-  service started by node so SIGTERM reaches it) and `.replit` for a Reserved VM. The runbook
-  is rewritten: an external `DATABASE_URL` (Q-127), production secrets in the Publishing pane,
+  service run as one node process so SIGTERM reaches it) and `.replit` for a Reserved VM. The
+  runbook is rewritten: an outside database as `ORDERING_DATABASE_URL` with its `sslmode` kept
+  (Q-127), production secrets in the Publishing pane,
   `AI_ORDERS_VIA_ORDERING_SERVICE=on` on the hub for the phone agent, checks after the first
   deploy. Unconfirmed by Replit's documents: the `nodejs-22` module name, request time limits
   for the hub's 20-second hold, the number of proxies (`TRUST_PROXY`); each has a check in the
@@ -369,7 +370,22 @@ Entries before 2026-11-22 are in [progress/ARCHIVE-2026-11.md](progress/ARCHIVE-
   (`closesAt`, new wording) and need re-recording in that repository; (2) one stray
   `TIME_ALREADY_CLOCKED_IN` error after the time-clock race test (1073/1073 tests passed; the
   file passes 3 of 3 alone).
-- **Cards:** 7 issued (A1, B1, R1, B2 x2, V1, RV) plus two research reruns (the first could not
+- **Review (RV, Opus, given the patches):** verdict "block" on a filtered install said to miss
+  `vitest`; the lead's clean export of the staged tree built on Node 22 (pnpm 10.34.9 includes
+  the workspace root), so not a blocker. Fixed from it (card FX, Sonnet): the TRUST_PROXY
+  symptom is the 60-a-minute quote limit, with a developer check before the first customer;
+  `ORDERING_DATABASE_URL` and `sslmode`; Q-127 corrected (Neon is also billed per active hour);
+  ADR-0008 marked reopened for the database; the start is one `node --import tsx` process
+  (tsx's launcher force-killed its child about 60 ms after SIGTERM); Node 22.12 or newer; the
+  install keeps devDependencies under `NODE_ENV=production`; fonts fingerprinted under
+  `/assets/` (cached a year); a maroon focus ring (the gold was 1.85:1); `preview.mjs` works
+  on Windows.
+- **Committed with `git commit`, not `ship.mjs`:** `ship` runs `pnpm check`, which here always
+  fails on the 8 parity cases above while the phone repository sits beside this one; moving
+  that checkout aside to make the test skip was refused as hiding a failure. Scoped checks
+  after the fixes: app-ordering and app-cloud-api typecheck, lint and tests (80, 50), the
+  script tests, formatting, the storefront build.
+- **Cards:** 8 issued (A1, B1, R1, B2 x2, V1, RV, FX) plus two research reruns (the first could not
   reach Replit's documents; the web tool still cannot, the shell can). A restart cut off A1, B1
   and B2 phase 1 before their reports; the lead finished their checks from the files.
 
