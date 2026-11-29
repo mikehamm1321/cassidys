@@ -41,6 +41,18 @@
     display: block !important;
   }
 
+  /* A figure that opens its orders (drill-down) and a sortable column heading are buttons on
+     screen: on paper they are the number and the heading, as plain text (screen check,
+     2026-11-29: they printed blank with every other button). */
+  button.rc-drill,
+  button.summary-sort {
+    display: inline !important;
+    border: 0 !important;
+    padding: 0 !important;
+    font: inherit !important;
+    text-decoration: none !important;
+  }
+
   /* The page is only its content: no side column, no fixed heights, no scroll boxes. */
   html,
   body,

@@ -191,6 +191,9 @@
 /* ---- A view's page: title and one line under it, then its tools ---- */
 .reports {
   display: grid;
+  /* One column that may shrink below its widest table (which scrolls in its own card): an
+     auto column grew to the widest content and pushed the date bar and tabs off a 1024 screen. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-4);
 }
 .reports-head {

@@ -174,6 +174,9 @@ function Tiles({ r }: { r: OverviewReport }) {
                   <>
                     <span aria-hidden="true">▲ </span>Above the target.{' '}
                   </>
+                ) : labor.missingRates.length > 0 ? (
+                  // Some hours have no pay rate: the figure is too low to call it on target.
+                  'Not everyone is costed. '
                 ) : (
                   <>
                     <span aria-hidden="true">✓ </span>At or under the target.{' '}

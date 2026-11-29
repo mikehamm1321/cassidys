@@ -237,10 +237,10 @@ function DeliveryTimesView({ report }: { report: ServiceReport }) {
                     Deliveries
                   </th>
                   <th scope="col" className="num">
-                    On the road
+                    On the road (median)
                   </th>
                   <th scope="col" className="num">
-                    Door to door
+                    Door to door (median)
                   </th>
                 </tr>
               </thead>

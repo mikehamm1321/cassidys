@@ -138,6 +138,10 @@ describe('drill-down from a figure to its orders (RPT-R56)', () => {
     expect(drillCalls()).toEqual([
       '/v1/reports/orders?from=2026-11-23&to=2026-11-29&date=2026-11-27',
     ]);
+    // One day of the week: the dialog names that day, not the whole range.
+    const range = dialog.querySelector('.drill-range')?.textContent ?? '';
+    expect(range).toMatch(/27/);
+    expect(range).not.toMatch(/ to /);
     const close = within(dialog).getByRole('button', { name: 'Close' });
     const show = within(dialog).getByRole('button', { name: 'Show this day' });
     await waitFor(() => {
@@ -414,7 +418,8 @@ describe('refunds on screen (RPT-R56, Q-128)', () => {
     const figures = within(section).getByLabelText("The day's sales");
     const tile = (label: string) =>
       within(figures).getByText(label).parentElement?.textContent ?? '';
-    expect(tile('Net sales')).toMatch(/^Net sales\$147\.59Refunds \$5\.00/);
+    expect(tile('Net sales')).toMatch(/^Net sales\$147\.59/);
+    expect(tile('Net sales')).not.toMatch(/Refunds \$/);
     expect(tile('Refunds')).toMatch(/^Refunds\$5\.00/);
     expect(tile('Net after refunds')).toMatch(/^Net after refunds\$142\.59/);
     fireEvent.click(within(figures).getByRole('button', { name: 'What Refunds means' }));

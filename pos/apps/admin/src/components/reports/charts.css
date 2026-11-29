@@ -431,3 +431,10 @@
   gap: var(--s-2) var(--s-4);
   margin: 0 0 var(--s-3);
 }
+
+/* The hour or quarter hour at the start of a labor row stays on one line (screen check,
+   2026-11-29: "4 AM–5 AM" broke over four lines at 1024 wide). */
+.reports-table tbody td:first-child,
+.reports-table tbody th[scope='row']:first-child {
+  white-space: nowrap;
+}

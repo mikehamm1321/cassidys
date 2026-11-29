@@ -145,6 +145,24 @@ describe('Overview: Needs a look', () => {
     expect(text).toContain('Target 26.0%.');
   });
 
+  it('never calls labor on target while someone has no pay rate (screen check, 2026-11-29)', async () => {
+    show(
+      report({
+        labor: {
+          status: 'MEASURED',
+          laborBps: 0,
+          targetBps: 2_600,
+          missingRates: ['Ana'],
+          openShifts: 0,
+        },
+      }),
+    );
+    const text = (await screen.findByLabelText('Service and labor')).textContent;
+    expect(text).toContain('Not everyone is costed.');
+    expect(text).not.toContain('At or under the target.');
+    expect(text).toContain('No pay rate for Ana: not costed.');
+  });
+
   it('has no labor figure when the hub sends none (a manager)', async () => {
     const { labor: _owner, ...forManager } = report({ needsALook: [] });
     show(forManager);

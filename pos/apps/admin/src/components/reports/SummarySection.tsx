@@ -144,7 +144,6 @@ export function SummarySection({
 
 function Figures({ r, before }: { r: SummaryReport; before: string }) {
   const f = r.figures;
-  const refunds = f.refundCents?.now ?? 0;
   // The first row (net sales, orders, average ticket) is larger; the list keeps the order
   // screen readers meet, and the larger three are drawn first (CSS order). Refunds and net
   // after refunds (wave R1, Q-128) follow net sales, when the hub sends them.
@@ -164,8 +163,8 @@ function Figures({ r, before }: { r: SummaryReport; before: string }) {
       text: dollarsText,
       define: 'netSales',
       lead: true,
-      // The headline keeps net sales; the money given back is named under it when there is some.
-      ...(refunds > 0 ? { note: `Refunds ${dollarsText(refunds)}` } : {}),
+      // The money given back has its own tile beside this one (screen check, 2026-11-29: a
+      // note under net sales said the same figure twice).
     },
     ...(f.refundCents === undefined
       ? []

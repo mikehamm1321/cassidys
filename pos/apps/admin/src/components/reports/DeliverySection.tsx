@@ -125,10 +125,10 @@ function DeliveryView({ r }: { r: DeliveryReport }) {
         <>
           <Table
             id="reports-delivery-late"
-            title="Late deliveries"
+            title="Delivered after the promised time"
             define="lateList"
             note="Delivered after the promised time, the most minutes late first, 100 at most (here and in the CSV). Order numbers only."
-            actions={csv('late', 'Late deliveries')}
+            actions={csv('late', 'Delivered after the promised time')}
           >
             {r.late.length === 0 ? (
               <tbody>
@@ -355,8 +355,8 @@ function Drivers({ r, actions }: { r: DeliveryReport; actions: ReactNode }) {
           {head('deliveries', 'Deliveries')}
           {head('trips', 'Trips')}
           {head('stops', 'Stops a trip')}
-          {head('road', 'On the road')}
-          {head('door', 'Door to door')}
+          {head('road', 'On the road (average)')}
+          {head('door', 'Door to door (average)')}
           {head('onTime', 'On time')}
         </tr>
       </thead>

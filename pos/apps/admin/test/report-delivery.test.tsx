@@ -128,7 +128,7 @@ describe('delivery report section (w53)', () => {
     expect(
       screen.getByText(/2 deliveries not delivered yet or without a promised time/),
     ).toBeTruthy();
-    const late = screen.getByRole('region', { name: 'Late deliveries' });
+    const late = screen.getByRole('region', { name: 'Delivered after the promised time' });
     expect(texts(within(late).getAllByRole('row'))).toEqual([
       ['Order', 'Promised', 'Delivered', 'Minutes late'],
       ['#15', '9:00 PM', '9:30 PM', '30'],
@@ -140,7 +140,7 @@ describe('delivery report section (w53)', () => {
     show();
     const drivers = await screen.findByRole('region', { name: 'Deliveries by driver' });
     expect(texts(within(drivers).getAllByRole('row'))).toEqual([
-      ['Driver', 'Deliveries', 'Trips', 'Stops a trip', 'On the road', 'Door to door', 'On time'],
+      ['Driver', 'Deliveries', 'Trips', 'Stops a trip', 'On the road (average)', 'Door to door (average)', 'On time'],
       ['Ana', '3', '2', '1.50', '26 min', '44 min', '66.7%'],
       ['Ben', '3', '2', '1.50', '21 min', '58 min', '0.0%'],
       // Counts added up; times and the rate cannot be.
@@ -209,12 +209,12 @@ describe('delivery report section (w53)', () => {
         .slice(1, 3)
         .map((r) => r[0]);
     expect(order()).toEqual(['Ana', 'Ben']);
-    const head = within(drivers).getByRole('columnheader', { name: 'On the road' });
+    const head = within(drivers).getByRole('columnheader', { name: 'On the road (average)' });
     expect(head.getAttribute('aria-sort')).toBe('none');
-    fireEvent.click(within(head).getByRole('button', { name: 'On the road' }));
+    fireEvent.click(within(head).getByRole('button', { name: 'On the road (average)' }));
     expect(order()).toEqual(['Ana', 'Ben']);
     expect(head.getAttribute('aria-sort')).toBe('descending');
-    fireEvent.click(within(head).getByRole('button', { name: 'On the road' }));
+    fireEvent.click(within(head).getByRole('button', { name: 'On the road (average)' }));
     expect(order()).toEqual(['Ben', 'Ana']);
     expect(head.getAttribute('aria-sort')).toBe('ascending');
     // The total and the average stay under the drivers.
@@ -308,7 +308,7 @@ describe('delivery report section (w53)', () => {
         .getAllByRole('button', { name: /^Download .* as CSV$/ })
         .map((b) => b.getAttribute('aria-label')),
     ).toEqual([
-      'Download Late deliveries as CSV',
+      'Download Delivered after the promised time as CSV',
       'Download Deliveries by driver as CSV',
       'Download Deliveries by zone as CSV',
       'Download Deliveries by distance as CSV',

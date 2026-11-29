@@ -299,6 +299,27 @@ describe('printing the charts', () => {
       expect(rules.get(selector), selector).toMatch(/border:\s*1px dashed #000 !important/);
   });
 
+  it('prints a drill-down figure and a sortable heading as text, not hidden with the buttons', async () => {
+    const rules = await printRules();
+    expect(rules.get('button')).toMatch(/display:\s*none !important/);
+    for (const selector of ['button.rc-drill', 'button.summary-sort'])
+      expect(rules.get(selector), selector).toMatch(/display:\s*inline !important/);
+  });
+
+  it('lets the report page shrink to the screen: one column that may be narrower than a table', async () => {
+    const FS = 'node:fs';
+    const URL_MODULE = 'node:url';
+    const fs = (await import(FS)) as { readFileSync: (path: string, encoding: 'utf8') => string };
+    const url = (await import(URL_MODULE)) as { fileURLToPath: (u: string) => string };
+    const here = url.fileURLToPath(import.meta.url);
+    const css = fs.readFileSync(
+      here.replace(/test[\\/]report-charts\.test\.tsx$/, 'src/dashboard.css'),
+      'utf8',
+    );
+    const block = /\n\.reports \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(block).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
+  });
+
   it('gives each busy-times cell a border and its count, and hides the tabs, the bar and the tips', async () => {
     const rules = await printRules();
     expect(rules.get('.rc-heat td')).toMatch(/border:\s*1px solid #000 !important/);

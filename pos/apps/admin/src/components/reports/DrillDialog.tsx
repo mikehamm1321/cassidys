@@ -199,9 +199,11 @@ function DrillDialog({
     queryFn: () => getReportOrders(from, to, request.filters),
     retry: false,
   });
+  // A figure for one day of a longer range (a day column) names that day, not the whole range.
+  const oneDay = request.filters.date ?? (from === to ? from : undefined);
   const range =
-    from === to
-      ? formatBusinessDate(from)
+    oneDay !== undefined
+      ? formatBusinessDate(oneDay)
       : `${formatBusinessDate(from)} to ${formatBusinessDate(to)}`;
 
   return createPortal(
