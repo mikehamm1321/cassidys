@@ -1965,9 +1965,12 @@ seconds all day, so that database would never rest: about **$117 a month** at $0
 top of the $15 Reserved VM. Replit's publish step also copies the development database's tables
 to production and expects an app not to create its own tables; this service creates its own.
 **Until you answer:** the deploy runbook recommends a PostgreSQL database outside Replit, given
-to the deployment as its `DATABASE_URL` secret, and names no provider. **Your choice:** which
-provider (for example the Neon account the phone agent already uses through Vercel, or another),
-after comparing what an always-in-use small database costs there. **Another way, later:** change
+to the deployment as its `ORDERING_DATABASE_URL` secret (with the provider's encryption setting
+kept), and names no provider. **Your choice:** which provider. A database billed per active hour
+elsewhere has the same problem (Neon, which the phone agent already uses through Vercel, is
+billed that way too, an independent review noted on 2026-11-29), so compare what a small
+database that is in use all day costs, and prefer a price that does not depend on use; or
+accept Replit's cost. **Another way, later:** change
 the service so the hub's frequent calls do not touch the database (only real orders and menu
 changes would), so even Replit's database could rest most of the day. That is code on the
 online ordering path: worth doing only if you want the database inside Replit.

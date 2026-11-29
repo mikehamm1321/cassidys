@@ -331,7 +331,11 @@ the service naming the setting, never its value):
 
 - HTTPS only, with a proxy that does not log the `Authorization`, `x-order-token` or
   `X-Api-Key` (the AI agent's key) headers.
-- `trustProxy` set to that proxy's own address, so limits see the customer's address.
+- `trustProxy` set so limits see the customer's address: `true` when exactly one proxy stands
+  in front (Replit, the deploy runbook), otherwise that proxy's own address. The runbook's
+  developer check before the first customer proves it (the 60-a-minute quote limit refuses a
+  laptop's 61st quote while a phone still gets prices, and a faked `X-Forwarded-For` does not
+  escape it).
 - The hub key and (optionally) a separate status secret as secrets of the host, never in the
   repository. Changing the hub key without a separate status secret ends open status links.
 
