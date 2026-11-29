@@ -332,6 +332,13 @@
 ## Session log
 Entries before 2026-11-22 are in [progress/ARCHIVE-2026-11.md](progress/ARCHIVE-2026-11.md), unchanged. Search there when a note names an older session entry.
 
+### 2026-11-29 — support redaction made idempotent (R-126), found by CI on `main`
+- **Asked:** "do whatever is best" after the Dependabot merges. CI on `main` after pull request 4 failed in `packages/domain/test/support-redaction-review.test.ts` (the fast-check property "applying it twice is the same as once", seed -905194783). Not the action bump: pnpm 10.34.9 installed correctly.
+- **Done:** `redactTechnicalText` fixed for three ways a second pass removed more than the first, plus `Bearer authorization:<secret>` keeping its secret (R-126). Tests first: 12 new cases, 8 of them red on the old code, then green.
+- **Checked:** `check-pkg domain service-worker` green (domain 1192, service-worker 76). Temporary fuzzers, not committed: 600,000 idempotence inputs over 10 seeds; a differential search against the old code with planted secrets (only R-127's older gaps remain). An independent review found two privacy regressions in the first draft (a secret after a marker inside the same value; a token that starts with `Bearer`); both fixed and pinned by tests, then approved on a second review. Linear time held (reviewer: a 525k-character adversarial input in 5 ms).
+- **Open:** R-127, two older redaction gaps, documented in `redaction.ts`. Incident fingerprints change only for the edge-case inputs above.
+- **Branch:** `fix/redaction-idempotence`.
+
 ### 2026-11-28 late — a shorter session start: new owner answers from `git diff`, lean pointers
 - **Asked:** stop reading all of `docs/OPEN_QUESTIONS.md` (about 37.5k tokens) at every session start without missing an answer; point to the user-level `lean` skill only where it doesn't duplicate project tools.
 - **Done:** `docs/FABLE_PROMPT.md` step 2 runs `git diff "$(git log -1 --format=%H -- docs/PROGRESS.md)~1" -- docs/OPEN_QUESTIONS.md` (every change since the commit before the last session's PROGRESS update, including uncommitted edits), then `rg`/`lean section` for a Q-number the task names. CLAUDE.md step 5 points to it. DELEGATION_PLAYBOOK §6b gains a lean entry that says which project tool wins where they overlap (check-pkg, ship.mjs, token-audit.mjs, ollama-draft.mjs, PROGRESS). §6e's tiers agree with the user-level standard; no change.

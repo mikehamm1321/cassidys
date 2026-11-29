@@ -305,6 +305,74 @@ describe('linear time (review item 1)', () => {
 });
 
 describe('idempotence over the review cases', () => {
+  // CI on main, 2026-11-29 (fast-check seed -905194783): a value already shown as removed was
+  // skipped without moving past it, so on the second pass its closing quote read as the
+  // opening quote of the next key and `nAme:-` became a quoted personal key.
+  it.each([
+    '"name":"Dana"nAme:-',
+    '"name":"[removed]"nAme:-',
+    "'name':'Dana'phone:-",
+    '"token":"deadbeef"name:x',
+    // A wider search found two more: what stood before an opening quote decided whether the
+    // key counted as quoted, and `Bearer` was taken as Basic's token.
+    "token:A'name:!",
+    'http://hub:4000/x?phone=1Basic Bearer Error',
+  ])('a removed value does not lend its closing quote to the next key: %s', (input) => {
+    const once = redactTechnicalText(input);
+    expect(redactTechnicalText(once)).toBe(once);
+  });
+
+  it('a value already removed still counts as a value: the next quoted key is still read', () => {
+    expect(redactTechnicalText('"name":"[removed]","phone":"Dana"')).toBe(
+      '"name":"[removed]","phone":"[removed]"',
+    );
+    expect(redactTechnicalText('"name":"[removed]"nAme:-')).toBe('"name":"[removed]"nAme:-');
+  });
+
+  it('a key with an opening quote counts as quoted whatever stands before the quote', () => {
+    expect(redactTechnicalText("token:A'name:Dana")).toBe("token:[secret removed]'name:[removed]");
+    expect(redactTechnicalText("x'phone:5")).toBe("x'phone:[removed]");
+  });
+
+  it('reads `Bearer <token>` after a Basic that has no token of its own', () => {
+    expect(redactTechnicalText('Basic Bearer abc')).toBe('Basic Bearer [secret removed]');
+  });
+
+  // Review of the fix: skipping a clean value must not skip what follows the marker inside it,
+  // and only a scheme word followed by a space is a scheme, not a token that starts with one.
+  it('still reads secrets after a marker inside the same value', () => {
+    expect(redactTechnicalText('"token":"[removed] password=hunter2"')).toBe(
+      '"token":"[removed] password=[secret removed]"',
+    );
+    expect(redactTechnicalText("headers={authorization:'Bearer xyz, cookie: sid=abc'}")).toContain(
+      'cookie: [secret removed]',
+    );
+    expect(redactTechnicalText('"note":"[removed], then pin=1234"')).toContain(
+      'pin=[secret removed]',
+    );
+  });
+
+  it('removes a token that only starts with a scheme word', () => {
+    expect(redactTechnicalText('Authorization: Bearer Bearer123abc')).toBe(
+      'Authorization: Bearer [secret removed]',
+    );
+    expect(redactTechnicalText('Bearer bearer_tok9x')).toBe('Bearer [secret removed]');
+    expect(redactTechnicalText('Bearer Basic.eyJabc')).toBe('Bearer [secret removed]');
+  });
+
+  it('leaves a secret key after Bearer to the key rule, so its value goes', () => {
+    expect(redactTechnicalText('Bearer authorization:hunter2zz')).toBe(
+      'Bearer authorization:[secret removed]',
+    );
+    expect(redactTechnicalText('Basic Bearer authorization:hunter2zz')).not.toContain('hunter2zz');
+    expect(redactTechnicalText('Bearer token: Zk3tokval')).not.toContain('Zk3tokval');
+  });
+
+  it('takes a key name too long for the key rule as the token, as before', () => {
+    const long = `${'a'.repeat(30)}-authorization`; // 44 characters: KEY_SEP reads at most 41
+    expect(redactTechnicalText(`Bearer ${long}:hunter2`)).toBe('Bearer [secret removed]:hunter2');
+  });
+
   it('applying it twice is the same as once', () => {
     const pieces = [
       '555-867-5309x12',
