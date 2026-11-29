@@ -29,6 +29,7 @@ import {
 import type { Db } from '../db';
 import type { Database } from '../schema';
 import { businessDates } from './dates';
+import { countedOrder } from './counted';
 import { SalesReportStore } from './sales';
 import { ToppingTally, TWELFTHS } from './toppings';
 
@@ -99,6 +100,9 @@ const NO_TOTALS: SalesTotals = {
   taxCents: 0,
   feeCents: 0,
   totalCents: 0,
+  refundCount: 0,
+  refundCents: 0,
+  netAfterRefundsCents: 0,
 };
 
 export class SummaryReportStore {
@@ -217,9 +221,7 @@ export class SummaryReportStore {
               SELECT snapshot FROM order_revisions
               WHERE order_id = o.id ORDER BY revision DESC LIMIT 1
             ) r
-            WHERE o.location_id = ${locationId}
-              AND o.business_date = ${date}::date
-              AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+            WHERE ${countedOrder('o', locationId, { from: date, to: date })}
             ORDER BY o.id`.execute(trx)
         ).rows;
         for (const row of found) {
@@ -277,9 +279,7 @@ export class SummaryReportStore {
         WITH c AS (
           SELECT o.id, o.subtotal_cents, o.discount_cents
           FROM orders o
-          WHERE o.location_id = ${locationId}
-            AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
-            AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+          WHERE ${countedOrder('o', locationId, range)}
         ),
         sent AS (
           SELECT e.order_id, min(e.occurred_at) AS at
@@ -338,9 +338,7 @@ export class SummaryReportStore {
         WITH c AS (
           SELECT o.id, o.subtotal_cents, o.discount_cents
           FROM orders o
-          WHERE o.location_id = ${locationId}
-            AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
-            AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+          WHERE ${countedOrder('o', locationId, range)}
         ),
         used AS (
           SELECT a.kind, a.label, a.order_id, count(*) AS uses, -sum(a.cents) AS cents
@@ -386,9 +384,7 @@ export class SummaryReportStore {
   ): Promise<{ items: number; deliveryFeeCents: number }> {
     const counted = sql`
       SELECT o.id FROM orders o
-      WHERE o.location_id = ${locationId}
-        AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
-        AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')`;
+      WHERE ${countedOrder('o', locationId, range)}`;
     const [row] = (
       await sql<{ items: string | null; fees: string | null }>`
         WITH c AS (${counted})
@@ -420,9 +416,7 @@ export class SummaryReportStore {
         SELECT o.menu_version_id AS "menuVersionId", l.menu_item_id AS "itemId",
                sum(l.quantity) AS quantity, sum(l.extended_cents - l.discount_cents) AS net
         FROM orders o JOIN order_lines l ON l.order_id = o.id
-        WHERE o.location_id = ${locationId}
-          AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
-          AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+        WHERE ${countedOrder('o', locationId, range)}
         GROUP BY 1, 2`.execute(trx)
     ).rows;
     const acc = new Map<
@@ -548,6 +542,13 @@ function summaryFigures(
     itemsPerOrderHundredths: compareFigure(
       perOrder(nowExtras.items, now),
       perOrder(beforeExtras.items, before),
+    ),
+    // Wave R1 (Q-128): the sales report's refunds and net after refunds, as given each day.
+    refundCents: compareFigure(now.refundCents ?? 0, before.refundCents ?? 0),
+    refundCount: compareFigure(now.refundCount ?? 0, before.refundCount ?? 0),
+    netAfterRefundsCents: compareFigure(
+      now.netAfterRefundsCents ?? now.netCents,
+      before.netAfterRefundsCents ?? before.netCents,
     ),
   };
 }

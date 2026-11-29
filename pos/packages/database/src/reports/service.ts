@@ -9,6 +9,7 @@ import {
   type ServiceReport,
 } from '@cassidys/contracts';
 import type { Db } from '../db';
+import { countedOrder } from './counted';
 import type { Database } from '../schema';
 import { compareService, previousRangeOf } from './compare';
 
@@ -53,8 +54,8 @@ export class ServiceReportStore {
     return this.db
       .transaction()
       .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
       .execute(async (trx) => {
-        await sql`SET TRANSACTION READ ONLY`.execute(trx);
         const report = await this.read(trx, locationId, range, generatedAt);
         // Wave 16 (w53): the headline times against the days before, in the same snapshot.
         const previous = previousRangeOf(range);
@@ -81,9 +82,7 @@ export class ServiceReportStore {
       WITH c AS (
         SELECT o.id, o.fulfillment_type
         FROM orders o
-        WHERE o.location_id = ${locationId}
-          AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
-          AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+        WHERE ${countedOrder('o', locationId, range)}
       ), ev AS (
         SELECT e.order_id,
                min(e.occurred_at) FILTER (WHERE e.type = 'OrderFired') AS fired,

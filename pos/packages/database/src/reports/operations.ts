@@ -16,10 +16,10 @@ import {
   type OperationsTender,
   type TenderUndoReason,
 } from '@cassidys/contracts';
-import { addDays, zonedInstant } from '@cassidys/domain';
 import type { Db } from '../db';
 import type { Database } from '../schema';
 import { compareOperations, previousRangeOf } from './compare';
+import { countedOrder, refundsGiven, reportWindow, tenderOf } from './counted';
 
 type Trx = Transaction<Database>;
 type Channel = Parameters<typeof isSelfServiceChannel>[0];
@@ -28,10 +28,12 @@ type Channel = Parameters<typeof isSelfServiceChannel>[0];
  * Wave 10: the operations report (who sold what, and where money leaks), by employee.
  * Strictly read-only: one repeatable-read snapshot, SELECTs only.
  *
- * Order figures use the sales report's counting (orders with a business date in the range,
- * not DRAFT, not CANCELLED). Money figures use the daily close's rule: a payment, undo,
- * correction or refund belongs to its journal's business date, recorded before the end of
- * the range and not after now. No sale presses use the close's window (cutoff to cutoff).
+ * Order figures use the sales report's counting (`reports/counted.ts`: orders with a
+ * business date in the range, not DRAFT, not CANCELLED). Money figures use the daily close's
+ * rule: a payment, undo, correction or refund belongs to its journal's business date,
+ * recorded before the end of the range and not after now; the refunds are `refundsGiven`,
+ * the sales report's own (wave R1, Q-128). Net after refunds, per row: the net of the orders
+ * it took less the refunds it recorded. No sale presses use the close's window (cutoff to cutoff).
  * Staff-typed reasons are read only to match them against the fixed buttons; they never
  * leave this file.
  */
@@ -46,6 +48,7 @@ export class OperationsReportStore {
     return this.db
       .transaction()
       .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
       .execute(async (trx) => {
         const report = await this.read(trx, locationId, range, now);
         // Wave 16 (w53): the headline figures against the days before, in the same snapshot.
@@ -61,16 +64,14 @@ export class OperationsReportStore {
     range: { from: string; to: string },
     now: Date,
   ): Promise<OperationsReport> {
-    await sql`SET TRANSACTION READ ONLY`.execute(trx);
     const location = await trx
       .selectFrom('locations')
       .select(['timezone', 'business_day_cutoff'])
       .where('id', '=', locationId)
       .executeTakeFirstOrThrow();
     const timeZone = location.timezone;
-    const start = zonedInstant(range.from, location.business_day_cutoff, timeZone);
-    const end = zonedInstant(addDays(range.to, 1), location.business_day_cutoff, timeZone);
-    const asOf = new Date(Math.min(now.getTime(), end.getTime() - 1));
+    const window = reportWindow(location, range, now);
+    const { start, end, asOf } = window;
     const n = (v: string | number | null | undefined): number => Number(v ?? 0);
 
     const rows = new Map<string, OperationsEmployeeRow>();
@@ -107,9 +108,7 @@ export class OperationsReportStore {
     const counted = sql`
       SELECT o.id, o.channel, o.created_employee_id, o.subtotal_cents, o.discount_cents
       FROM orders o
-      WHERE o.location_id = ${locationId}
-        AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
-        AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')`;
+      WHERE ${countedOrder('o', locationId, range)}`;
 
     const taken = await sql<{
       channel: Channel;
@@ -295,7 +294,7 @@ export class OperationsReportStore {
     const refundTenders = new Map<OperationsTender, { count: number; cents: number }>();
     let refundCount = 0,
       refundCents = 0;
-    const refund = (t: OperationsTender, label: string, actor: string, cents: number) => {
+    const refund = (t: OperationsTender, label: string, actor: string | null, cents: number) => {
       tender(t).cents -= cents;
       refundCount += 1;
       refundCents += cents;
@@ -308,42 +307,17 @@ export class OperationsReportStore {
       r.refundCount += 1;
       r.refundCents += cents;
     };
-    const recorded = await sql<{
-      tender: 'CASH' | 'CREDIT';
-      amount: number;
-      actor_id: string;
-      reason: string | null;
-    }>`
-      SELECT r.tender, r.amount_cents AS amount, c.actor_id, c.request->>'reason' AS reason
-      FROM tender_refunds r
-      JOIN journal_transactions j ON j.id = r.journal_id
-      JOIN money_commands c ON c.id = r.command_id
-      WHERE r.location_id = ${locationId} AND ${inRange}`.execute(trx);
-    for (const r of recorded.rows)
+    // Recorded refunds and confirmed card refunds (never a test card), as the sales report
+    // counts them: one definition, `refundsGiven`.
+    for (const r of await refundsGiven(trx, locationId, range, window))
       refund(
         r.tender,
-        fixedLabel(r.reason, RECORDED_REFUND_REASON_LABELS),
-        r.actor_id,
-        n(r.amount),
+        r.kind === 'RECORDED'
+          ? fixedLabel(r.reason, RECORDED_REFUND_REASON_LABELS)
+          : cardRefundLabel(r.reason),
+        r.employeeId,
+        r.cents,
       );
-    const card = await sql<{
-      amount: number;
-      reason: keyof typeof CARD_REFUND_REASON_LABELS;
-      requested_by: string;
-      tender_type: string;
-      environment: string | null;
-    }>`
-      SELECT r.amount_cents AS amount, r.reason, r.requested_by,
-             p.tender_type, p.provider_environment AS environment
-      FROM card_refunds r
-      JOIN payments p ON p.id = r.payment_id
-      JOIN journal_transactions j ON j.id = r.journal_id
-      WHERE r.location_id = ${locationId} AND r.state = 'SUCCEEDED' AND ${inRange}`.execute(trx);
-    for (const r of card.rows) {
-      const t = tenderOf(r.tender_type, r.environment);
-      if (t === null) continue;
-      refund(t, CARD_REFUND_REASON_LABELS[r.reason], r.requested_by, n(r.amount));
-    }
 
     const noSales = await trx
       .selectFrom('drawer_opens')
@@ -380,6 +354,7 @@ export class OperationsReportStore {
         ...r,
         name: r.kind === 'EMPLOYEE' ? (names.get(r.id) ?? 'Unknown employee') : r.name,
         averageCents: r.orders === 0 ? 0 : roundHalfUp(r.netCents, r.orders),
+        netAfterRefundsCents: r.netCents - r.refundCents,
       }))
       .sort(
         (a, b) => b.netCents - a.netCents || b.orders - a.orders || a.name.localeCompare(b.name),
@@ -387,7 +362,7 @@ export class OperationsReportStore {
     const employeeTotals = zeroTotals();
     for (const r of employees)
       for (const key of Object.keys(employeeTotals) as (keyof OperationsEmployeeTotals)[])
-        if (key !== 'averageCents') employeeTotals[key] += r[key];
+        if (key !== 'averageCents') employeeTotals[key] = (employeeTotals[key] ?? 0) + r[key];
     employeeTotals.averageCents =
       employeeTotals.orders === 0 ? 0 : roundHalfUp(employeeTotals.netCents, employeeTotals.orders);
 
@@ -465,17 +440,14 @@ function zeroTotals(): OperationsEmployeeTotals {
     refundCount: 0,
     refundCents: 0,
     noSaleCount: 0,
+    netAfterRefundsCents: 0,
   };
 }
 
-/** The tender as the daily close groups it; null for a test card (not money). */
-function tenderOf(kind: string, environment: string | null): OperationsTender | null {
-  if (environment === 'TEST') return null;
-  if (kind === 'CASH') return 'CASH';
-  if (kind === 'CARD_EXTERNAL') return 'CREDIT';
-  // ADR-0019: credit on a customer's file; its own row, never a card.
-  if (kind === 'CUSTOMER_CREDIT') return 'CUSTOMER_CREDIT';
-  return 'CARD_READER';
+/** A card refund's fixed reason as staff saw it; anything else (none today) is Other. */
+function cardRefundLabel(reason: string | null): string {
+  const labels: Readonly<Record<string, string>> = CARD_REFUND_REASON_LABELS;
+  return (reason === null ? undefined : labels[reason]) ?? OTHER_REASON_LABEL;
 }
 
 function undoReasonOf(reason: string | null): TenderUndoReason {

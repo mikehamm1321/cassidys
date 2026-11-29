@@ -30,6 +30,7 @@ import type { Db } from '../db';
 import type { Database } from '../schema';
 import { TimeClockStore, type TimeEntryRow } from '../staff/time-clock';
 import { businessDates } from './dates';
+import { countedOrder } from './counted';
 
 type Trx = Transaction<Database>;
 
@@ -216,9 +217,7 @@ export class LaborDetailStore {
               SELECT min(e.occurred_at) AS at FROM order_events e
               WHERE e.order_id = o.id AND e.type = 'OrderSubmitted'
             ) sent ON true
-            WHERE o.location_id = ${locationId}
-              AND o.business_date BETWEEN ${q.from}::date AND ${q.to}::date
-              AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+            WHERE ${countedOrder('o', locationId, q)}
             GROUP BY 1`.execute(trx)
         ).rows.map((r) => [r.slot, { orders: Number(r.orders), net: Number(r.net ?? 0) }]),
       );

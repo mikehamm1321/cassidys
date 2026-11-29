@@ -14,9 +14,19 @@ away, when it was busy and where orders came from. For managers and the owner
 - **Net:** gross minus discounts, **before tax and fees**. Shares, hourly figures and the
   average ticket use net.
 - **Tax, fees and total** are in the totals for reconciling with the daily close.
-- Card refunds exist (M6-T09) and are in the bookkeeper's daily journal ("Refunds given").
-  The sales reports here do not subtract them yet: a refunded order still counts at its
-  full amount. Refund totals come to these reports with the daily close (M6-T12).
+- **Refunds** (owner decision Q-128): money given back on a sale, counted on the **business
+  day it was given**, whatever day the order was sold, as the daily close and the
+  bookkeeper's journal date it. A refund recorded after an order was completed (Cash or
+  Credit) and a card refund the card company confirmed; never a test card. Shown on their
+  own line, with their count.
+- **Net after refunds:** net minus the refunds given on those days (the journal's sales less
+  discounts less "Refunds given"; tax stays as charged). Gross, discounts and net do not
+  take refunds off, so earlier figures did not move when refunds came in.
+- Refunds are never spread over items: the product mix, menu groups, pizzas and toppings
+  stay as sold.
+- An undone payment ("wrong button", "not paid" or "money given back") is not a refund: it
+  stays under payments undone in the operations report. One definition for all of this lives
+  in `packages/database/src/reports/counted.ts`; see wave R1 below.
 
 All money is integer cents in the data and plain dollars in CSV (`102.87`).
 
@@ -190,3 +200,78 @@ the admin screen tests.
 Owner questions, with the default built: the daypart hours (11, 2, 5, 9); a whole-pizza
 topping on a split pizza counts once (1.0, not 1.5); on time means at or before the promised
 minute, with no grace; distance bands stop at "3 or more".
+
+## Wave R1 (2026-11-29): numbers that agree with the daily close
+
+From the reporting audit (`docs/audits/REPORTING_AUDIT_2026-11-29.md`, C1 to C4) and the
+owner's answer to Q-128: "a refund counts on the day the refund was given, as the daily close
+does."
+
+**One definition** (`packages/database/src/reports/counted.ts`, its header states the rule
+with the daily close's own lines). Every store (sales, summary, trend, operations, delivery,
+customers, service, staffing history) takes its orders from it: business date in the range,
+not a draft, not cancelled. The refunds are the ones the daily close turns into money returned
+on that day, less what is not a refund of a sale:
+
+| Record | Daily close | Journal | Reports |
+|---|---|---|---|
+| Recorded refund (Cash or Credit back on a completed sale) | Money returned on the refund's day | "Refunds given" on that day; tax stays | **Refund** on that day |
+| Card refund the card company confirmed | Money returned (a test card on its own line) | "Refunds given" | **Refund** (never a test card) |
+| Undo with "money given back" | Money returned | Not a refund (the order owes again, or a cancelled order stops holding money) | Payments undone, never a refund |
+| Undo "wrong button" or "not paid" | Lowers what was received | Not a refund | Payments undone |
+
+The close never takes money returned off its sales; for one day its shop money returned is the
+reports' refunds plus the undos with "money given back" on Cash, Credit and the card reader.
+
+**New figures** (the hub always sends them; in the contracts they are optional, so a screen
+built before them still reads):
+
+- Sales report totals (and so the summary's totals): `refundCount`, `refundCents`,
+  `netAfterRefundsCents`.
+- Summary figures, against the days before: `refundCents`, `refundCount`,
+  `netAfterRefundsCents`.
+- Trend: the same three on its totals, on each day and on the days before.
+- Operations: `netAfterRefundsCents` on each row (the net of the orders it took less the
+  refunds it recorded) and on the totals, and in the comparison. Its refunds were already
+  these; they now come from the same definition.
+- CSV: `trend/days.csv` gains Refunds, Net after refunds, Refunds before and Net after refunds
+  before; `operations/employees.csv` gains Net after refunds. Both are added at the end, so
+  every earlier column keeps its place.
+
+**Cancel after the sale** (Q-81). The daily close reads each day as it stood at its end. An
+order cancelled on its own business day is not a sale that day (a void) in the close, the
+journal and the reports alike. Cancelled on a later business day, the close keeps the sale on
+its day and shows the cancel on the later day as a change to an earlier order (less its net,
+tax, fees and total; one more void); the journal does the same. The money handed back is an
+undo with "money given back". The reports read each order as it is now, so they leave the
+order out of its own day altogether: a report of that earlier day alone no longer shows the
+sale the close kept, while over a range that holds both days the net agrees. Moving that sale
+back to its day would change figures already reported, so it is a question for the owner
+(asked by the lead), not built. A refund recorded after an order was completed cannot be
+followed by a cancel (the hub refuses it), so a refunded order always stays counted.
+
+**Isolation** (C4). Every report store reads in one read-only repeatable-read snapshot (the
+sales, operations, service, settlement, tips, daily close preview and review now say so;
+the others already did). The report routes (sales and its CSV, journal, ProfitPlus, summary,
+trend, operations, service, delivery, customers, and their CSV) use their own database pool
+(`REPORT_DB_POOL` in `apps/api/src/app.ts`: two connections, each statement cancelled after
+15 seconds), so a long report waits for its own connections and never takes one the counter
+needs. The daily close, its payment list and the card settlement stay on the hub's pool (they
+belong to closing the day).
+
+**Tested.** `packages/database/test/report-reconciliation.test.ts` builds one hard day: the
+night the clocks go back (a 25-hour business day, Saturday 2026-10-31), a refund given that day
+on Friday's order, a partial refund, a cancel after the sale with the cash given back, a
+payment by customer credit, a split cash and Credit payment, a half-and-half pizza, an order
+cancelled before payment, a draft, and two orders at 1:30 AM (before and after the clocks go
+back, both Saturday's). Every figure is worked out by hand, and the summary, sales report,
+trend day, operations totals, daily close and journal are held to each other to the cent for
+net, refunds, tax and each tender. A second case checks Friday keeps its full sale (its refund
+is Saturday's); a third shows the cancel after the sale on a later day as described above.
+Planted bug it catches: refunds dated by the order's day instead of the day given.
+`apps/api/test/report-pool-pg.test.ts` checks the report routes go through the reports' pool
+and never hold more than two connections (planted bug caught: reports on the hub's pool).
+
+Not done here: the 12-terminal rush step with a 366-day report (the audit's R1 item 4) needs
+the load-test harness; the delivery and customer reports count orders the same way but carry
+no refund figures (a refund is not tied to a delivery or a customer in these totals).

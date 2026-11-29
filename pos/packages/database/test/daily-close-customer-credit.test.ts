@@ -481,15 +481,20 @@ describe.skipIf(!base)('the close guard migration (2026112403)', () => {
           }>`SELECT pg_get_functiondef('validate_business_day_close'::regproc) AS def`.execute(db)
         ).rows[0]?.def ?? '';
       expect(await guard()).toContain('customerCredit');
-      const down = await createMigrator(db).migrateDown();
+      // Down to the migration before it: every later one (the empty usage table too) comes off.
+      const down = await createMigrator(db).migrateTo('2026112402_customer_credit_tender');
       expect(down.error).toBeUndefined();
       expect(down.results?.map((r) => r.migrationName)).toEqual([
+        '2026112901_usage_actuals',
         '2026112403_daily_close_customer_credit',
       ]);
       expect(await guard()).not.toContain('customerCredit');
       expect(await guard()).toContain('A business-day close requires a complete report');
       const again = await migrateToLatest(db);
-      expect(again.applied).toEqual(['2026112403_daily_close_customer_credit']);
+      expect(again.applied).toEqual([
+        '2026112403_daily_close_customer_credit',
+        '2026112901_usage_actuals',
+      ]);
       expect(await guard()).toContain('customerCredit');
     } finally {
       await db.destroy();

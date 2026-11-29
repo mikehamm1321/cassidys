@@ -17,15 +17,32 @@ const Cents = z.number().int();
 const Count = z.number().int().min(0);
 const Bps = z.number().int();
 
+/**
+ * Wave R1 (Q-128): refunds given on the date (or the range's dates), whatever day the order
+ * was sold, and net minus them, as the sales report counts them. The hub always sends them;
+ * optional so a client made before them still reads.
+ */
+const RefundFields = {
+  refundCount: Count.optional(),
+  refundCents: Cents.optional(),
+  netAfterRefundsCents: Cents.optional(),
+};
+
 /** A range's totals; for the chosen dates they equal the sales report's totals. */
 export const TrendTotalsSchema = z
-  .object({ orders: Count, grossCents: Cents, discountCents: Cents, netCents: Cents })
+  .object({
+    orders: Count,
+    grossCents: Cents,
+    discountCents: Cents,
+    netCents: Cents,
+    ...RefundFields,
+  })
   .strict();
 export type TrendTotals = z.infer<typeof TrendTotalsSchema>;
 
 /** One business date; days without orders are listed with zeros. */
 export const TrendDaySchema = z
-  .object({ date: BusinessDateSchema, orders: Count, netCents: Cents })
+  .object({ date: BusinessDateSchema, orders: Count, netCents: Cents, ...RefundFields })
   .strict();
 export type TrendDay = z.infer<typeof TrendDaySchema>;
 

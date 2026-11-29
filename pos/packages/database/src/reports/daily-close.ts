@@ -52,6 +52,7 @@ export class DailyCloseStore {
     return this.db
       .transaction()
       .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
       .execute((trx) => this.previewInTransaction(trx, locationId, query.date, now));
   }
 

@@ -59,11 +59,16 @@ export const reportSummaryRoutes: FastifyPluginCallback = (app, _options, done) 
         'REPORT_RANGE_INVALID',
         `A report covers at most ${String(MAX_DAYS)} days`,
       );
-    if (app.db === undefined)
+    if (app.reportDb === undefined)
       throw new ApiError(503, 'REPORTS_UNAVAILABLE', 'Reports need the hub database', {
         retryable: true,
       });
-    return new SummaryReportStore(app.db).report(app.locationId, range, app.clock.now(), parts);
+    return new SummaryReportStore(app.reportDb).report(
+      app.locationId,
+      range,
+      app.clock.now(),
+      parts,
+    );
   };
 
   app.get('/reports/summary', { config: { auth: { permission: 'REPORTS_VIEW' } } }, (request) =>

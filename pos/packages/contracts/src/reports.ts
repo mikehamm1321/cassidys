@@ -24,6 +24,14 @@ export type SalesReportSection = z.infer<typeof SalesReportSectionSchema>;
 const Cents = z.number().int();
 const Count = z.number().int().min(0);
 
+/**
+ * Wave R1 (Q-128): `refundCount` and `refundCents` are the refunds given on these business
+ * dates (recorded refunds and confirmed card refunds, never a test card), whatever day the
+ * order was sold, as the daily close and the journal date them. `netAfterRefundsCents` is
+ * net minus those refunds. Net, gross, discounts, tax, fees and total keep their meaning
+ * (refunds are not taken off them). The hub always sends the three; optional only so a
+ * client or fixture made before them still reads.
+ */
 export const SalesTotalsSchema = z
   .object({
     orders: Count,
@@ -33,6 +41,9 @@ export const SalesTotalsSchema = z
     taxCents: Cents,
     feeCents: Cents,
     totalCents: Cents,
+    refundCount: Count.optional(),
+    refundCents: Cents.optional(),
+    netAfterRefundsCents: Cents.optional(),
   })
   .strict();
 

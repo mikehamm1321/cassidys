@@ -104,6 +104,12 @@ export const OperationsEmployeeRowSchema = z
     refundCount: Count,
     refundCents: Cents,
     noSaleCount: Count,
+    /**
+     * Wave R1 (Q-128): net sales of the orders this row took minus the refunds this row
+     * recorded (each on the day it was given). For the totals: the sales report's net after
+     * refunds. The hub always sends it; optional so a client made before it still reads.
+     */
+    netAfterRefundsCents: Cents.optional(),
   })
   .strict();
 export type OperationsEmployeeRow = z.infer<typeof OperationsEmployeeRowSchema>;

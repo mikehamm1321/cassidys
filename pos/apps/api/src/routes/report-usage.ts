@@ -51,6 +51,15 @@ export const reportUsageRoutes: FastifyPluginCallback = (app, _options, done) =>
       });
     return new UsageReportStore(app.db);
   };
+  /** Reading the report uses the reports' own pool (wave R1, C4); saving stays on the hub's. */
+  const reader = () => {
+    const db = app.reportDb ?? app.db;
+    if (db === undefined)
+      throw new ApiError(503, 'REPORTS_UNAVAILABLE', 'Reports need the hub database', {
+        retryable: true,
+      });
+    return new UsageReportStore(db);
+  };
   /** Bringing usage in or removing it also needs the right to see the reports. */
   const mayChange = (request: FastifyRequest) => {
     const staff = requireStaff(request);
@@ -60,7 +69,7 @@ export const reportUsageRoutes: FastifyPluginCallback = (app, _options, done) =>
   };
   const load = (query: unknown): Promise<UsageReport> => {
     const r = range(query);
-    return store().report(app.locationId, r, app.clock.now());
+    return reader().report(app.locationId, r, app.clock.now());
   };
 
   app.get('/reports/usage', { config: { auth: { permission: 'REPORTS_VIEW' } } }, (request) =>

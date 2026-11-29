@@ -32,6 +32,7 @@ import {
   SANDWICH_EXTRA_MEAT,
 } from '../production/recipe-names';
 import { businessDates } from './dates';
+import { countedOrder } from './counted';
 
 /**
  * ADR-0020 (Q-127): theoretical ingredient usage from the recipe weights, the actual usage a
@@ -542,9 +543,7 @@ export class UsageReportStore {
             SELECT snapshot FROM order_revisions
             WHERE order_id = o.id ORDER BY revision DESC LIMIT 1
           ) r
-          WHERE o.location_id = ${locationId}
-            AND o.business_date = ${date}::date
-            AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+          WHERE ${countedOrder('o', locationId, { from: date, to: date })}
           ORDER BY o.id`.execute(trx)
       ).rows;
       for (const row of found) {

@@ -1,6 +1,6 @@
 import { existsSync, unlinkSync } from 'node:fs';
 import { createDb, pendingMigrations } from '@cassidys/database';
-import { buildApp } from './app';
+import { buildApp, REPORT_DB_POOL } from './app';
 import { ConfigError, loadConfig } from './config';
 import { closeAndExit, migrationDecision, watchStopFile, type LifecycleLog } from './lifecycle';
 import { gitDescribe, resolveVersion } from './version';
@@ -29,6 +29,11 @@ async function main(): Promise<void> {
     config.DATABASE_URL === undefined
       ? undefined
       : createDb({ connectionString: config.DATABASE_URL });
+  // C4: reports get their own two connections (REPORT_DB_POOL), never the till's.
+  const reportDb =
+    config.DATABASE_URL === undefined
+      ? undefined
+      : createDb({ connectionString: config.DATABASE_URL, ...REPORT_DB_POOL });
   // A schema behind the code fails per request (a missing table is a 500), so check at boot.
   // Applying is deliberate (`pnpm db:migrate`; see the dev-setup runbook), never automatic.
   // A database that cannot be asked yet (still starting) is not a reason to stay down.
@@ -45,10 +50,13 @@ async function main(): Promise<void> {
   if (decision.action === 'refuse') {
     process.stderr.write(`${decision.message}\n`);
     await db?.destroy().catch(() => undefined);
+    await reportDb?.destroy().catch(() => undefined);
     process.exit(1);
   }
 
-  const app = buildApp(db === undefined ? { config } : { config, db });
+  const app = buildApp(
+    db === undefined || reportDb === undefined ? { config } : { config, db, reportDb },
+  );
   // M10-T03 (threat T-06): a shop hub without its certificate sends PINs in the clear.
   if (config.NODE_ENV === 'production' && config.HTTPS_PFX_FILE === undefined)
     app.log.warn(
@@ -60,6 +68,11 @@ async function main(): Promise<void> {
   if (db !== undefined) {
     app.addHook('onClose', async () => {
       await db.destroy();
+    });
+  }
+  if (reportDb !== undefined) {
+    app.addHook('onClose', async () => {
+      await reportDb.destroy();
     });
   }
 

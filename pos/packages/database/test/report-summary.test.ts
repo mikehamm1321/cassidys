@@ -482,6 +482,10 @@ describe.skipIf(!base)('business summary (wave 16)', () => {
       taxCents: 1439,
       feeCents: 300,
       totalCents: 16498,
+      // Wave R1: no refund was given on Monday.
+      refundCount: 0,
+      refundCents: 0,
+      netAfterRefundsCents: 14759,
     });
     const sales = await new SalesReportStore(db).report(location, monday, clock.now());
     expect(r.totals).toEqual(sales.totals);
@@ -500,6 +504,10 @@ describe.skipIf(!base)('business summary (wave 16)', () => {
       averageTicketCents: { now: 4920, before: 1674, change: 3246, changeBps: 19391 },
       // 6 items over 3 orders, 2 over 2.
       itemsPerOrderHundredths: { now: 200, before: 100, change: 100, changeBps: 10_000 },
+      // Wave R1: no refunds either day, so net after refunds is the net.
+      refundCents: { now: 0, before: 0, change: 0, changeBps: null },
+      refundCount: { now: 0, before: 0, change: 0, changeBps: null },
+      netAfterRefundsCents: { now: 14759, before: 3348, change: 11411, changeBps: 34083 },
     });
   });
 

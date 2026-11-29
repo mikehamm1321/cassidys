@@ -2287,6 +2287,7 @@ describe.skipIf(!base)('the customer credit tender migration rolls back and appl
       const down = await createMigrator(db).migrateTo('2026112401_customer_credits');
       expect(down.error).toBeUndefined();
       expect(down.results?.map((r) => r.migrationName)).toEqual([
+        '2026112901_usage_actuals',
         '2026112403_daily_close_customer_credit',
         '2026112402_customer_credit_tender',
       ]);
@@ -2304,6 +2305,7 @@ describe.skipIf(!base)('the customer credit tender migration rolls back and appl
       expect(again.applied).toEqual([
         '2026112402_customer_credit_tender',
         '2026112403_daily_close_customer_credit',
+        '2026112901_usage_actuals',
       ]);
       expect(await arms()).toContain('CUSTOMER_CREDIT');
       expect(await when()).toContain('CUSTOMER_CREDIT');

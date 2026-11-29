@@ -12,6 +12,7 @@ import {
 } from '@cassidys/contracts';
 import type { Db } from '../db';
 import type { Database } from '../schema';
+import { countedOrder, refundsByDay, refundsGiven, reportLocation, reportWindow } from './counted';
 import { businessDates } from './dates';
 import { ToppingTally } from './toppings';
 
@@ -56,13 +57,11 @@ export class TrendReportStore {
     range: { from: string; to: string },
     generatedAt: Date,
   ): Promise<TrendReport> {
-    const { timezone: timeZone } = await trx
-      .selectFrom('locations')
-      .select('timezone')
-      .where('id', '=', locationId)
-      .executeTakeFirstOrThrow();
+    const location = await reportLocation(trx, locationId);
+    const timeZone = location.timezone;
     const length = businessDates(range.from, range.to).length;
     const previousRange = { from: addDays(range.from, -length), to: addDays(range.from, -1) };
+    const both = { from: previousRange.from, to: range.to };
 
     // Per business date over both ranges at once.
     const byDate = new Map(
@@ -71,24 +70,45 @@ export class TrendReportStore {
           SELECT o.business_date::text AS date, count(*) AS orders,
                  sum(o.subtotal_cents) AS gross, sum(o.discount_cents) AS discount
           FROM orders o
-          WHERE o.location_id = ${locationId}
-            AND o.business_date BETWEEN ${previousRange.from}::date AND ${range.to}::date
-            AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+          WHERE ${countedOrder('o', locationId, both)}
           GROUP BY o.business_date`.execute(trx)
       ).rows.map((r) => [r.date, r]),
     );
+    // Wave R1 (Q-128): refunds on the day each was given, as the sales report counts them.
+    const refunds = refundsByDay(
+      await refundsGiven(trx, locationId, both, reportWindow(location, both, generatedAt)),
+    );
     const rangeOf = (r: { from: string; to: string }) => {
-      const totals: TrendTotals = { orders: 0, grossCents: 0, discountCents: 0, netCents: 0 };
+      const totals: TrendTotals = {
+        orders: 0,
+        grossCents: 0,
+        discountCents: 0,
+        netCents: 0,
+        refundCount: 0,
+        refundCents: 0,
+        netAfterRefundsCents: 0,
+      };
       const days: TrendDay[] = businessDates(r.from, r.to).map((date) => {
         const row = byDate.get(date);
         const orders = n(row?.orders);
         const gross = n(row?.gross);
         const discount = n(row?.discount);
+        const refund = refunds.get(date) ?? { count: 0, cents: 0 };
         totals.orders += orders;
         totals.grossCents += gross;
         totals.discountCents += discount;
         totals.netCents += gross - discount;
-        return { date, orders, netCents: gross - discount };
+        totals.refundCount = (totals.refundCount ?? 0) + refund.count;
+        totals.refundCents = (totals.refundCents ?? 0) + refund.cents;
+        totals.netAfterRefundsCents = totals.netCents - totals.refundCents;
+        return {
+          date,
+          orders,
+          netCents: gross - discount,
+          refundCount: refund.count,
+          refundCents: refund.cents,
+          netAfterRefundsCents: gross - discount - refund.cents,
+        };
       });
       return { from: r.from, to: r.to, totals, days };
     };
@@ -98,9 +118,7 @@ export class TrendReportStore {
     const counted = sql`
       SELECT o.id, o.menu_version_id, o.subtotal_cents, o.discount_cents
       FROM orders o
-      WHERE o.location_id = ${locationId}
-        AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
-        AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')`;
+      WHERE ${countedOrder('o', locationId, range)}`;
 
     const menus = new MenuCache(trx);
 
@@ -193,9 +211,7 @@ export class TrendReportStore {
             SELECT snapshot FROM order_revisions
             WHERE order_id = o.id ORDER BY revision DESC LIMIT 1
           ) r
-          WHERE o.location_id = ${locationId}
-            AND o.business_date = ${date}::date
-            AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+          WHERE ${countedOrder('o', locationId, { from: date, to: date })}
           ORDER BY o.id`.execute(trx)
       ).rows;
       for (const row of found) {

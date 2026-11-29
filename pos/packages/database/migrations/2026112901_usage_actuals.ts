@@ -35,7 +35,11 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   `.execute(db);
 }
 
-// Rolling back the code leaves the table as it is (the previous release never reads it).
-export function down(): Promise<void> {
-  throw new Error('Usage actuals rollback needs an explicit reviewed migration');
+// Rolling back removes the table only while it is empty: once a manager has brought usage in,
+// the rows are kept and the rollback refuses (the previous release never reads the table).
+export async function down(db: Kysely<unknown>): Promise<void> {
+  const held = await sql<{ n: string }>`SELECT count(*)::text AS n FROM usage_actuals`.execute(db);
+  if (held.rows[0]?.n !== '0')
+    throw new Error('Usage actuals rollback needs an explicit reviewed migration');
+  await sql`DROP TABLE usage_actuals`.execute(db);
 }

@@ -44,6 +44,10 @@ export function compareOperations(
       discountCents: f((r) => r.discounts.totalCents),
       cancelled: f((r) => r.cancellations.count),
       refundCents: f((r) => r.refunds.cents),
+      // Wave R1 (Q-128): net less the refunds given, the sales report's figure.
+      netAfterRefundsCents: f(
+        (r) => r.employeeTotals.netAfterRefundsCents ?? r.employeeTotals.netCents,
+      ),
       undone: f((r) => r.undone.count),
       noSale: f((r) => r.noSaleCount),
     },

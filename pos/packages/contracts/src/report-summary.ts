@@ -16,8 +16,9 @@ const BusinessDateSchema = z.iso.date();
  *
  * Counted exactly as the sales report counts (docs/specifications/REPORTS.md): orders with a
  * business date in the range that are not drafts or cancelled. Gross is line totals before
- * discounts; net is gross minus discounts, before tax and fees; card refunds are not
- * subtracted. A line's net is its total minus its share of discounts, as in the product mix,
+ * discounts; net is gross minus discounts, before tax and fees and before refunds. Refunds
+ * (wave R1, Q-128) are their own figure, on the business day each was given, and net after
+ * refunds is net minus them; no breakdown below takes refunds off. A line's net is its total minus its share of discounts, as in the product mix,
  * so every breakdown adds up to the net sales to the cent. Money in integer cents, shares in
  * basis points (8811 = 88.11%), pizza and topping counts in twelfths of a whole pizza (a half
  * is 6, a third 4, a quarter 3), so halves, thirds and quarters add up exactly.
@@ -85,6 +86,13 @@ export const SummaryFiguresSchema = z
     averageTicketCents: SummaryChangeSchema,
     /** Items (order line quantities) per order, in hundredths, rounded half up. */
     itemsPerOrderHundredths: SummaryChangeSchema,
+    /**
+     * Wave R1 (Q-128): refunds given on these dates, their count, and net minus them (the
+     * sales report's totals). The hub always sends them; optional for older clients.
+     */
+    refundCents: SummaryChangeSchema.optional(),
+    refundCount: SummaryChangeSchema.optional(),
+    netAfterRefundsCents: SummaryChangeSchema.optional(),
   })
   .strict();
 export type SummaryFigures = z.infer<typeof SummaryFiguresSchema>;

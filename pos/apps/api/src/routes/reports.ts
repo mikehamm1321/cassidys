@@ -98,11 +98,13 @@ export const reportRoutes: FastifyPluginCallback = (app, _opts, done) => {
         'REPORT_RANGE_INVALID',
         `A report covers at most ${String(MAX_DAYS)} days`,
       );
-    if (app.db === undefined)
+    // C4: reports read through their own small pool, so a long one never holds a connection
+    // the counter needs (the daily close above stays on the hub's own).
+    if (app.reportDb === undefined)
       throw new ApiError(503, 'REPORTS_UNAVAILABLE', 'Reports need the hub database', {
         retryable: true,
       });
-    return { db: app.db, range };
+    return { db: app.reportDb, range };
   };
   const load = async (query: unknown): Promise<SalesReport> => {
     const { db, range } = rangeOf(query);

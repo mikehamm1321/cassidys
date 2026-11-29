@@ -32,7 +32,7 @@ export const reportCustomersRoutes: FastifyPluginCallback = (app, _options, done
         'REPORT_RANGE_INVALID',
         `A report covers at most ${String(MAX_DAYS)} days`,
       );
-    const db = app.db;
+    const db = app.reportDb;
     if (db === undefined)
       throw new ApiError(503, 'REPORTS_UNAVAILABLE', 'Reports need the hub database', {
         retryable: true,

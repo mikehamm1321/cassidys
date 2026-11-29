@@ -53,7 +53,7 @@ export const reportLaborRoutes: FastifyPluginCallback = (app, _opts, done) => {
       throw new ApiError(503, 'REPORTS_UNAVAILABLE', 'Reports need the hub database', {
         retryable: true,
       });
-    return new LaborDetailStore(app.db);
+    return new LaborDetailStore(app.reportDb ?? app.db);
   };
   /** The time clock's policy, exactly as the daily labor report builds it. */
   const policy = (): LaborPolicy => ({
