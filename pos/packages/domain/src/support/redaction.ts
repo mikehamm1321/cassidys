@@ -121,9 +121,13 @@ const PIN_SPACED = /(?<![A-Za-z])(pin|PIN|Pin)(\s{1,3}|\s?#\s?)(\d{4,8})(?!\d)/g
  * A key and what joins it to its value; the value is read by hand (`valueEnd`). An opening
  * quote is itself a boundary, so only a key without one must not follow a letter: whatever
  * stands before a quote (a letter, or the `]` of a value a first pass removed) never changes
- * whether the key counts as quoted, and a second pass reads the same keys as the first.
+ * whether the key counts as quoted, and a second pass reads the same keys as the first. A
+ * quote right after a quoted marker is that value's closing quote, never an opening one
+ * (`"[secret removed]"nAme=…`: a first pass stepped over it, so a second must too). After an
+ * unquoted marker (`Bearer [secret removed]'name:…`) a quote still opens a key.
  */
-const KEY_SEP = /(?:(["'])|(?<![A-Za-z_-]))([A-Za-z][\w-]{0,40})(["']?)(\s{0,3}[:=]\s{0,3})/g;
+const KEY_SEP =
+  /(?:(?<!["']\[(?:[a-z]+ )?removed\])(["'])|(?<![A-Za-z_-]))([A-Za-z][\w-]{0,40})(["']?)(\s{0,3}[:=]\s{0,3})/g;
 const SECRET_KEY = /token|secret|passw|passcode|api[_-]?key|authorization|cookie/i;
 const PIN_KEY = /(?:^|[^A-Za-z])[pP]in(?![a-z])|[a-z]Pin(?![a-z])|PIN/;
 const ERROR_CLASS = /(?:Error|Exception)$/;
@@ -333,10 +337,34 @@ function keyedValue(
     // Step past the marker and its closing quote, so the quote is never lent to the next key.
     return { next: closedQuote ? markerEnd + 1 : markerEnd, closedQuote };
   }
+  // R-128: an unquoted value that is a scheme word (`authorization: Basic user`) stops at the
+  // space, so the credential after it would stay. Take the token with it and keep the word;
+  // not when the token is itself a key (`Bearer token:abc`), which the key rule reads next.
+  if (quote === '' && SCHEME_WORD.test(text.slice(p, end))) {
+    const tail = SCHEME_TAIL.exec(text.slice(end, end + SCHEME_TAIL_MAX));
+    const keyEquals = tail === null ? null : KEY_EQUALS.exec(tail[2] ?? '');
+    if (tail !== null && !(keyEquals !== null && KEY_NAME.test(keyEquals[1] ?? ''))) {
+      const [whole, space = ''] = tail;
+      edits.push({
+        start: p,
+        end: end + whole.length,
+        text: `${text.slice(p, end)}${space}${replacement}`,
+      });
+      return { next: end + whole.length, closedQuote: false };
+    }
+  }
   const closing = quote !== '' && end - 1 > p && text[end - 1] === quote ? quote : '';
   edits.push({ start: p, end, text: `${quote}${replacement}${closing}` });
   return { next: end, closedQuote: closing !== '' };
 }
+
+const SCHEME_WORD = /^(?:Bearer|Basic)$/i;
+/** The space and token after a scheme word, whole (the lookahead stops it shrinking), not a key. */
+const SCHEME_TAIL =
+  /^(\s{1,3})(?!\[)([A-Za-z0-9._~+/=-]{1,2000})(?![A-Za-z0-9._~+/=-]|\s{0,3}[:=])/;
+/** A tail that is a key and its `=` (`Basic cookie= x`), not a token ending in `=`. */
+const KEY_EQUALS = /^([A-Za-z][\w-]{0,40})=/;
+const SCHEME_TAIL_MAX = 2004;
 
 function secrets(text: string): string {
   return keyedValues(

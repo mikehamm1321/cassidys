@@ -332,6 +332,12 @@
 ## Session log
 Entries before 2026-11-22 are in [progress/ARCHIVE-2026-11.md](progress/ARCHIVE-2026-11.md), unchanged. Search there when a note names an older session entry.
 
+### 2026-11-29 — support redaction: a credential after an unquoted scheme word (R-128)
+- **Asked:** "Check main CI and fix R-128."
+- **Done:** `keyedValue` takes the token after an unquoted `Bearer`/`Basic` value and keeps the word (`authorization: Basic [secret removed]`), not when that token is a key. `KEY_SEP`: a quote right after a quoted marker no longer opens a key (an older idempotence case the fuzzer found).
+- **Checked:** test first (red on `main`'s code, then green); `check-pkg domain service-worker` green. Temporary fuzzers, not committed: 600k idempotence and 600k old-vs-new planted-secret inputs. Independent review: the first form of the quote rule let two names through (`Bearer abc123'name:Dana`, `[removed]'name: Dana Smith`), narrowed and tested, then approved with no first-pass regression against `main`.
+- **Branch:** `fix/redaction-r128`.
+
 ### 2026-11-29 — support redaction: the two older gaps closed (R-127)
 - **Asked:** "Check main CI and fix R-127." CI on `main` for `2cace0f` (pull request 16): check, audit and windows green.
 - **Done:** `redactTechnicalText`: a token after `Bearer`/`Basic` that runs into an address goes with the whole address (the scheme rule is now a loop of edits, `schemes()`); a quoted value followed by `:`/`=` is a key, so the values along the chain go; a value is already clean only when a marker is all of it. That last one closed an older leak found on the way: `"name":"Basic Dana"` and `"note":"Bearer call Dana Smith"` kept the name.
