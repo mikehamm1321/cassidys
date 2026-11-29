@@ -7,8 +7,8 @@
 access to this folder. Everything here is also in the repo; this page is the map.
 
 **Latest continuation:** paused at the owner's requested Opus takeover after
-T03a2b4 gateway/recovery7a1a24f. Read [OPUS_HANDOFF.md](OPUS_HANDOFF.md) for the
-copyable continuation prompt and exact limits. Reservations77e65cf, journal9b95c59,
+T03a2b4 gateway/recovery7a1a24f. Its copyable continuation prompt and exact limits were in
+docs/OPUS_HANDOFF.md, removed 2026-11-28 (`git show b5b1bba:docs/OPUS_HANDOFF.md`). Reservations77e65cf, journal9b95c59,
 SDK transport6484cd9 and internal gateway7a1a24f passed independent reviews/full
 gates. Latest relevant tests: database202/contracts53/payments111;24 check tasks,
 33 test tasks,18/18 boundaries, formatting and secret scan. Dev migrations through
@@ -46,7 +46,7 @@ shop activation and the remaining human gates still apply. See PROGRESS for stat
    printing, testing). Load the one the task touches.
 8. `docs/DELEGATION_PLAYBOOK.md` — how helper agents are used (file-scoped cards, lead
    integrates and commits). Field notes in §6a/§6b are hard-won.
-9. `docs/OPUS_HANDOFF.md` — the owner-requested takeover prompt and final M6 checkpoint.
+9. `docs/OPUS_HANDOFF.md` (removed 2026-11-28; `git show b5b1bba:docs/OPUS_HANDOFF.md`) — the owner-requested takeover prompt and final M6 checkpoint.
 
 Owner's documents: `docs/discovery/CASSIDYS_MENU_AND_PRICING.md` (the real menu; the
 engine and fixtures are built from it) and `docs/CassidysPOSDebugReview` (an untracked
@@ -145,7 +145,7 @@ refusal); **before any realtime test kill stale hub processes** — a leftover
 ## 5. Next steps, in order (from PROGRESS "Current task")
 
 1. **Paused for Opus takeover at owner request.** Current task completed/committed;
-   the owner can supply the prompt in OPUS_HANDOFF to the next lead. Approved skill
+   the owner can supply the prompt in OPUS_HANDOFF (git history, b5b1bba) to the next lead. Approved skill
    adaptations remain authoritative alongside the existing project rules.
 2. **M6 integration next, within Q-38.** Gateway/recovery7a1a24f is internal and tested.
    Finish scheduled recovery/status and explicit decline retry, guarded actual
