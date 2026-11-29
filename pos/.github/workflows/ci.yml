@@ -41,7 +41,7 @@ jobs:
         run: |
           code=true
           if [ -n "$BASE" ] && ! echo "$BASE" | grep -qE '^0+$' && git cat-file -e "$BASE^{commit}" 2>/dev/null \
-             && files="$(git diff --name-only "$BASE" HEAD)"; then
+             && files="$(git diff --no-renames --name-only "$BASE" HEAD)"; then
             code=false
             while IFS= read -r f; do
               [ -z "$f" ] && continue
