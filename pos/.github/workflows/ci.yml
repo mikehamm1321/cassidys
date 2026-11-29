@@ -20,7 +20,65 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Which jobs a change needs (Actions minutes ran out in November 2026; a docs-only change
+  # ran the whole 19-minute suite twice). Markdown is skippable except the two files tests
+  # read (docs/BLUEPRINT.md, docs/design/PICTURE_CREDITS.md); docs/discovery/, .github/,
+  # scripts/ and every non-Markdown file always run everything. Fails closed: when the diff
+  # cannot be worked out (first push, force-push, missing base), everything runs. Skipped
+  # jobs count as passed for required checks, so a docs-only pull request never waits.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          code=true
+          if [ -n "$BASE" ] && ! echo "$BASE" | grep -qE '^0+$' && git cat-file -e "$BASE^{commit}" 2>/dev/null \
+             && files="$(git diff --name-only "$BASE" HEAD)"; then
+            code=false
+            while IFS= read -r f; do
+              [ -z "$f" ] && continue
+              case "$f" in
+                docs/BLUEPRINT.md|docs/design/PICTURE_CREDITS.md|docs/discovery/*|.github/*|scripts/*) code=true ;;
+                *.md) ;;
+                *) code=true ;;
+              esac
+            done <<< "$files"
+            echo "Changed files:"; echo "$files" | head -50
+          else
+            echo "Could not work out the changed files; running everything."
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
+  # A docs-only change still gets the secret scan: a key pasted into a runbook is the
+  # realistic leak. The scanner uses Node built-ins only, so nothing is installed.
+  docs-secret-scan:
+    needs: changes
+    if: needs.changes.outputs.code != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Secret scan
+        run: |
+          node scripts/hooks/pre-commit.mjs --all
+          node scripts/hooks/pre-commit.mjs --history
+
   check:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     # The whole suite with its PostgreSQL tests takes a few minutes on a developer's PC and
     # much longer on this two-core machine: 20 minutes cancelled the run (2026-11-15).
@@ -116,6 +174,8 @@ jobs:
   # high and critical). Its own job: an advisory published overnight turns this one red
   # without hiding whether the code itself still passes.
   audit:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -133,6 +193,8 @@ jobs:
   # of the two services that run on the hub (their PostgreSQL suites skip themselves here).
   # The whole suite with its database stays in the job above.
   windows:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
     timeout-minutes: 20
     env:
