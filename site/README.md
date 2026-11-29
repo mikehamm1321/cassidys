@@ -32,6 +32,14 @@ Do not open index.html with file:// or use a Vite-only server instead of Express
 For portability the export removes `reusePort: true` from the server's listen
 options. This changes no website behavior and does not alter the live project.
 
+## Online ordering link
+
+The "Order Online" buttons (header, home hero, menu page, about page, mobile bar) appear only when the build setting `VITE_ORDER_URL` is set to the ordering site's address, for example `https://order.cassidyspizza.com`. It must start with `https://` (`http://localhost` is allowed for testing). If it is empty or invalid, the site builds exactly as before with no ordering buttons. Phone links are never changed.
+
+The value is read at build time and baked into the pages, so changing it needs a rebuild. On Replit, add `VITE_ORDER_URL` in the deployment's Secrets/environment settings, then rebuild and redeploy. Locally: `VITE_ORDER_URL=https://order.cassidyspizza.com npm run build`.
+
+Check a build with `node scripts/verify-order-links.mjs --expect <url>` or `--expect none`.
+
 ## Hand this to Claude Code
 
 Open this folder with Claude Code. It will find `CLAUDE.md` automatically.

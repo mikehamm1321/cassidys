@@ -1,5 +1,6 @@
 import { Stamp } from "@/components/redesign/Stamp";
-import { PhoneIcon } from "@/components/redesign/Icons";
+import { ORDER_URL } from "@/lib/ordering";
+import { PhoneIcon, SliceIcon } from "@/components/redesign/Icons";
 import storefrontImage from "@assets/Cassidy's Pizza_0.jpg";
 import awardImage from "@assets/e98bc7dd2632a9c5335b1703d996414d.jpeg";
 
@@ -50,7 +51,7 @@ export default function About() {
       <section className="cp-orderband" aria-labelledby="visit-us-title">
         <div className="cp-wrap cp-orderband__inner">
           <div><h3 className="cp-h2" id="visit-us-title">Come Visit Us</h3><p>1400 Freedom Blvd, Watsonville, CA</p></div>
-          <div className="cp-orderband__side"><a className="cp-btn cp-btn--mustard" href="tel:+18317242271"><PhoneIcon />Call (831) 724-2271</a></div>
+          <div className="cp-orderband__side"><a className="cp-btn cp-btn--mustard" href="tel:+18317242271"><PhoneIcon />Call (831) 724-2271</a>{ORDER_URL && <a className="cp-btn cp-btn--onsauce" href={ORDER_URL}><SliceIcon />Order Online</a>}</div>
         </div>
       </section>
     </>

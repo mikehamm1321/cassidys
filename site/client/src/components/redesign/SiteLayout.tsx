@@ -10,6 +10,7 @@ import {
   PinIcon,
   SliceIcon,
 } from "./Icons";
+import { ORDER_URL } from "@/lib/ordering";
 import logoPath from "@assets/Untitled_design(5)_1787528438818.png";
 import footerLogoPath from "@assets/Cassidys_logo_rgb_02.png";
 
@@ -58,6 +59,11 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
               <li><a href="#contact">Contact</a></li>
             </ul>
           </nav>
+          {ORDER_URL && (
+            <a className="cp-btn cp-btn--mustard cp-btn--sm cp-header__order" href={ORDER_URL}>
+              <SliceIcon />Order Online
+            </a>
+          )}
           <a className="cp-btn cp-btn--sauce cp-btn--sm cp-header__call" href={PHONE}>
             <PhoneIcon />(831) 724-2271
           </a>
@@ -90,8 +96,9 @@ export default function SiteLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </footer>
-      <nav className="cp-actionbar" aria-label="Quick actions">
+      <nav className={ORDER_URL ? "cp-actionbar cp-actionbar--4" : "cp-actionbar"} aria-label="Quick actions">
         <a className="cp-actionbar__call" href={PHONE}><PhoneIcon />(831) 724-2271</a>
+        {ORDER_URL && <a className="cp-actionbar__order" href={ORDER_URL}><SliceIcon />Order</a>}
         <Link href="/menu"><SliceIcon />Menu</Link>
         <a href={MAPS} target="_blank" rel="noopener noreferrer"><PinIcon />Find Us</a>
       </nav>

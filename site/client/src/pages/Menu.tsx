@@ -1,7 +1,8 @@
 import { Link } from "wouter";
 import { useEffect } from "react";
 import { useScrollSpy } from "@/components/redesign/useScrollSpy";
-import { ArrowRightIcon, PhoneIcon } from "@/components/redesign/Icons";
+import { ArrowRightIcon, PhoneIcon, SliceIcon } from "@/components/redesign/Icons";
+import { ORDER_URL } from "@/lib/ordering";
 import createPizza from "@assets/DMP_CassidysPizza-141_1765505305799.jpg";
 import combination from "@assets/DMP_CassidysPizza-30_1765515566928.jpg";
 import allMeat from "@assets/DMP_CassidysPizza-47_1764471724156.jpg";
@@ -86,7 +87,7 @@ export default function Menu() {
             <div>
               <h3 className="cp-h3">Create Your Own</h3>
               <p className="cp-byo__desc">Build your perfect pizza with your choice of toppings on our signature crust.</p>
-              <div className="cp-byo__actions"><a className="cp-btn cp-btn--outline cp-btn--sm" href={phone}><PhoneIcon />Order Now</a></div>
+              <div className="cp-byo__actions"><a className="cp-btn cp-btn--outline cp-btn--sm" href={phone}><PhoneIcon />Order Now</a>{ORDER_URL && <> <a className="cp-btn cp-btn--sauce cp-btn--sm" href={ORDER_URL}><SliceIcon />Order Online</a></>}</div>
               <h4 className="cp-group-title">Fresh Toppings</h4>
               <ul className="cp-toppings">{toppings.map((item) => <li key={item}>{item}</li>)}</ul>
             </div>
@@ -125,7 +126,7 @@ export default function Menu() {
       <section className="cp-orderband" aria-labelledby="order-title">
         <div className="cp-wrap cp-orderband__inner">
           <div><h2 className="cp-h2" id="order-title">Ready to Order?</h2><p>Call us now for pickup or delivery</p></div>
-          <div className="cp-orderband__side"><a className="cp-btn cp-btn--mustard" href={phone}><PhoneIcon />(831) 724-2271</a><p className="cp-orderband__addr">1400 Freedom Blvd, Watsonville, CA 95076</p></div>
+          <div className="cp-orderband__side"><a className="cp-btn cp-btn--mustard" href={phone}><PhoneIcon />(831) 724-2271</a>{ORDER_URL && <a className="cp-btn cp-btn--onsauce" href={ORDER_URL}><SliceIcon />Order Online</a>}<p className="cp-orderband__addr">1400 Freedom Blvd, Watsonville, CA 95076</p></div>
         </div>
       </section>
     </>

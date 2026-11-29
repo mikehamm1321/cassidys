@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 import { Stamp } from "@/components/redesign/Stamp";
 import { ArrowUpRightIcon, PhoneIcon, SliceIcon } from "@/components/redesign/Icons";
+import { ORDER_URL } from "@/lib/ordering";
 import { HomeCarousel, type HomeCarouselSlide } from "@/components/redesign/HomeCarousel";
 import heroImage from "@assets/CP2_1769180801705.jpg";
 import diningImage from "@assets/IMG_8097_1752615742666.jpeg";
@@ -38,6 +39,7 @@ export default function Home() {
             <div className="cp-hero__actions">
               <Link className="cp-btn cp-btn--sauce" href="/menu"><SliceIcon />View Our Menu</Link>
               <a className="cp-btn cp-btn--outline" href={phone}><PhoneIcon />Order Now</a>
+              {ORDER_URL && <a className="cp-btn cp-btn--mustard" href={ORDER_URL}><SliceIcon />Order Online</a>}
             </div>
           </div>
           <div className="cp-hero__media">
