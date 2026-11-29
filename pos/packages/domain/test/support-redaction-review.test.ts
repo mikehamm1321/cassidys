@@ -367,6 +367,37 @@ describe('idempotence over the review cases', () => {
     expect(redactTechnicalText('Bearer token: Zk3tokval')).not.toContain('Zk3tokval');
   });
 
+  // R-128: an unquoted value after a secret key that starts with a scheme word.
+  it('removes the credential after a scheme word in an unquoted secret value', () => {
+    expect(redactTechnicalText('authorization: Basic user')).toBe(
+      'authorization: Basic [secret removed]',
+    );
+    expect(redactTechnicalText('Authorization=Basic short, next')).toBe(
+      'Authorization=Basic [secret removed], next',
+    );
+    // A token the scheme rule already removed stays as it is.
+    expect(redactTechnicalText('authorization: Bearer abc123')).toBe(
+      'authorization: Bearer [secret removed]',
+    );
+    // A key after the scheme word is still read as a key, so its value goes.
+    expect(redactTechnicalText('authorization: Bearer token:abc')).not.toContain('abc');
+    // A scheme word with nothing after it is the value.
+    expect(redactTechnicalText('cookie: Basic')).toBe('cookie: [secret removed]');
+    // A key and its `=` after the scheme word is a key, not a token; a token may end in `=`.
+    expect(redactTechnicalText('Authorization: Basic cookie= Danazz')).not.toContain('Danazz');
+    expect(redactTechnicalText('authorization: Basic dXNlcjpw==')).toBe(
+      'authorization: Basic [secret removed]',
+    );
+  });
+
+  it("a quote right after a marker is that value's closing quote, on every pass", () => {
+    const once = redactTechnicalText('dana@gmail.comtoken:""nAme=*');
+    expect(redactTechnicalText(once)).toBe(once);
+    // After a marker with no quote of its own, a quote still opens a key (review of R-128).
+    expect(redactTechnicalText("Authorization: Bearer abc123'name:Dana")).not.toContain('Dana');
+    expect(redactTechnicalText("[removed]'name: Dana Smith")).not.toContain('Dana');
+  });
+
   // R-127: two gaps older than the idempotence fix.
   it('removes a whole email written right after Bearer or Basic', () => {
     expect(redactTechnicalText('Bearer dana@gmail.com')).toBe('Bearer [email removed]');
