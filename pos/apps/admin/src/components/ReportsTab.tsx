@@ -6,8 +6,10 @@ import { ServiceSection } from './reports/ServiceSection';
 import { DeliverySection } from './reports/DeliverySection';
 import { CustomerInsightsSection } from './reports/CustomerInsightsSection';
 import { LaborSection } from './reports/LaborSection';
+import { ExceptionsSection } from './reports/ExceptionsSection';
 import { SalesReportSection } from './reports/SalesReportSection';
 import { OverviewNeedsALook } from './reports/OverviewNeedsALook';
+import { UsageSection } from './reports/UsageSection';
 import { describeRange, presetsFor } from './reports/dates';
 import { tabsFor, useReportsLocation, type ReportTabKey } from './reports/tabs';
 import { useRef, useSyncExternalStore, type KeyboardEvent } from 'react';
@@ -26,6 +28,11 @@ const REPORT_QUERIES = new Set([
   'delivery-report',
   'customers-report',
   'labor-report',
+  'labor-hourly-report',
+  'labor-schedule-report',
+  'labor-overtime-report',
+  'time-edits-report',
+  'exceptions-report',
 ]);
 
 const isReportQuery = (query: Query, from: string, to: string) =>
@@ -50,11 +57,14 @@ function arrivedAt(client: QueryClient, from: string, to: string): number {
 export function ReportsTab({
   now = () => new Date(),
   showLabor = false,
+  showTime = false,
   showCustomers = false,
 }: {
   now?: () => Date;
   /** Labor dollars are the owner's (PAY_RATES_MANAGE, Q-45). */
   showLabor?: boolean;
+  /** The schedule, overtime and time-punch edits are minutes only: TIME_MANAGE. */
+  showTime?: boolean;
   /** Customer names in a report need the right to see customers (CUSTOMER_VIEW). */
   showCustomers?: boolean;
 }) {
@@ -66,7 +76,7 @@ export function ReportsTab({
   const from = where.from ?? where.to ?? today;
   const to = where.to ?? where.from ?? today;
   const valid = from !== '' && to !== '' && from <= to;
-  const tabs = tabsFor({ labor: showLabor, customers: showCustomers });
+  const tabs = tabsFor({ labor: showLabor, customers: showCustomers, time: showTime });
   const current = tabs.find((t) => t.key === where.tab) ?? tabs[0];
   const tab = current?.key ?? 'overview';
   const presets = presetsFor(today);
@@ -245,7 +255,14 @@ export function ReportsTab({
           aria-labelledby={`reports-tab-${tab}`}
         >
           <JumpNav within={panelRef} />
-          <TabBody tab={tab} from={from} to={to} />
+          <TabBody
+            tab={tab}
+            from={from}
+            to={to}
+            today={today}
+            showLabor={showLabor}
+            showTime={showTime}
+          />
         </div>
       )}
     </section>
@@ -256,7 +273,21 @@ export function ReportsTab({
  * Each tab asks the hub only for its own reports and shows nothing while its numbers are empty
  * or the person may not see them.
  */
-function TabBody({ tab, from, to }: { tab: ReportTabKey; from: string; to: string }) {
+function TabBody({
+  tab,
+  from,
+  to,
+  today,
+  showLabor,
+  showTime,
+}: {
+  tab: ReportTabKey;
+  from: string;
+  to: string;
+  today: string;
+  showLabor: boolean;
+  showTime: boolean;
+}) {
   switch (tab) {
     case 'overview':
       return (
@@ -281,8 +312,12 @@ function TabBody({ tab, from, to }: { tab: ReportTabKey; from: string; to: strin
           <SalesReportSection from={from} to={to} part="menu" />
         </>
       );
+    case 'food':
+      return <UsageSection from={from} to={to} />;
     case 'labor':
-      return <LaborSection from={from} to={to} />;
+      return (
+        <LaborSection from={from} to={to} today={today} showLabor={showLabor} showTime={showTime} />
+      );
     case 'delivery':
       return (
         <>
@@ -293,7 +328,12 @@ function TabBody({ tab, from, to }: { tab: ReportTabKey; from: string; to: strin
     case 'kitchen':
       return <ServiceSection from={from} to={to} part="kitchen" />;
     case 'loss':
-      return <OperationsSection from={from} to={to} />;
+      return (
+        <>
+          <OperationsSection from={from} to={to} />
+          <ExceptionsSection from={from} to={to} />
+        </>
+      );
     case 'customers':
       return <CustomerInsightsSection from={from} to={to} />;
     case 'money':

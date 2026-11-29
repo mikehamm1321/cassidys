@@ -2,12 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { isBusinessDate } from './dates';
 
 export type ReportTabKey =
-  'overview' | 'sales' | 'menu' | 'labor' | 'delivery' | 'kitchen' | 'loss' | 'customers' | 'money';
+  'overview' | 'sales' | 'menu' | 'food' | 'labor' | 'delivery' | 'kitchen' | 'loss' | 'customers' | 'money';
 
 export interface ReportTabInfo {
   key: ReportTabKey;
   label: string;
-  /** Needs the owner's pay-rate right (labor) or the customer-view right. */
+  /**
+   * Needs the owner's pay-rate right, or the time-clock right (labor: managers still see the
+   * schedule, overtime and edits), or the customer-view right.
+   */
   needs?: 'labor' | 'customers';
 }
 
@@ -16,6 +19,7 @@ export const REPORT_TABS: readonly ReportTabInfo[] = [
   { key: 'overview', label: 'Overview' },
   { key: 'sales', label: 'Sales' },
   { key: 'menu', label: 'Menu' },
+  { key: 'food', label: 'Food cost' },
   { key: 'labor', label: 'Labor', needs: 'labor' },
   { key: 'delivery', label: 'Delivery' },
   { key: 'kitchen', label: 'Kitchen' },
@@ -25,8 +29,19 @@ export const REPORT_TABS: readonly ReportTabInfo[] = [
 ];
 
 /** The tabs this person may open. */
-export function tabsFor(access: { labor: boolean; customers: boolean }): ReportTabInfo[] {
-  return REPORT_TABS.filter((t) => t.needs === undefined || access[t.needs]);
+export function tabsFor(access: {
+  labor: boolean;
+  customers: boolean;
+  /** TIME_MANAGE: the schedule, overtime and punch edits (minutes, no pay). */
+  time?: boolean;
+}): ReportTabInfo[] {
+  return REPORT_TABS.filter(
+    (t) =>
+      t.needs === undefined ||
+      access[t.needs] ||
+      // The Labor tab is hidden only when neither right is held.
+      (t.needs === 'labor' && access.time === true),
+  );
 }
 
 /** What the address bar remembers: `?tab=sales&from=2026-11-23&to=2026-11-29`. */

@@ -4,6 +4,7 @@ import { describeError } from '../../state/useMenuEditor';
 import { dollars } from '../../model/money';
 import { formatShopDayTime, getShopTime } from '../../model/shop-time';
 import { InfoTip } from './charts';
+import { LaborDetailSection, LaborHourlySection } from './LaborDetailSection';
 
 const hoursText = (minutes: number) =>
   `${String(Math.floor(minutes / 60))}:${String(minutes % 60).padStart(2, '0')}`;
@@ -15,7 +16,7 @@ const clockText = (iso: string) => formatShopDayTime(iso, getShopTime().timeZone
  * double time 2×) against net sales. Daily totals only; rates are on the owner's Pay rates
  * tab. Hours by someone with no rate are named, never quietly costed at nothing.
  */
-export function LaborSection({ from, to }: { from: string; to: string }) {
+export function LaborDaily({ from, to }: { from: string; to: string }) {
   const labor = useQuery({
     queryKey: ['labor-report', from, to],
     queryFn: () => getLaborReport(from, to),
@@ -102,5 +103,32 @@ export function LaborSection({ from, to }: { from: string; to: string }) {
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * The Labor tab. With the pay-rate right (the owner): the daily table, then labor against
+ * sales by hour. With the time-clock right (managers): the schedule against worked, this
+ * week's overtime and the punch edits, which show minutes only, never pay.
+ */
+export function LaborSection({
+  from,
+  to,
+  today,
+  showLabor = true,
+  showTime = false,
+}: {
+  from: string;
+  to: string;
+  today?: string;
+  showLabor?: boolean;
+  showTime?: boolean;
+}) {
+  return (
+    <>
+      {showLabor && <LaborDaily from={from} to={to} />}
+      {showLabor && <LaborHourlySection from={from} to={to} />}
+      {showTime && <LaborDetailSection from={from} to={to} today={today ?? to} />}
+    </>
   );
 }

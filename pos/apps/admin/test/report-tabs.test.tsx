@@ -33,6 +33,7 @@ describe('report tabs: the tablist', () => {
       'Overview',
       'Sales',
       'Menu',
+      'Food cost',
       'Labor',
       'Delivery',
       'Kitchen',
@@ -46,7 +47,7 @@ describe('report tabs: the tablist', () => {
       within(list)
         .getAllByRole('tab')
         .map((t) => t.getAttribute('tabindex')),
-    ).toEqual(['0', '-1', '-1', '-1', '-1', '-1', '-1', '-1', '-1']);
+    ).toEqual(['0', '-1', '-1', '-1', '-1', '-1', '-1', '-1', '-1', '-1']);
     const panel = screen.getByRole('tabpanel');
     expect(panel.getAttribute('aria-labelledby')).toBe(tab('Overview').id);
   });
@@ -58,6 +59,7 @@ describe('report tabs: the tablist', () => {
       'Overview',
       'Sales',
       'Menu',
+      'Food cost',
       'Delivery',
       'Kitchen',
       'Loss prevention',
@@ -185,10 +187,10 @@ describe('report tabs: each tab loads only its own data', () => {
     ['Overview', ['summary']],
     ['Sales', ['sales', 'summary', 'trend']],
     ['Menu', ['sales', 'summary', 'trend']],
-    ['Labor', ['labor']],
+    ['Labor', ['labor', 'labor/hourly']],
     ['Delivery', ['delivery', 'service']],
     ['Kitchen', ['service']],
-    ['Loss prevention', ['operations']],
+    ['Loss prevention', ['operations', 'exceptions']],
     ['Customers', ['customers']],
     ['Money & exports', ['sales']],
   ];

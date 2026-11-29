@@ -90,6 +90,18 @@ export const DEFINITIONS = {
   // Labor and exports
   labor:
     'Time-clock hours at each person’s pay rate (overtime 1.5 times, double time 2 times) against net sales. Hours with no rate are not costed.',
+  laborByHour:
+    'Labor cost against net sales for each hour or quarter-hour of the shop’s day, added up over the dates. Labor % is labor divided by net sales; an hour above the target is marked.',
+  laborSchedule:
+    'Published planned time against time-clock time, by day and person. A plan has no meal breaks, so a planned 8-hour shift worked with a 30-minute meal shows 30 minutes under.',
+  laborOvertime:
+    'The workweek’s hours so far, and projected by adding the published plan’s time still ahead, split into regular, overtime and double time as payroll would.',
+  timeEdits:
+    'Every change a manager made to a time-clock punch, with the shift before and after and the reason given.',
+  exceptions:
+    'Events the POS recorded that a manager may want to look at. A high rate is a reason to ask, not a finding.',
+  exceptionRates:
+    'Each person’s events per 100 orders taken, against the shop’s median. Above usual means at least 3 events and at least twice the median.',
   discountsTable: 'Each kind of discount and its label: times used, orders, and the amount given.',
   profitPlus:
     'What sold each day by item and size, with toppings, for ProfitPlus to work out what was used.',

@@ -13,6 +13,13 @@ import { addDays } from '../src/api/reports';
 import type { FakeHub } from './fake-hub';
 import { PRINCIPAL } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
+import {
+  exceptions,
+  laborHourly,
+  laborOvertime,
+  laborSchedule,
+  timeEdits,
+} from './report-labor-fixtures';
 
 /**
  * One small, valid answer from every report the Reports view asks for, for the tab tests: a
@@ -485,5 +492,19 @@ export function withEveryReport(hub: FakeHub, who: typeof OWNER = OWNER): FakeHu
     .on('GET', '/v1/reports/delivery', answer(delivery))
     .on('GET', '/v1/reports/operations', answer(operations))
     .on('GET', '/v1/reports/customers', answer(customers))
-    .on('GET', '/v1/reports/labor', answer(labor));
+    .on('GET', '/v1/reports/labor', answer(labor))
+    .on('GET', '/v1/reports/labor/hourly', (call) => ({
+      status: 200,
+      body: laborHourly(
+        ...range(call.url),
+        new URL(call.url, 'http://hub').searchParams.get('step') === '15' ? 15 : 60,
+      ),
+    }))
+    .on('GET', '/v1/reports/labor/schedule', answer(laborSchedule))
+    .on('GET', '/v1/reports/labor/overtime', (call) => ({
+      status: 200,
+      body: laborOvertime(new URL(call.url, 'http://hub').searchParams.get('week') ?? ''),
+    }))
+    .on('GET', '/v1/reports/time-edits', answer(timeEdits))
+    .on('GET', '/v1/reports/exceptions', answer(exceptions));
 }
