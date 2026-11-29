@@ -786,6 +786,12 @@ textarea.input {
   font-weight: var(--weight-title);
   color: var(--ink);
 }
+/* A second summary row (the drivers' average) sits quietly under the total. */
+.grid-table tfoot tr + tr th,
+.grid-table tfoot tr + tr td {
+  border-top: 1px solid var(--line-soft);
+  font-weight: var(--weight-label);
+}
 .grid-table .num {
   text-align: right;
   font-variant-numeric: tabular-nums;

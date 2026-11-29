@@ -263,15 +263,129 @@
   font-weight: var(--weight-label);
 }
 
-/* ---- Jump to a report: quiet links under the top bar while the long view scrolls ---- */
-.reports-jump {
+/* ---- The shared bar: dates, when the numbers arrived, Refresh and Print, then the tabs. It
+   stays under the top bar while a tab scrolls (on a short screen it scrolls away instead). ---- */
+.reports-sticky {
   position: sticky;
   top: var(--topbar-h);
-  z-index: 4;
+  z-index: 5;
+  background: var(--bg);
+}
+@media (max-height: 820px) {
+  .reports-sticky {
+    position: static;
+  }
+}
+.reports-datebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-3) var(--s-5);
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background: var(--panel);
+}
+.reports-datebar .reports-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-2);
+}
+.reports-datebar .reports-range > .btn:not(.btn-primary) {
+  min-height: var(--target-small);
+  padding: 0 var(--s-3);
+  background: var(--sunken);
+  border-color: transparent;
+  color: var(--ink-2);
+}
+.reports-datebar .reports-range > .btn:not(.btn-primary):hover:not(:disabled) {
+  background: var(--pressed);
+  color: var(--ink);
+}
+.reports-datebar .reports-range > .btn.btn-selected,
+.reports-datebar .reports-range > .btn.btn-selected:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.reports-datebar .reports-dates {
+  margin-left: var(--s-3);
+}
+.reports-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  margin-left: auto;
+}
+.reports-words {
+  margin: 0;
+  font-weight: var(--weight-label);
+  font-variant-numeric: tabular-nums;
+}
+.reports-updated {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+.reports-when .btn {
+  min-height: var(--target-small);
+  padding: 0 var(--s-4);
+}
+
+/* The tabs: a real tablist, each at least 44 px tall; a row that scrolls sideways when it must. */
+.reports-tabs {
   display: flex;
   gap: 2px;
   overflow-x: auto;
-  margin: 0;
+  padding: 0 var(--s-2);
+  border: 1px solid var(--line);
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  background: var(--panel);
+  scrollbar-width: thin;
+}
+.reports-tab {
+  flex: none;
+  min-height: var(--target-small);
+  padding: 0 var(--s-4);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--weight-label);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.reports-tab:hover {
+  color: var(--accent);
+  background: var(--hover);
+}
+.reports-tab[aria-selected='true'] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.reports-tab:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+.reports-tabpanel {
+  display: grid;
+  gap: var(--s-4);
+  align-content: start;
+  min-width: 0;
+}
+
+/* ---- Jump to a report: quiet links at the top of a tab ---- */
+.reports-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0 0 var(--s-4);
   padding: var(--s-1) 0;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
@@ -320,6 +434,12 @@
   align-items: center;
   gap: var(--s-1) var(--s-2);
   margin-bottom: var(--s-3);
+}
+.reports-section-head h3:has(+ .rc-info) {
+  flex: 0 1 auto;
+}
+.reports-section-head > .rc-info {
+  margin-right: auto;
 }
 .reports-section-head h3 {
   flex: 1 1 auto;
@@ -401,6 +521,38 @@
   overflow-wrap: anywhere;
 }
 /* The figure that matters most (net sales): its label in the shop's colour, a heavier figure. */
+/* The first row of figures (net sales, orders, average ticket): larger, drawn first. A 60-column
+   grid, so three large tiles and five regular ones each fill their row. */
+.rc-kpis {
+  display: grid;
+  grid-template-columns: repeat(60, minmax(0, 1fr));
+  gap: var(--s-3);
+  margin: 0;
+}
+.rc-kpis > .reports-figure {
+  grid-column: span 12;
+}
+.rc-kpis > .rc-stat-lead {
+  grid-column: span 20;
+  order: -1;
+}
+.reports-figure.rc-stat-lead dd:not(.rc-stat-foot) {
+  font-size: clamp(1.75rem, 3.4vw, 2.25rem);
+  font-weight: 700;
+}
+@media (max-width: 1100px) {
+  .rc-kpis > .reports-figure {
+    grid-column: span 15;
+  }
+}
+@media (max-width: 860px) {
+  .rc-kpis > .reports-figure {
+    grid-column: span 30;
+  }
+  .rc-kpis > .rc-stat-lead {
+    grid-column: span 60;
+  }
+}
 .reports-figure-strong dt {
   color: var(--accent);
 }
@@ -461,7 +613,8 @@
   background: var(--chart-now);
   border-radius: 3px 3px 0 0;
 }
-.reports-bar:hover .reports-bar-fill {
+.reports-bar:hover .reports-bar-fill,
+.reports-bar[data-active='true'] .reports-bar-fill {
   background: var(--chart-now-hover);
 }
 .reports-bar::after {
@@ -485,8 +638,13 @@
   left: auto;
   right: 0;
 }
-.reports-bar:hover::after {
+.reports-bar:hover::after,
+.reports-bar[data-active='true']::after {
   opacity: 1;
+}
+.reports-bars:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }
 .reports-bar-label {
   position: absolute;

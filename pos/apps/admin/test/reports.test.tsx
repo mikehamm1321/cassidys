@@ -5,10 +5,12 @@ import { addDays, businessDate } from '../src/api/reports';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
 import { renderApp, navItem, queryNavItem, getNavItem } from './render';
+import { openReportTab, resetReportAddress } from './report-tabs-helpers';
 
 let hub: FakeHub;
 beforeEach(() => {
   hub = new FakeHub();
+  resetReportAddress();
 });
 afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
@@ -105,30 +107,35 @@ describe('sales reports (M9-T07b)', () => {
     expect(await screen.findByRole('button', { name: 'Save draft' })).toBeTruthy();
   });
 
-  it('offers a jump link to each report panel on the page', async () => {
+  it('offers a jump link to each report panel of a tab', async () => {
     withReports().install();
     renderApp();
-    const page = await openReports();
-    await within(page).findByRole('region', { name: 'Product mix' });
+    await openReports();
+    const page = await openReportTab('Money & exports');
+    await within(page).findByRole('region', { name: 'Discounts' });
     const jump = await within(page).findByRole('navigation', { name: 'Jump to a report' });
     const names = within(jump)
       .getAllByRole('link')
       .map((a) => a.textContent);
-    expect(names).toEqual(expect.arrayContaining(['Product mix', 'Sales by hour', 'Channels']));
+    expect(names).toEqual(['Discounts', 'For ProfitPlus', 'For your bookkeeper']);
     // A link moves focus into its panel.
     Element.prototype.scrollIntoView = vi.fn();
-    fireEvent.click(within(jump).getByRole('link', { name: 'Channels' }));
-    expect(document.activeElement).toBe(within(page).getByRole('region', { name: 'Channels' }));
+    fireEvent.click(within(jump).getByRole('link', { name: 'For ProfitPlus' }));
+    expect(document.activeElement).toBe(
+      within(page).getByRole('region', { name: 'For ProfitPlus' }),
+    );
   });
 
   it('share and hour figures carry their bar and their hover text', async () => {
     withReports().install();
     renderApp();
-    const page = await openReports();
+    await openReports();
+    let page = await openReportTab('Menu');
     const mix = await within(page).findByRole('region', { name: 'Product mix' });
     const share = within(mix).getByRole('cell', { name: '88.1%' });
     expect(share.querySelector<HTMLElement>('.reports-share-bar')?.style.width).toBe('88.11%');
-    const hours = within(page).getByRole('region', { name: 'Sales by hour' });
+    page = await openReportTab('Sales');
+    const hours = await within(page).findByRole('region', { name: 'Sales by hour' });
     const tips = [...hours.querySelectorAll('[data-tip]')].map((e) => e.getAttribute('data-tip'));
     expect(tips).toEqual(['6 PM · 2 orders · $79.06', '7 PM · 1 order · $34.29']);
     // w54: the chart is not in the table's scroll box (its tips would be cut off), and the
@@ -145,10 +152,13 @@ describe('sales reports (M9-T07b)', () => {
     ).toContain('btn-csv');
   });
 
-  it("opens on today's business date with every section, the totals shown once", async () => {
+  it("opens on today's business date; each tab holds its sections, the totals shown once", async () => {
     withReports().install();
     renderApp();
-    const page = await openReports();
+    await openReports();
+    // The Overview asks for the summary only: no sales report until a tab needs it.
+    expect(hub.calls.some((c) => c.url.startsWith('/v1/reports/sales'))).toBe(false);
+    let page = await openReportTab('Menu');
     const today = businessDate(new Date());
     await within(page).findByRole('region', { name: 'Product mix' });
     const last = hub.calls.filter((c) => c.url.startsWith('/v1/reports/sales')).at(-1);
@@ -162,18 +172,21 @@ describe('sales reports (M9-T07b)', () => {
     const mix = within(page).getByRole('region', { name: 'Product mix' });
     expect(within(mix).getByRole('cell', { name: 'Combination' })).toBeTruthy();
     expect(within(mix).getByRole('cell', { name: '88.1%' })).toBeTruthy();
-    const hours = within(page).getByRole('region', { name: 'Sales by hour' });
+    page = await openReportTab('Sales');
+    const hours = await within(page).findByRole('region', { name: 'Sales by hour' });
     // Only the hours from the first to the last order.
     expect(within(hours).getAllByRole('row')).toHaveLength(3);
     expect(within(hours).getByRole('cell', { name: '6 PM' })).toBeTruthy();
     expect(within(page).getByRole('cell', { name: 'Counter' })).toBeTruthy();
-    expect(within(page).getByRole('cell', { name: 'Manual discount' })).toBeTruthy();
+    page = await openReportTab('Money & exports');
+    expect(await within(page).findByRole('cell', { name: 'Manual discount' })).toBeTruthy();
   });
 
   it('changes dates with the quick ranges and refuses a backwards range', async () => {
     withReports().install();
     renderApp();
-    const page = await openReports();
+    await openReports();
+    const page = await openReportTab('Sales');
     const today = businessDate(new Date());
     fireEvent.click(within(page).getByRole('button', { name: 'Last 7 days' }));
     await waitFor(() => {
@@ -193,7 +206,8 @@ describe('sales reports (M9-T07b)', () => {
   it('says so when nothing was sold', async () => {
     withReports(0).install();
     renderApp();
-    const page = await openReports();
+    await openReports();
+    const page = await openReportTab('Sales');
     expect(await within(page).findByText('No sent orders on these dates.')).toBeTruthy();
   });
 
@@ -213,7 +227,8 @@ describe('sales reports (M9-T07b)', () => {
       })
       .install();
     renderApp();
-    const page = await openReports();
+    await openReports();
+    const page = await openReportTab('Menu');
     await within(page).findByRole('region', { name: 'Product mix' });
     fireEvent.click(within(page).getByRole('button', { name: 'Download Product mix as CSV' }));
     const today = businessDate(new Date());
@@ -238,7 +253,8 @@ describe('sales reports (M9-T07b)', () => {
       .on('GET', '/v1/reports/profitplus.csv', { status: 200, body: 'Date,Type\r\n' })
       .install();
     renderApp();
-    const page = await openReports();
+    await openReports();
+    const page = await openReportTab('Money & exports');
     fireEvent.click(await within(page).findByRole('button', { name: 'Yesterday' }));
     const yesterday = addDays(businessDate(new Date()), -1);
     await waitFor(() => {
@@ -272,7 +288,8 @@ describe('sales reports (M9-T07b)', () => {
       )
       .install();
     renderApp();
-    const page = await openReports();
+    await openReports();
+    const page = await openReportTab('Money & exports');
     const block = await within(page).findByRole('region', { name: 'For your bookkeeper' });
     const today = businessDate(new Date());
     fireEvent.click(within(block).getByRole('button', { name: 'Download sales journal' }));
@@ -297,7 +314,8 @@ describe('sales reports (M9-T07b)', () => {
       )
       .install();
     renderApp();
-    const page = await openReports();
+    await openReports();
+    const page = await openReportTab('Money & exports');
     const block = await within(page).findByRole('region', { name: 'For ProfitPlus' });
     fireEvent.click(within(block).getByRole('button', { name: 'Download for ProfitPlus' }));
     expect((await within(block).findByRole('alert')).textContent).toMatch(

@@ -17,11 +17,23 @@ function hourText(hour: number): string {
 
 const orders = (n: number) => `${String(n)} ${n === 1 ? 'order' : 'orders'}`;
 
+/** Which half of the service report a tab shows: the kitchen's times or the deliveries'. */
+export type ServicePart = 'kitchen' | 'delivery';
+
 /**
- * Wave 10: how fast the kitchen and the drivers are, on the Reports view. Draws nothing
- * when nothing in the range could be timed.
+ * Wave 10: how fast the kitchen (Kitchen tab) and the drivers (Delivery tab) are, on the
+ * Reports view. One report from the hub; each tab draws its half and says so plainly when
+ * nothing in the range could be timed.
  */
-export function ServiceSection({ from, to }: { from: string; to: string }) {
+export function ServiceSection({
+  from,
+  to,
+  part,
+}: {
+  from: string;
+  to: string;
+  part: ServicePart;
+}) {
   const service = useQuery({
     queryKey: ['service-report', from, to],
     queryFn: () => getServiceReport(from, to),
@@ -34,63 +46,39 @@ export function ServiceSection({ from, to }: { from: string; to: string }) {
         Could not load kitchen and delivery times: {describeError(service.error)}
       </div>
     );
-  return <ServiceReportView report={service.data} />;
+  return part === 'kitchen' ? (
+    <KitchenView report={service.data} />
+  ) : (
+    <DeliveryTimesView report={service.data} />
+  );
 }
 
-function ServiceReportView({ report }: { report: ServiceReport }) {
-  const { kitchen, delivery, drivers } = report;
-  const deliveries = delivery?.deliveries ?? 0;
-  if (kitchen.orders === 0 && deliveries === 0) return null;
+function KitchenView({ report }: { report: ServiceReport }) {
+  const { kitchen } = report;
+  if (kitchen.orders === 0)
+    return <p className="reports-empty">No kitchen times to show on these dates.</p>;
   return (
     <>
       <Panel
         id="reports-service"
-        title="Kitchen and delivery times"
-        note="Kitchen time runs from the moment an order is sent to the kitchen until it is marked ready. Door to door runs from sent until the driver marks it delivered. Orders taken for later count from when they were sent."
+        title="Kitchen times"
+        note="Kitchen time runs from the moment an order is sent to the kitchen until it is marked ready. Orders taken for later count from when they were sent."
       >
-        <dl className="reports-totals" aria-label="Kitchen and delivery times">
-          {kitchen.orders > 0 && (
-            <Stat
-              label="Kitchen time"
-              value={mins(kitchen.medianSeconds)}
-              foot={`9 in 10 within ${mins(kitchen.p90Seconds)}`}
-            />
-          )}
-          {delivery !== null && deliveries > 0 && (
-            <>
-              <Stat
-                label="Door to door"
-                value={mins(delivery.doorMedianSeconds)}
-                foot={`9 in 10 within ${mins(delivery.doorP90Seconds)}`}
-              />
-              <Stat
-                label="Late deliveries"
-                value={String(delivery.late)}
-                foot={`${percentText(delivery.lateBps)} took over ${mins(delivery.lateThresholdSeconds)}`}
-              />
-              <Stat
-                label="On the road"
-                value={mins(delivery.roadMedianSeconds)}
-                foot={`Waiting for a driver: ${mins(delivery.waitMedianSeconds)}`}
-              />
-            </>
-          )}
+        <dl className="reports-totals" aria-label="Kitchen times">
+          <Stat
+            label="Kitchen time"
+            define="kitchenTime"
+            value={mins(kitchen.medianSeconds)}
+            foot={`9 in 10 within ${mins(kitchen.p90Seconds)}`}
+          />
         </dl>
         <Compared
           comparison={report.comparison}
-          items={[
-            { key: 'kitchenMedianSeconds', label: 'Kitchen time', goodWhenUp: false },
-            { key: 'doorMedianSeconds', label: 'Door to door', goodWhenUp: false },
-            { key: 'roadMedianSeconds', label: 'On the road', goodWhenUp: false },
-            { key: 'lateDeliveries', label: 'Over 45 min door to door', goodWhenUp: false },
-          ]}
+          items={[{ key: 'kitchenMedianSeconds', label: 'Kitchen time', goodWhenUp: false }]}
         />
-        {(kitchen.notMeasured > 0 || (delivery?.notMeasured ?? 0) > 0) && (
+        {kitchen.notMeasured > 0 && (
           <p className="muted">
-            {kitchen.notMeasured > 0 &&
-              `${orders(kitchen.notMeasured)} never marked ready are not in the kitchen time. `}
-            {(delivery?.notMeasured ?? 0) > 0 &&
-              `${orders(delivery?.notMeasured ?? 0)} for delivery never marked delivered are not in the delivery times.`}
+            {orders(kitchen.notMeasured)} never marked ready are not in the kitchen time.
           </p>
         )}
       </Panel>
@@ -98,6 +86,7 @@ function ServiceReportView({ report }: { report: ServiceReport }) {
         <Panel
           id="reports-service-hours"
           title="Kitchen time by hour"
+          define="kitchenByHour"
           actions={
             <CsvButton
               report="service"
@@ -110,6 +99,8 @@ function ServiceReportView({ report }: { report: ServiceReport }) {
           note="The middle kitchen time of the orders sent in each hour, from sent until marked ready."
         >
           <ColumnChart
+            label="Kitchen time by hour"
+            format="minutes"
             points={kitchen.byHour.map((h) => ({
               label: hourText(h.hour),
               value: (h.medianSeconds ?? 0) / 60,
@@ -149,10 +140,61 @@ function ServiceReportView({ report }: { report: ServiceReport }) {
           </details>
         </Panel>
       )}
+    </>
+  );
+}
+
+function DeliveryTimesView({ report }: { report: ServiceReport }) {
+  const { delivery, drivers } = report;
+  const deliveries = delivery?.deliveries ?? 0;
+  if (delivery === null || deliveries === 0) return null;
+  return (
+    <>
+      <Panel
+        id="reports-service"
+        title="Delivery times"
+        note="Door to door runs from the moment an order is sent to the kitchen until the driver marks it delivered. Orders taken for later count from when they were sent."
+      >
+        <dl className="reports-totals" aria-label="Delivery times">
+          <Stat
+            label="Door to door"
+            define="doorToDoor"
+            value={mins(delivery.doorMedianSeconds)}
+            foot={`9 in 10 within ${mins(delivery.doorP90Seconds)}`}
+          />
+          <Stat
+            label="Late deliveries"
+            define="lateDeliveries"
+            value={String(delivery.late)}
+            foot={`${percentText(delivery.lateBps)} took over ${mins(delivery.lateThresholdSeconds)}`}
+          />
+          <Stat
+            label="On the road"
+            define="onTheRoad"
+            value={mins(delivery.roadMedianSeconds)}
+            foot={`Waiting for a driver: ${mins(delivery.waitMedianSeconds)}`}
+          />
+        </dl>
+        <Compared
+          comparison={report.comparison}
+          items={[
+            { key: 'doorMedianSeconds', label: 'Door to door', goodWhenUp: false },
+            { key: 'roadMedianSeconds', label: 'On the road', goodWhenUp: false },
+            { key: 'lateDeliveries', label: 'Over 45 min door to door', goodWhenUp: false },
+          ]}
+        />
+        {delivery.notMeasured > 0 && (
+          <p className="muted">
+            {orders(delivery.notMeasured)} for delivery never marked delivered are not in the
+            delivery times.
+          </p>
+        )}
+      </Panel>
       {drivers.length > 0 && (
         <Panel
           id="reports-service-drivers"
           title="Drivers"
+          define="serviceDrivers"
           actions={
             <CsvButton
               report="service"

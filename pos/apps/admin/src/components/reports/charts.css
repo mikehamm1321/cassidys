@@ -80,17 +80,60 @@
 .rc-key-before {
   background: var(--chart-before);
 }
+/* The plot: the y-axis values at the left, then the columns on their faint lines. The axis and
+   the columns have the same top, bottom and padding, so a value sits level with its line. */
+.rc-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s-1);
+}
+.rc-axis {
+  margin: var(--s-1) 0 6px;
+  padding: var(--s-2) 0 26px;
+  border-bottom: 1px solid transparent;
+  min-width: 2.5em;
+}
+.rc-axis-inner {
+  position: relative;
+  height: 100%;
+}
+.rc-axis-tick {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+  font-size: var(--text-xs);
+  line-height: 1;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .rc-columns {
+  position: relative;
   display: flex;
   align-items: stretch;
   gap: 2px;
   margin: var(--s-1) 0 6px;
   padding: var(--s-2) var(--s-1) 26px;
   border-bottom: 1px solid var(--line);
-  background-image: linear-gradient(to bottom, var(--chart-grid) 1px, transparent 1px);
-  background-size: 100% 25%;
-  background-origin: content-box;
-  background-clip: content-box;
+}
+.rc-columns:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.rc-grid {
+  position: absolute;
+  top: var(--s-2);
+  bottom: 26px;
+  left: var(--s-1);
+  right: var(--s-1);
+  pointer-events: none;
+}
+.rc-grid-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--chart-grid);
 }
 .rc-column {
   position: relative;
@@ -116,7 +159,8 @@
 .rc-column-before {
   background: var(--chart-before);
 }
-.rc-column:hover .rc-column-now {
+.rc-column:hover .rc-column-now,
+.rc-column[data-active='true'] .rc-column-now {
   background: var(--chart-now-hover);
 }
 .rc-column-label {
@@ -153,7 +197,9 @@
   right: 0;
 }
 .rc-column:hover::after,
-.rc-heat td[data-tip]:hover::after {
+.rc-column[data-active='true']::after,
+.rc-heat td[data-tip]:hover::after,
+.rc-heat td[data-active='true']::after {
   opacity: 1;
 }
 
@@ -246,6 +292,77 @@
 }
 .rc-heat thead td {
   background: transparent;
+}
+.rc-heat td[data-active='true'] {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.rc-heat-wrap:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+/* A cell's order count: for paper only (print.css shows it), where a colour cannot. */
+.rc-heat-figure {
+  display: none;
+}
+
+/* ---- The (i) beside a heading: tap, press or hover to read what a figure means ---- */
+.rc-info {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  margin-left: var(--s-1);
+  font-weight: var(--weight-body);
+}
+.rc-info-btn {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.rc-info-btn::before {
+  content: '\24D8' / '';
+  font-size: 1.0625rem;
+  line-height: 24px;
+}
+/* The touch target is 44 px, the glyph stays small. */
+.rc-info-btn::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+}
+.rc-info-btn:hover,
+.rc-info-btn[aria-expanded='true'] {
+  color: var(--accent);
+}
+.rc-info-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+.rc-info-pop {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 6px);
+  left: -8px;
+  width: max-content;
+  max-width: min(320px, 70vw);
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--tip-bg);
+  color: var(--tip-ink);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-body);
+  line-height: 1.45;
+  letter-spacing: 0;
+  text-align: left;
+  white-space: normal;
 }
 
 /* Two panels side by side where there is room: 500 px each, so a five-column table (sales by

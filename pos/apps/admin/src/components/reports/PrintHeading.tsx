@@ -13,12 +13,15 @@ import '../../print.css';
 export function PrintHeading({
   report,
   period,
+  detail,
   shop,
   now = () => new Date(),
 }: {
   report: string;
   /** "2026-11-14" or "2026-11-08 to 2026-11-14". */
   period: string;
+  /** A line under the report: which tab of a report this page is, and the range in words. */
+  detail?: string;
   shop: ShopTime;
   now?: () => Date;
 }) {
@@ -45,6 +48,7 @@ export function PrintHeading({
       <p>
         {report}: {period}
       </p>
+      {detail !== undefined && <p>{detail}</p>}
       <p>Printed {formatShopDateTime(printedAt, shop.timeZone)}</p>
     </div>
   );

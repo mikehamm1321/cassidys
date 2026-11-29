@@ -143,6 +143,11 @@ describe('delivery report section (w53)', () => {
       ['Driver', 'Deliveries', 'Trips', 'Stops a trip', 'On the road', 'Door to door', 'On time'],
       ['Ana', '3', '2', '1.50', '26 min', '44 min', '66.7%'],
       ['Ben', '3', '2', '1.50', '21 min', '58 min', '0.0%'],
+      // Counts added up; times and the rate cannot be.
+      ['Total', '6', '4', '—', '—', '—', '—'],
+      // The plain average of the drivers above: (26.0 and 20.8 min on the road, 44.3 and 57.5
+      // door to door, 66.7% and 0% on time).
+      ['Average per driver', '3', '2', '1.50', '23 min', '51 min', '33.3%'],
     ]);
     const zones = screen.getByRole('region', { name: 'Deliveries by zone' });
     expect(texts(within(zones).getAllByRole('row'))[2]).toEqual([
@@ -153,8 +158,29 @@ describe('delivery report section (w53)', () => {
       '100.0%',
       '40 min',
     ]);
+    // The zone total is the hub's own delivery totals.
+    expect(texts(within(zones).getAllByRole('row')).at(-1)).toEqual([
+      'Total',
+      '$23.00',
+      '7',
+      '$183.00',
+      '40.0%',
+      '—',
+    ]);
+    // Zones and distance are drawn as bars as well as tables.
+    const zoneBars = within(zones).getByRole('list', { name: 'Deliveries by zone' });
+    expect(
+      within(zoneBars)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Zone A4 $88.00', 'No zone recorded1 $20.00']);
     const distance = screen.getByRole('region', { name: 'Deliveries by distance' });
     expect(distance.textContent).toContain('1 without a stored position is not counted here.');
+    expect(
+      within(within(distance).getByRole('list', { name: 'Deliveries by distance' })).getAllByRole(
+        'listitem',
+      ),
+    ).toHaveLength(4);
     expect(texts(within(distance).getAllByRole('row')).map((r) => r[0])).toEqual([
       'Distance',
       'Under 1 mile',
@@ -172,6 +198,27 @@ describe('delivery report section (w53)', () => {
     ]);
     // No tips per driver, as REPORTS.md decided.
     expect(drivers.textContent).not.toMatch(/\$\d.*tip/i);
+  });
+
+  it('sorts the drivers by a number column, biggest first, then the other way', async () => {
+    hub.on('GET', '/v1/reports/delivery', { status: 200, body: report() }).install();
+    show();
+    const drivers = await screen.findByRole('region', { name: 'Deliveries by driver' });
+    const order = () =>
+      texts(within(drivers).getAllByRole('row'))
+        .slice(1, 3)
+        .map((r) => r[0]);
+    expect(order()).toEqual(['Ana', 'Ben']);
+    const head = within(drivers).getByRole('columnheader', { name: 'On the road' });
+    expect(head.getAttribute('aria-sort')).toBe('none');
+    fireEvent.click(within(head).getByRole('button', { name: 'On the road' }));
+    expect(order()).toEqual(['Ana', 'Ben']);
+    expect(head.getAttribute('aria-sort')).toBe('descending');
+    fireEvent.click(within(head).getByRole('button', { name: 'On the road' }));
+    expect(order()).toEqual(['Ben', 'Ana']);
+    expect(head.getAttribute('aria-sort')).toBe('ascending');
+    // The total and the average stay under the drivers.
+    expect(texts(within(drivers).getAllByRole('row')).at(-2)?.[0]).toBe('Total');
   });
 
   it('gives an empty table one plain line, never a header alone (w54)', async () => {

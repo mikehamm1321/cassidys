@@ -5,6 +5,7 @@ import { describeError } from '../../state/useMenuEditor';
 import { Panel, RankBars, Stat, dollarsText, percentText } from './charts';
 import { CsvButton } from './CsvButton';
 import { Compared } from './Compared';
+import { useSort } from './sort';
 
 const TENDER_NAMES: Record<OperationsTender, string> = {
   CASH: 'Cash',
@@ -28,7 +29,11 @@ export function OperationsSection({ from, to }: { from: string; to: string }) {
         Could not load sales by employee: {describeError(ops.error)}
       </div>
     );
-  return isEmpty(ops.data) ? null : <OperationsBody r={ops.data} />;
+  return isEmpty(ops.data) ? (
+    <p className="reports-empty">Nothing to show here for these dates.</p>
+  ) : (
+    <OperationsBody r={ops.data} />
+  );
 }
 
 /** Nothing to show: no order sent and no payment, undo or refund recorded on these dates. */
@@ -46,26 +51,40 @@ const money = (n: number, cents: number) => (n === 0 ? '—' : dollarsText(cents
 
 function OperationsBody({ r }: { r: OperationsReport }) {
   const t = r.employeeTotals;
+  const { sorted, head } = useSort(r.employees, {
+    orders: (e) => e.orders,
+    net: (e) => e.netCents,
+    average: (e) => (e.orders === 0 ? null : e.averageCents),
+    discounts: (e) => e.discountCents,
+    cancelled: (e) => e.cancelledCents,
+    undone: (e) => e.undoneCents,
+    refunds: (e) => e.refundCents,
+    noSale: (e) => e.noSaleCount,
+  });
   return (
     <>
       <dl className="reports-totals" aria-label="Money that went back out">
         <Stat
           label="Cancelled orders"
+          define="cancelledOrders"
           value={String(r.cancellations.count)}
           foot={`${percentText(r.cancellations.shareBps)} of sent orders`}
         />
         <Stat
           label="Refunds"
+          define="refunds"
           value={dollarsText(r.refunds.cents)}
           foot={`${String(r.refunds.count)} recorded`}
         />
         <Stat
           label="Payments undone"
+          define="paymentsUndone"
           value={String(r.undone.count)}
           foot={dollarsText(r.undone.cents)}
         />
         <Stat
           label="Discounts"
+          define="discounts"
           value={dollarsText(r.discounts.totalCents)}
           foot={`${percentText(r.discounts.shareBps)} of gross`}
         />
@@ -86,6 +105,7 @@ function OperationsBody({ r }: { r: OperationsReport }) {
       <Panel
         id="reports-ops-employees"
         title="Sales by employee"
+        define="byEmployee"
         actions={
           <CsvButton
             report="operations"
@@ -102,34 +122,18 @@ function OperationsBody({ r }: { r: OperationsReport }) {
             <thead>
               <tr>
                 <th scope="col">Employee</th>
-                <th scope="col" className="num">
-                  Orders
-                </th>
-                <th scope="col" className="num">
-                  Net sales
-                </th>
-                <th scope="col" className="num">
-                  Average ticket
-                </th>
-                <th scope="col" className="num">
-                  Discounts
-                </th>
-                <th scope="col" className="num">
-                  Cancelled
-                </th>
-                <th scope="col" className="num">
-                  Undone payments
-                </th>
-                <th scope="col" className="num">
-                  Refunds
-                </th>
-                <th scope="col" className="num">
-                  No Sale
-                </th>
+                {head('orders', 'Orders')}
+                {head('net', 'Net sales')}
+                {head('average', 'Average ticket')}
+                {head('discounts', 'Discounts')}
+                {head('cancelled', 'Cancelled')}
+                {head('undone', 'Undone payments')}
+                {head('refunds', 'Refunds')}
+                {head('noSale', 'No Sale')}
               </tr>
             </thead>
             <tbody>
-              {r.employees.map((e) => (
+              {sorted.map((e) => (
                 <tr key={`${e.kind}-${e.id}`}>
                   <td>
                     {e.kind === 'EMPLOYEE' ? e.name : <span className="muted">{e.name}</span>}
@@ -166,6 +170,7 @@ function OperationsBody({ r }: { r: OperationsReport }) {
         <Panel
           id="reports-ops-cancel"
           title="Why orders were cancelled"
+          define="whyCancelled"
           note="Orders cancelled after they were sent, by the reason chosen. A typed reason counts as Other."
         >
           {r.cancellations.count === 0 ? (
@@ -186,6 +191,7 @@ function OperationsBody({ r }: { r: OperationsReport }) {
         <Panel
           id="reports-ops-tenders"
           title="How customers paid"
+          define="howPaid"
           actions={
             <CsvButton
               report="operations"

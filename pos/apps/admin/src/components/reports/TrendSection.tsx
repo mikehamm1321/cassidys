@@ -55,7 +55,16 @@ const averageOf = (net: number, orders: number) => (orders === 0 ? 0 : Math.roun
  * when the shop is busy. Shows nothing for dates without orders (the page already says so)
  * or for someone the hub does not let see it.
  */
-export function TrendSection({ from, to }: { from: string; to: string }) {
+export function TrendSection({
+  from,
+  to,
+  part,
+}: {
+  from: string;
+  to: string;
+  /** The Sales tab shows the sales against the days before and when it is busy; the Menu tab what sells. */
+  part: 'sales' | 'menu';
+}) {
   const trend = useQuery({
     queryKey: ['trend-report', from, to],
     queryFn: () => getTrendReport(from, to),
@@ -74,14 +83,17 @@ export function TrendSection({ from, to }: { from: string; to: string }) {
   if (r.totals.orders === 0) return null;
   const before =
     r.days.length === 1 ? 'the day before' : `the ${String(r.days.length)} days before`;
-  return (
-    <>
-      <Headline r={r} before={before} />
-      {r.days.length > 1 && <ByDay r={r} before={before} />}
+  if (part === 'menu')
+    return (
       <div className="rc-pair">
         <WhatSells r={r} />
         {r.toppings.length > 0 && <TopToppings toppings={r.toppings} range={r} />}
       </div>
+    );
+  return (
+    <>
+      <Headline r={r} before={before} />
+      {r.days.length > 1 && <ByDay r={r} before={before} />}
       <BusyTimes r={r} />
     </>
   );
@@ -106,16 +118,19 @@ function Headline({ r, before }: { r: TrendReport; before: string }) {
     <dl className="reports-totals" aria-label="Against the dates before">
       <Stat
         label="Net sales"
+        define="netSales"
         value={dollarsText(now.netCents)}
         foot={foot(now.netCents, then.netCents, dollarsText(then.netCents))}
       />
       <Stat
         label="Orders"
+        define="orders"
         value={String(now.orders)}
         foot={foot(now.orders, then.orders, ordersText(then.orders))}
       />
       <Stat
         label="Average ticket"
+        define="averageTicket"
         value={dollarsText(avg)}
         foot={foot(avg, avgBefore, hadBefore ? dollarsText(avgBefore) : 'No orders')}
       />
@@ -129,12 +144,15 @@ function ByDay({ r, before }: { r: TrendReport; before: string }) {
     <Panel
       id="trend-by-day"
       title="Sales by day"
+      define="salesByDay"
       actions={
         <CsvButton report="trend" file="days" title="Sales by day" from={r.from} to={r.to} />
       }
       note={`Net sales each business day, beside the same day of ${before} in grey.`}
     >
       <ColumnChart
+        label="Net sales by day"
+        format="money"
         legend={['These dates', capitalise(before)]}
         points={rows.map(({ now, then }) => ({
           label: shortDay(now.date),
@@ -201,6 +219,7 @@ function WhatSells({ r }: { r: TrendReport }) {
     <Panel
       id="trend-what-sells"
       title="What sells"
+      define="whatSells"
       actions={
         <>
           <CsvButton
@@ -244,6 +263,7 @@ function TopToppings({
     <Panel
       id="trend-toppings"
       title="Top toppings"
+      define="topToppings"
       actions={
         <CsvButton
           report="trend"
@@ -277,6 +297,7 @@ function BusyTimes({ r }: { r: TrendReport }) {
     <Panel
       id="trend-busy"
       title="Busy times"
+      define="busyTimes"
       actions={<CsvButton report="trend" file="busy" title="Busy times" from={r.from} to={r.to} />}
       note="Orders by the day and hour they were sent. Darker is busier."
     >

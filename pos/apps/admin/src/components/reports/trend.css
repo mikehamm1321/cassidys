@@ -60,8 +60,18 @@
 .summary-sort-on {
   color: var(--accent);
 }
+/* A column that can be sorted shows a faint arrow; the chosen one a strong arrow (down is
+   biggest first, up is smallest first). */
+.summary-sort::after {
+  content: '▾' / '';
+  opacity: 0.35;
+}
 .summary-sort-on::after {
   content: '▾' / '';
+  opacity: 1;
+}
+[aria-sort='ascending'] > .summary-sort-on::after {
+  content: '▴' / '';
 }
 
 /* w53: the rounding note under a table with a share column. */

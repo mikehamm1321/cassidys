@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ServiceReport } from '@cassidys/contracts';
-import { ServiceSection } from '../src/components/reports/ServiceSection';
+import { ServiceSection, type ServicePart } from '../src/components/reports/ServiceSection';
 import { FakeHub, envelope } from './fake-hub';
 
 let hub: FakeHub;
@@ -59,30 +59,27 @@ function report(overrides: Partial<ServiceReport> = {}): ServiceReport {
   };
 }
 
-function show() {
+/** One half of the service report: the Kitchen tab's or the Delivery tab's. */
+function show(part: ServicePart = 'kitchen') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
     <QueryClientProvider client={client}>
-      <ServiceSection from="2026-11-09" to="2026-11-09" />
+      <ServiceSection from="2026-11-09" to="2026-11-09" part={part} />
     </QueryClientProvider>,
   );
 }
 
 describe('service report section (wave 10)', () => {
-  it('shows kitchen and delivery times, the hours and the drivers', async () => {
+  it('shows the kitchen times and the hours', async () => {
     hub.on('GET', '/v1/reports/service', { status: 200, body: report() }).install();
-    show();
-    const totals = await screen.findByLabelText('Kitchen and delivery times', {
-      selector: 'dl',
-    });
+    show('kitchen');
+    const totals = await screen.findByLabelText('Kitchen times', { selector: 'dl' });
     expect(within(totals).getByText('Kitchen time').parentElement?.textContent).toContain(
       'Kitchen time12 min9 in 10 within 19 min',
     );
-    expect(within(totals).getByText('Door to door').parentElement?.textContent).toContain('55 min');
-    expect(within(totals).getByText('Late deliveries').parentElement?.textContent).toContain(
-      '266.7% took over 45 min',
-    );
-    expect(within(totals).getByText('On the road').parentElement?.textContent).toContain('20 min');
+    // The delivery figures are the Delivery tab's.
+    expect(within(totals).queryByText('Door to door')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Drivers' })).toBeNull();
     expect(
       screen.getByText(/2 orders never marked ready are not in the kitchen time/),
     ).toBeTruthy();
@@ -91,9 +88,25 @@ describe('service report section (wave 10)', () => {
       hours.querySelector('[data-tip="6 PM · 14 orders · median 12 min · 9 in 10 within 19 min"]'),
     ).not.toBeNull();
     expect(within(hours).getByRole('table').textContent).toContain('6 PM1412 min19 min');
+    expect(hub.callsTo('GET', '/v1/reports/service?from=2026-11-09&to=2026-11-09')).toHaveLength(1);
+  });
+
+  it('shows the delivery times and the drivers', async () => {
+    hub.on('GET', '/v1/reports/service', { status: 200, body: report() }).install();
+    show('delivery');
+    const totals = await screen.findByLabelText('Delivery times', { selector: 'dl' });
+    expect(within(totals).getByText('Door to door').parentElement?.textContent).toContain('55 min');
+    expect(within(totals).getByText('Late deliveries').parentElement?.textContent).toContain(
+      '266.7% took over 45 min',
+    );
+    expect(within(totals).getByText('On the road').parentElement?.textContent).toContain('20 min');
+    expect(
+      screen.getByText(/1 order for delivery never marked delivered are not in the delivery times/),
+    ).toBeTruthy();
+    // The kitchen's figures are the Kitchen tab's.
+    expect(screen.queryByRole('region', { name: 'Kitchen time by hour' })).toBeNull();
     const drivers = screen.getByRole('region', { name: 'Drivers' });
     expect(within(drivers).getByRole('table').textContent).toContain('Ana320 min55 min');
-    expect(hub.callsTo('GET', '/v1/reports/service?from=2026-11-09&to=2026-11-09')).toHaveLength(1);
   });
 
   it('leaves out the delivery figures when there were no deliveries', async () => {
@@ -103,16 +116,20 @@ describe('service report section (wave 10)', () => {
         body: report({ delivery: null, drivers: [] }),
       })
       .install();
-    show();
-    const totals = await screen.findByLabelText('Kitchen and delivery times', {
-      selector: 'dl',
-    });
+    const kitchen = show('kitchen');
+    const totals = await screen.findByLabelText('Kitchen times', { selector: 'dl' });
     expect(within(totals).getByText('Kitchen time')).toBeTruthy();
     expect(within(totals).queryByText('Door to door')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Drivers' })).toBeNull();
+    kitchen.unmount();
+    const delivery = show('delivery');
+    await vi.waitFor(() => {
+      expect(screen.queryByText(/Loading/)).toBeNull();
+    });
+    expect(delivery.container.innerHTML).toBe('');
   });
 
-  it('draws nothing when nothing in the range could be timed', async () => {
+  it('says so, or draws nothing, when nothing in the range could be timed', async () => {
     hub
       .on('GET', '/v1/reports/service', {
         status: 200,
@@ -131,7 +148,11 @@ describe('service report section (wave 10)', () => {
         }),
       })
       .install();
-    const { container } = show();
+    const kitchen = show('kitchen');
+    expect(await screen.findByText('No kitchen times to show on these dates.')).toBeTruthy();
+    expect(screen.queryByRole('region')).toBeNull();
+    kitchen.unmount();
+    const { container } = show('delivery');
     await vi.waitFor(() => {
       expect(screen.queryByText(/Loading/)).toBeNull();
     });
@@ -151,13 +172,16 @@ describe('service report section (wave 10)', () => {
       .on('GET', '/v1/reports/service', { status: 200, body: report() })
       .on('GET', '/v1/reports/service/drivers.csv', { status: 200, body: 'Driver\r\n' })
       .install();
-    show();
-    const drivers = await screen.findByRole('region', { name: 'Drivers' });
+    const kitchen = show('kitchen');
     expect(
-      within(screen.getByRole('region', { name: 'Kitchen time by hour' })).getByRole('button', {
-        name: 'Download Kitchen times as CSV',
-      }),
+      within(await screen.findByRole('region', { name: 'Kitchen time by hour' })).getByRole(
+        'button',
+        { name: 'Download Kitchen times as CSV' },
+      ),
     ).toBeTruthy();
+    kitchen.unmount();
+    show('delivery');
+    const drivers = await screen.findByRole('region', { name: 'Drivers' });
     fireEvent.click(within(drivers).getByRole('button', { name: 'Download Drivers as CSV' }));
     await waitFor(() => {
       expect(saved).toEqual(['service-drivers-2026-11-09-to-2026-11-09.csv']);
@@ -185,22 +209,27 @@ describe('service report section (wave 10)', () => {
         }),
       })
       .install();
-    show();
+    const kitchen = show('kitchen');
     const line = await screen.findByRole('list', { name: 'Against the day before' });
     expect(
       within(line)
         .getAllByRole('listitem')
         .map((li) => li.textContent),
-    ).toEqual([
-      'Kitchen time ▼ −20.0% down against the day before',
-      'Over 45 min door to door ▲ +100.0% up against the day before',
-    ]);
+    ).toEqual(['Kitchen time ▼ −20.0% down against the day before']);
+    kitchen.unmount();
+    show('delivery');
+    const door = await screen.findByRole('list', { name: 'Against the day before' });
+    expect(
+      within(door)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Over 45 min door to door ▲ +100.0% up against the day before']);
     // Faster is good, more late deliveries is bad.
     expect(
-      within(line)
+      within(door)
         .getAllByTitle(/against the day before/)
         .map((d) => d.className),
-    ).toEqual(['rc-delta rc-delta-good', 'rc-delta rc-delta-bad']);
+    ).toEqual(['rc-delta rc-delta-bad']);
   });
 
   it('shows an error the owner can read', async () => {

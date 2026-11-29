@@ -29,7 +29,8 @@ export function CustomerInsightsSection({ from, to }: { from: string; to: string
     );
   }
   const r = report.data;
-  if (r.summary.knownOrders + r.summary.otherOrders === 0) return null;
+  if (r.summary.knownOrders + r.summary.otherOrders === 0)
+    return <p className="reports-empty">No customers to show on these dates.</p>;
   return <CustomersBody r={r} />;
 }
 
@@ -52,15 +53,26 @@ function CustomersBody({ r }: { r: CustomersReport }) {
         note="Only orders with a saved customer count here. Orders without one are shown apart."
       >
         <dl className="reports-totals" aria-label="Customer figures">
-          <Stat label="Customers who ordered" value={String(s.customers)} />
-          <Stat label="New customers" value={String(s.newCustomers)} foot="First order ever" />
+          <Stat
+            label="Customers who ordered"
+            define="customersOrdered"
+            value={String(s.customers)}
+          />
+          <Stat
+            label="New customers"
+            define="newCustomers"
+            value={String(s.newCustomers)}
+            foot="First order ever"
+          />
           <Stat
             label="Returning customers"
+            define="returningCustomers"
             value={String(s.returningCustomers)}
             foot={`${percentText(s.repeatRateBps)} came back`}
           />
           <Stat
             label="Orders with no customer"
+            define="noCustomer"
             value={String(s.otherOrders)}
             foot={`${percentText(noCustomerShare)} of orders`}
           />
@@ -80,6 +92,7 @@ function CustomersBody({ r }: { r: CustomersReport }) {
         <Panel
           id="reports-customers-best"
           title="Best customers"
+          define="bestCustomers"
           actions={
             <CsvButton
               report="customers"
@@ -125,6 +138,7 @@ function CustomersBody({ r }: { r: CustomersReport }) {
         <Panel
           id="reports-customers-often"
           title="How often they order"
+          define="howOften"
           note="Saved customers by how many orders they placed in these dates."
         >
           <RankBars rows={often} label="Customers by number of orders" />
@@ -134,6 +148,7 @@ function CustomersBody({ r }: { r: CustomersReport }) {
       <Panel
         id="reports-customers-stopped"
         title="Stopped ordering"
+        define="stoppedOrdering"
         actions={
           <CsvButton
             report="customers"

@@ -5,10 +5,12 @@ import { addDays, businessDate } from '../src/api/reports';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
 import { renderApp, navItem, queryNavItem } from './render';
+import { openReportTab, resetReportAddress } from './report-tabs-helpers';
 
 let hub: FakeHub;
 beforeEach(() => {
   hub = new FakeHub();
+  resetReportAddress();
 });
 afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
@@ -272,32 +274,47 @@ function withSummary(
     });
 }
 
+/** The Overview tab, where the summary's figures are. */
 async function openSummary() {
   const page = await screen.findByRole('region', { name: 'Sales reports' });
   return { page, summary: await within(page).findByRole('region', { name: 'Business summary' }) };
+}
+
+/** A tab's panel, once its first table (named) has arrived from the hub. */
+async function openPart(tab: string, ready: string) {
+  const page = await openReportTab(tab);
+  await within(page).findByRole('region', { name: ready });
+  return { page, section: within(page).getByRole('tabpanel') };
 }
 
 const texts = (rows: HTMLElement[]) =>
   rows.map((r) => [...r.querySelectorAll('th, td')].map((c) => c.textContent.trim()));
 
 describe('business summary (wave 16)', () => {
-  it('is the first section of the Reports view, for today, first in the jump links', async () => {
+  it('opens on the Overview with the summary for today and asks for nothing else', async () => {
     withSummary().install();
     renderApp();
     const { page, summary: section } = await openSummary();
     const today = businessDate(new Date());
-    expect(
-      hub.calls.filter((c) => c.url.startsWith('/v1/reports/summary?')).map((c) => c.url),
-    ).toEqual([`/v1/reports/summary?from=${today}&to=${today}`]);
-    const regions = within(page).getAllByRole('region');
-    expect(regions[0]).toBe(section);
+    expect(hub.calls.filter((c) => c.url.startsWith('/v1/reports/')).map((c) => c.url)).toEqual([
+      `/v1/reports/summary?from=${today}&to=${today}`,
+    ]);
+    expect(within(page).getAllByRole('region')[0]).toBe(section);
+  });
+
+  it('puts the summary tables first on the Sales tab, before the trends, first in the jump links', async () => {
+    withSummary().install();
+    renderApp();
+    const { page, section } = await openPart('Sales', 'Sales by channel');
+    const channels = within(section).getByRole('region', { name: 'Sales by channel' });
+    expect(within(page).getAllByRole('region')[0]).toBe(channels);
     // Before the trends too (here the hub has none to give, so their message stands in).
     const trends = await within(page).findByText(/Could not load trends/);
-    expect(section.compareDocumentPosition(trends) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+    expect(channels.compareDocumentPosition(trends) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
     const jump = await within(page).findByRole('navigation', { name: 'Jump to a report' });
-    expect(within(jump).getAllByRole('link')[0]?.textContent).toBe('Business summary');
+    expect(within(jump).getAllByRole('link')[0]?.textContent).toBe('Sales by channel');
   });
 
   it("shows the day's sales, each against the day before in money and percent", async () => {
@@ -349,7 +366,7 @@ describe('business summary (wave 16)', () => {
   it('breaks sales down by channel and by order type', async () => {
     withSummary().install();
     renderApp();
-    const { summary: section } = await openSummary();
+    const { section } = await openPart('Sales', 'Sales by channel');
     const channels = within(section).getByRole('region', { name: 'Sales by channel' });
     expect(texts(within(channels).getAllByRole('row'))).toEqual([
       ['Channel', 'Orders', 'Net sales', 'Share', 'Average ticket'],
@@ -357,6 +374,8 @@ describe('business summary (wave 16)', () => {
       ['Phone', '1', '$39.28', '26.6%', '$39.28'],
       ['Web', '1', '$28.04', '19.0%', '$28.04'],
       ['AI phone', '0', '$0.00', '0.0%', '—'],
+      // The hub's own totals: its orders, net sales and average ticket.
+      ['Total', '3', '$147.59', '100.0%', '$49.20'],
     ]);
     const types = within(section).getByRole('region', { name: 'Sales by order type' });
     expect(texts(within(types).getAllByRole('row')).map((r) => r.slice(0, 2))).toEqual([
@@ -364,13 +383,14 @@ describe('business summary (wave 16)', () => {
       ['Pickup', '2'],
       ['Delivery', '1'],
       ['Dine-in', '0'],
+      ['Total', '3'],
     ]);
   });
 
   it('shows the menu mix by group, by pizza with halves counted as half, and every topping', async () => {
     withSummary().install();
     renderApp();
-    const { summary: section } = await openSummary();
+    const { section } = await openPart('Menu', 'Menu groups');
     const groups = within(section).getByRole('region', { name: 'Menu groups' });
     expect(texts(within(groups).getAllByRole('row')).slice(0, 2)).toEqual([
       ['Menu group', 'Units', 'Share of units', 'Net sales', 'Share of sales'],
@@ -403,7 +423,7 @@ describe('business summary (wave 16)', () => {
   it('lists every item and size, sortable by units or by net sales', async () => {
     withSummary().install();
     renderApp();
-    const { summary: section } = await openSummary();
+    const { section } = await openPart('Menu', 'Items');
     const items = within(section).getByRole('region', { name: 'Items' });
     const names = () =>
       texts(within(items).getAllByRole('row'))
@@ -440,20 +460,24 @@ describe('business summary (wave 16)', () => {
       .on('GET', '/v1/reports/summary/ingredients.csv', envelope(503, 'X', 'The hub is busy'))
       .install();
     renderApp();
-    const { summary: section } = await openSummary();
+    const sales = await openPart('Sales', 'Sales by channel');
     const today = businessDate(new Date());
-    const buttons = within(section)
-      .getAllByRole('button', { name: /^Download .* as CSV$/ })
-      .map((b) => b.getAttribute('aria-label'));
-    expect(buttons).toEqual([
+    const csvButtons = (within_: HTMLElement) =>
+      within(within_)
+        .getAllByRole('button', { name: /^Download .* as CSV$/ })
+        .map((b) => b.getAttribute('aria-label'));
+    expect(csvButtons(sales.section)).toEqual([
       'Download Sales by channel as CSV',
       'Download Sales by order type as CSV',
       'Download Parts of the day as CSV',
+      'Download Coupons and discounts as CSV',
+    ]);
+    const { section } = await openPart('Menu', 'Menu groups');
+    expect(csvButtons(section)).toEqual([
       'Download Menu groups as CSV',
       'Download Pizzas as CSV',
       'Download Toppings as CSV',
       'Download Items as CSV',
-      'Download Coupons and discounts as CSV',
     ]);
     fireEvent.click(within(section).getByRole('button', { name: 'Download Pizzas as CSV' }));
     await waitFor(() => {
@@ -473,7 +497,7 @@ describe('business summary (wave 16)', () => {
   it('shows the parts of the day and each coupon or discount (w53)', async () => {
     withSummary().install();
     renderApp();
-    const { summary: section } = await openSummary();
+    const { section } = await openPart('Sales', 'Parts of the day');
     const parts = within(section).getByRole('region', { name: 'Parts of the day' });
     // Before lunch is left out when nothing sold then; late runs to close.
     expect(texts(within(parts).getAllByRole('row'))).toEqual([
@@ -482,6 +506,7 @@ describe('business summary (wave 16)', () => {
       ['Afternoon', '2 PM to 5 PM', '0', '$0.00', '0.0%', '—'],
       ['Dinner', '5 PM to 9 PM', '3', '$147.59', '100.0%', '$49.20'],
       ['Late', '9 PM to close', '0', '$0.00', '0.0%', '—'],
+      ['Total', '', '3', '$147.59', '100.0%', '$49.20'],
     ]);
     const coupons = within(section).getByRole('region', { name: 'Coupons and discounts' });
     expect(texts(within(coupons).getAllByRole('row'))).toEqual([
@@ -501,19 +526,19 @@ describe('business summary (wave 16)', () => {
   it('says under each share column that shares are rounded (w53)', async () => {
     withSummary().install();
     renderApp();
-    const { summary: section } = await openSummary();
+    const sales = await openPart('Sales', 'Sales by channel');
     const note = 'Shares are rounded, so they may not add up to exactly 100%.';
-    for (const name of [
-      'Sales by channel',
-      'Sales by order type',
-      'Parts of the day',
-      'Menu groups',
-      'Pizzas',
-      'Items',
-    ])
+    for (const name of ['Sales by channel', 'Sales by order type', 'Parts of the day'])
+      expect(within(sales.section).getByRole('region', { name }).textContent, name).toContain(note);
+    expect(
+      within(sales.section).getByRole('region', { name: 'Coupons and discounts' }).textContent,
+    ).not.toContain(note);
+    const { section } = await openPart('Menu', 'Menu groups');
+    for (const name of ['Menu groups', 'Pizzas', 'Items'])
       expect(within(section).getByRole('region', { name }).textContent, name).toContain(note);
-    for (const name of ['Toppings', 'Coupons and discounts'])
-      expect(within(section).getByRole('region', { name }).textContent, name).not.toContain(note);
+    expect(within(section).getByRole('region', { name: 'Toppings' }).textContent).not.toContain(
+      note,
+    );
   });
 
   it('shows the figures but no tables for dates without sales', async () => {

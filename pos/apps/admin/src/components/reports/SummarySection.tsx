@@ -11,6 +11,8 @@ import { saveCsv } from '../../api/reports';
 import { ApiError } from '../../api/menu-admin';
 import { describeError } from '../../state/useMenuEditor';
 import { Delta, Panel, Stat, dollarsText, percentText } from './charts';
+import type { DefinitionKey } from './definitions';
+import { useSort } from './sort';
 import './trend.css';
 
 const CHANNEL: Record<string, string> = {
@@ -49,14 +51,25 @@ const hundredthsText = (h: number) => (h / 100).toFixed(2);
 const signed = (value: number, text: (abs: number) => string) =>
   `${value > 0 ? '+' : value < 0 ? '−' : '±'}${text(Math.abs(value))}`;
 
+/** Which part of the summary a Reports tab shows: its figures, its sales tables or its menu tables. */
+export type SummaryPart = 'overview' | 'sales' | 'menu';
+
 /**
- * Wave 16: the business summary, first on the Reports view. The day's sales against the
- * same number of days just before, then where the sales came from (channel, order type) and
- * what sold (menu group, pizza, topping, item), each table with its own CSV. Every number
- * is the hub's (GET /v1/reports/summary); the screen only formats them. Shows nothing for
- * someone the hub does not let see it.
+ * Wave 16: the business summary. The day's sales against the same number of days just before
+ * (Overview tab), then where the sales came from (channel, order type, parts of the day,
+ * coupons: Sales tab) and what sold (menu group, pizza, topping, item: Menu tab), each table
+ * with its own CSV. Every number is the hub's (GET /v1/reports/summary); the screen only
+ * formats them. Shows nothing for someone the hub does not let see it.
  */
-export function SummarySection({ from, to }: { from: string; to: string }) {
+export function SummarySection({
+  from,
+  to,
+  part = 'overview',
+}: {
+  from: string;
+  to: string;
+  part?: SummaryPart;
+}) {
   const summary = useQuery({
     queryKey: ['summary-report', from, to],
     queryFn: () => getSummaryReport(from, to),
@@ -74,6 +87,26 @@ export function SummarySection({ from, to }: { from: string; to: string }) {
   const r = summary.data;
   const days = Math.round((Date.parse(r.to) - Date.parse(r.from)) / 86_400_000) + 1;
   const before = days === 1 ? 'the day before' : `the ${String(days)} days before`;
+  if (part === 'sales')
+    return r.totals.orders === 0 ? null : (
+      <div className="summary">
+        <div className="rc-pair">
+          <Channels r={r} />
+          <OrderTypes r={r} />
+        </div>
+        <Dayparts r={r} />
+        <Coupons r={r} />
+      </div>
+    );
+  if (part === 'menu')
+    return r.totals.orders === 0 ? null : (
+      <div className="summary">
+        <Groups r={r} />
+        <Pizzas r={r} />
+        <Toppings r={r} />
+        <Items r={r} />
+      </div>
+    );
   return (
     <section className="summary" aria-labelledby="summary-title">
       <div className="reports-section-head">
@@ -88,50 +121,57 @@ export function SummarySection({ from, to }: { from: string; to: string }) {
         </p>
       )}
       <Figures r={r} before={before} />
-      {r.totals.orders === 0 ? (
-        <p className="reports-empty">Nothing sold on these dates yet.</p>
-      ) : (
-        <>
-          <div className="rc-pair">
-            <Channels r={r} />
-            <OrderTypes r={r} />
-          </div>
-          <Dayparts r={r} />
-          <Groups r={r} />
-          <Pizzas r={r} />
-          <Toppings r={r} />
-          <Items r={r} />
-          <Coupons r={r} />
-        </>
-      )}
+      {r.totals.orders === 0 && <p className="reports-empty">Nothing sold on these dates yet.</p>}
     </section>
   );
 }
 
 function Figures({ r, before }: { r: SummaryReport; before: string }) {
   const f = r.figures;
+  // The first row (net sales, orders, average ticket) is larger; the list keeps the order
+  // screen readers meet, and the larger three are drawn first (CSS order).
   const rows: {
     label: string;
     c: SummaryChange;
     text: (n: number) => string;
-    strong?: boolean;
+    define: DefinitionKey;
+    lead?: boolean;
     goodWhenUp?: boolean;
   }[] = [
-    { label: 'Net sales', c: f.netCents, text: dollarsText, strong: true },
-    { label: 'Gross sales', c: f.grossCents, text: dollarsText },
-    { label: 'Discounts', c: f.discountCents, text: dollarsText, goodWhenUp: false },
-    { label: 'Tax', c: f.taxCents, text: dollarsText },
-    { label: 'Delivery fees', c: f.deliveryFeeCents, text: dollarsText },
-    { label: 'Orders', c: f.orders, text: String },
-    { label: 'Average ticket', c: f.averageTicketCents, text: dollarsText },
-    { label: 'Items per order', c: f.itemsPerOrderHundredths, text: hundredthsText },
+    { label: 'Net sales', c: f.netCents, text: dollarsText, define: 'netSales', lead: true },
+    { label: 'Gross sales', c: f.grossCents, text: dollarsText, define: 'grossSales' },
+    {
+      label: 'Discounts',
+      c: f.discountCents,
+      text: dollarsText,
+      define: 'discounts',
+      goodWhenUp: false,
+    },
+    { label: 'Tax', c: f.taxCents, text: dollarsText, define: 'tax' },
+    { label: 'Delivery fees', c: f.deliveryFeeCents, text: dollarsText, define: 'deliveryFees' },
+    { label: 'Orders', c: f.orders, text: String, define: 'orders', lead: true },
+    {
+      label: 'Average ticket',
+      c: f.averageTicketCents,
+      text: dollarsText,
+      define: 'averageTicket',
+      lead: true,
+    },
+    {
+      label: 'Items per order',
+      c: f.itemsPerOrderHundredths,
+      text: hundredthsText,
+      define: 'itemsPerOrder',
+    },
   ];
   return (
-    <dl className="reports-totals summary-figures" aria-label="The day's sales">
+    <dl className="rc-kpis summary-figures" aria-label="The day's sales">
       {rows.map((row) => (
         <Stat
           key={row.label}
           label={row.label}
+          define={row.define}
+          lead={row.lead === true}
           value={row.text(row.c.now)}
           foot={
             r.hadPreviousSales ? (
@@ -177,20 +217,54 @@ function Num({ children }: { children: ReactNode }) {
   );
 }
 
-function Channels({ r }: { r: SummaryReport }) {
+/**
+ * The Total row under channels, order types and parts of the day: the hub's own totals (its
+ * orders, net sales and average ticket), never a sum worked out here. `hours` leaves a cell
+ * for a table with an hours column.
+ */
+function TotalRow({ r, hours = false }: { r: SummaryReport; hours?: boolean }) {
   return (
-    <Table r={r} id="summary-channels" title="Sales by channel" section="channels">
+    <tfoot>
+      <tr>
+        <th scope="row">Total</th>
+        {hours && <td />}
+        <td className="num">{r.totals.orders}</td>
+        <td className="num">{dollarsText(r.totals.netCents)}</td>
+        <td className="num">{percentText(10_000)}</td>
+        <td className="num">
+          {r.totals.orders === 0 ? '—' : dollarsText(r.figures.averageTicketCents.now)}
+        </td>
+      </tr>
+    </tfoot>
+  );
+}
+
+function Channels({ r }: { r: SummaryReport }) {
+  const { sorted, head } = useSort(r.channels, {
+    orders: (c) => c.orders,
+    net: (c) => c.netCents,
+    share: (c) => c.shareBps,
+    average: (c) => (c.orders === 0 ? null : c.averageCents),
+  });
+  return (
+    <Table
+      r={r}
+      id="summary-channels"
+      title="Sales by channel"
+      section="channels"
+      define="byChannel"
+    >
       <thead>
         <tr>
           <th scope="col">Channel</th>
-          <Num>Orders</Num>
-          <Num>Net sales</Num>
-          <Num>Share</Num>
-          <Num>Average ticket</Num>
+          {head('orders', 'Orders')}
+          {head('net', 'Net sales')}
+          {head('share', 'Share')}
+          {head('average', 'Average ticket')}
         </tr>
       </thead>
       <tbody>
-        {r.channels.map((c) => (
+        {sorted.map((c) => (
           <tr key={c.channel}>
             <td>{CHANNEL[c.channel] ?? c.channel}</td>
             <td className="num">{c.orders}</td>
@@ -200,24 +274,37 @@ function Channels({ r }: { r: SummaryReport }) {
           </tr>
         ))}
       </tbody>
+      <TotalRow r={r} />
     </Table>
   );
 }
 
 function OrderTypes({ r }: { r: SummaryReport }) {
+  const { sorted, head } = useSort(r.orderTypes, {
+    orders: (c) => c.orders,
+    net: (c) => c.netCents,
+    share: (c) => c.shareBps,
+    average: (c) => (c.orders === 0 ? null : c.averageCents),
+  });
   return (
-    <Table r={r} id="summary-order-types" title="Sales by order type" section="order-types">
+    <Table
+      r={r}
+      id="summary-order-types"
+      title="Sales by order type"
+      section="order-types"
+      define="byOrderType"
+    >
       <thead>
         <tr>
           <th scope="col">Order type</th>
-          <Num>Orders</Num>
-          <Num>Net sales</Num>
-          <Num>Share</Num>
-          <Num>Average ticket</Num>
+          {head('orders', 'Orders')}
+          {head('net', 'Net sales')}
+          {head('share', 'Share')}
+          {head('average', 'Average ticket')}
         </tr>
       </thead>
       <tbody>
-        {r.orderTypes.map((c) => (
+        {sorted.map((c) => (
           <tr key={c.fulfillmentType}>
             <td>{ORDER_TYPE[c.fulfillmentType] ?? c.fulfillmentType}</td>
             <td className="num">{c.orders}</td>
@@ -227,30 +314,38 @@ function OrderTypes({ r }: { r: SummaryReport }) {
           </tr>
         ))}
       </tbody>
+      <TotalRow r={r} />
     </Table>
   );
 }
 
 function Groups({ r }: { r: SummaryReport }) {
+  const { sorted, head } = useSort(r.groups, {
+    units: (g) => g.units,
+    unitShare: (g) => g.unitShareBps,
+    net: (g) => g.netCents,
+    share: (g) => g.shareBps,
+  });
   return (
     <Table
       r={r}
       id="summary-groups"
       title="Menu groups"
       section="menu-groups"
+      define="menuGroups"
       note="What sold by the menu's groups. A half-and-half pizza is in its own pizza's group (build your own)."
     >
       <thead>
         <tr>
           <th scope="col">Menu group</th>
-          <Num>Units</Num>
-          <Num>Share of units</Num>
-          <Num>Net sales</Num>
-          <Num>Share of sales</Num>
+          {head('units', 'Units')}
+          {head('unitShare', 'Share of units')}
+          {head('net', 'Net sales')}
+          {head('share', 'Share of sales')}
         </tr>
       </thead>
       <tbody>
-        {r.groups.map((g) => (
+        {sorted.map((g) => (
           <tr key={g.categoryId ?? 'other'}>
             <td>{g.name}</td>
             <td className="num">{g.units}</td>
@@ -265,6 +360,12 @@ function Groups({ r }: { r: SummaryReport }) {
 }
 
 function Pizzas({ r }: { r: SummaryReport }) {
+  const { sorted, head } = useSort(r.specialties, {
+    pizzas: (p) => p.unitsTwelfths,
+    unitShare: (p) => p.unitShareBps,
+    net: (p) => p.netCents,
+    share: (p) => p.shareBps,
+  });
   if (r.specialties.length === 0) return null;
   return (
     <Table
@@ -272,21 +373,22 @@ function Pizzas({ r }: { r: SummaryReport }) {
       id="summary-pizzas"
       title="Pizzas"
       section="specialties"
+      define="pizzas"
       note="Each specialty and build your own. A half-and-half counts as half of each pizza (a third as a third), and its sales are shared the same way."
     >
       <thead>
         <tr>
           <th scope="col">Pizza</th>
           <th scope="col">Kind</th>
-          <Num>Pizzas</Num>
-          <Num>Share of pizzas</Num>
-          <Num>Net sales</Num>
-          <Num>Share of pizza sales</Num>
+          {head('pizzas', 'Pizzas')}
+          {head('unitShare', 'Share of pizzas')}
+          {head('net', 'Net sales')}
+          {head('share', 'Share of pizza sales')}
           <th scope="col">By size</th>
         </tr>
       </thead>
       <tbody>
-        {r.specialties.map((p) => (
+        {sorted.map((p) => (
           <tr key={p.itemId}>
             <td>{p.name}</td>
             <td>{p.specialty ? 'Specialty' : 'Build your own'}</td>
@@ -305,6 +407,14 @@ function Pizzas({ r }: { r: SummaryReport }) {
 }
 
 function Toppings({ r }: { r: SummaryReport }) {
+  const { sorted, head } = useSort(r.ingredients, {
+    times: (i) => i.timesTwelfths,
+    recipe: (i) => i.recipeTwelfths,
+    added: (i) => i.addedTwelfths,
+    extra: (i) => i.extraTwelfths,
+    light: (i) => i.lightTwelfths,
+    removed: (i) => i.removedTwelfths,
+  });
   if (r.ingredients.length === 0) return null;
   return (
     <Table
@@ -312,22 +422,23 @@ function Toppings({ r }: { r: SummaryReport }) {
       id="summary-toppings"
       title="Toppings"
       section="ingredients"
+      define="toppings"
       shares={false}
       note="Times each topping went on a pizza, in whole pizzas (a half is 0.5). In a recipe: a specialty's own topping. Added by the customer: added, swapped in, or made extra or light. Removed is counted apart."
     >
       <thead>
         <tr>
           <th scope="col">Topping</th>
-          <Num>Times</Num>
-          <Num>In a recipe</Num>
-          <Num>Added by the customer</Num>
-          <Num>Extra</Num>
-          <Num>Light</Num>
-          <Num>Removed</Num>
+          {head('times', 'Times')}
+          {head('recipe', 'In a recipe')}
+          {head('added', 'Added by the customer')}
+          {head('extra', 'Extra')}
+          {head('light', 'Light')}
+          {head('removed', 'Removed')}
         </tr>
       </thead>
       <tbody>
-        {r.ingredients.map((i) => (
+        {sorted.map((i) => (
           <tr key={i.modifierId}>
             <td>{i.name}</td>
             <td className="num">{countText(i.timesTwelfths)}</td>
@@ -352,26 +463,33 @@ function clockText(time: string): string {
 
 function Dayparts({ r }: { r: SummaryReport }) {
   const rows = r.dayparts.filter((d) => d.daypart !== 'EARLY' || d.orders > 0);
+  const { sorted, head } = useSort(rows, {
+    orders: (d) => d.orders,
+    net: (d) => d.netCents,
+    share: (d) => d.shareBps,
+    average: (d) => (d.orders === 0 ? null : d.averageCents),
+  });
   return (
     <Table
       r={r}
       id="summary-dayparts"
       title="Parts of the day"
       section="dayparts"
+      define="dayparts"
       note="By the time each order was sent. Late runs until the business day ends."
     >
       <thead>
         <tr>
           <th scope="col">Part of the day</th>
           <th scope="col">Hours</th>
-          <Num>Orders</Num>
-          <Num>Net sales</Num>
-          <Num>Share</Num>
-          <Num>Average ticket</Num>
+          {head('orders', 'Orders')}
+          {head('net', 'Net sales')}
+          {head('share', 'Share')}
+          {head('average', 'Average ticket')}
         </tr>
       </thead>
       <tbody>
-        {rows.map((d) => (
+        {sorted.map((d) => (
           <tr key={d.daypart}>
             <td>{DAYPART[d.daypart] ?? d.daypart}</td>
             <td>
@@ -384,11 +502,19 @@ function Dayparts({ r }: { r: SummaryReport }) {
           </tr>
         ))}
       </tbody>
+      <TotalRow r={r} hours />
     </Table>
   );
 }
 
 function Coupons({ r }: { r: SummaryReport }) {
+  const { sorted, head } = useSort(r.coupons, {
+    uses: (c) => c.uses,
+    given: (c) => c.discountCents,
+    net: (c) => c.netCents,
+    average: (c) => c.averageCents,
+    without: (c) => c.averageWithoutCents,
+  });
   if (r.coupons.length === 0) return null;
   return (
     <Table
@@ -396,6 +522,7 @@ function Coupons({ r }: { r: SummaryReport }) {
       id="summary-coupons"
       title="Coupons and discounts"
       section="coupons"
+      define="coupons"
       shares={false}
       note="Each coupon or discount: how often it was used, what it gave away, and the average ticket of the orders that used it against the orders that did not."
     >
@@ -403,15 +530,15 @@ function Coupons({ r }: { r: SummaryReport }) {
         <tr>
           <th scope="col">Coupon or discount</th>
           <th scope="col">Kind</th>
-          <Num>Times used</Num>
-          <Num>Discount given</Num>
-          <Num>Sales with it</Num>
-          <Num>Average with it</Num>
-          <Num>Average without</Num>
+          {head('uses', 'Times used')}
+          {head('given', 'Discount given')}
+          {head('net', 'Sales with it')}
+          {head('average', 'Average with it')}
+          {head('without', 'Average without')}
         </tr>
       </thead>
       <tbody>
-        {r.coupons.map((c) => (
+        {sorted.map((c) => (
           <tr key={`${c.kind} ${c.label}`}>
             <td>{c.label}</td>
             <td>{DISCOUNT_KIND[c.kind] ?? c.kind}</td>
@@ -453,6 +580,7 @@ function Items({ r }: { r: SummaryReport }) {
       id="summary-items"
       title="Items"
       section="items"
+      define="items"
       note="Every item and size. Choose Units or Net sales to rank by it."
     >
       <thead>
@@ -497,6 +625,7 @@ function Table({
   title,
   section,
   note,
+  define,
   shares = true,
   children,
 }: {
@@ -505,6 +634,7 @@ function Table({
   title: string;
   section: SummaryReportSection;
   note?: string;
+  define?: DefinitionKey;
   /** The table has a share column: say that rounded shares may not add to 100%. */
   shares?: boolean;
   children: ReactNode;
@@ -516,6 +646,7 @@ function Table({
       id={id}
       title={title}
       note={note}
+      define={define}
       actions={
         <button
           type="button"
