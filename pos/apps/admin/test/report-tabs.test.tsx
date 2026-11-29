@@ -184,7 +184,7 @@ describe('report tabs: the address bar', () => {
 
 describe('report tabs: each tab loads only its own data', () => {
   const EXPECTED: [string, string[]][] = [
-    ['Overview', ['summary']],
+    ['Overview', ['overview', 'summary']],
     ['Sales', ['sales', 'summary', 'trend']],
     ['Menu', ['sales', 'summary', 'trend']],
     ['Labor', ['labor', 'labor/hourly']],

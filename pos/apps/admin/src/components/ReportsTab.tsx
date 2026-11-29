@@ -33,6 +33,8 @@ const REPORT_QUERIES = new Set([
   'labor-overtime-report',
   'time-edits-report',
   'exceptions-report',
+  'overview-report',
+  'usage-report',
 ]);
 
 const isReportQuery = (query: Query, from: string, to: string) =>

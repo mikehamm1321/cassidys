@@ -298,6 +298,7 @@ describe('business summary (wave 16)', () => {
     const today = businessDate(new Date());
     expect(hub.calls.filter((c) => c.url.startsWith('/v1/reports/')).map((c) => c.url)).toEqual([
       `/v1/reports/summary?from=${today}&to=${today}`,
+      `/v1/reports/overview?from=${today}&to=${today}`,
     ]);
     expect(within(page).getAllByRole('region')[0]).toBe(section);
   });

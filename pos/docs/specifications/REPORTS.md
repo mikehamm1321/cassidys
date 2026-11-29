@@ -275,3 +275,84 @@ and never hold more than two connections (planted bug caught: reports on the hub
 Not done here: the 12-terminal rush step with a 366-day report (the audit's R1 item 4) needs
 the load-test harness; the delivery and customer reports count orders the same way but carry
 no refund figures (a refund is not tied to a delivery or a customer in these totals).
+
+## Overview and Needs a look (2026-11-29)
+
+From the reporting audit (`docs/audits/REPORTING_AUDIT_2026-11-29.md`, G9, G11 and wave R2
+item 2) and the owner's answers Q-129 (labor target 26%) and Q-130 (a late delivery is over 45
+minutes door to door, sent to the kitchen to delivered).
+
+**`GET /v1/reports/overview?from&to`** (`OverviewReportSchema`, `REPORTS_VIEW`, at most 366
+days, one repeatable-read, read-only snapshot). It counts nothing a new way: the summary, the
+service report, the exceptions report and (for the owner) the labor hourly report run as they
+are inside the same snapshot, and the Overview takes their figures.
+
+| Tile | Where it comes from |
+|---|---|
+| Net sales, orders, average ticket, each with the change | The summary's figures and its comparison (the same number of days just before) |
+| Late deliveries and their share | Deliveries whose door to door is over the setting's minutes, counted from exactly the rows the service report times (the service report counts late only at 45 minutes; a test holds the two equal at 45). Null with no delivery orders. With the change against the days before |
+| Kitchen 9 in 10 | The service report's sent-to-Ready 90th percentile and its comparison |
+| Labor % against the target | Owner only (`PAY_RATES_MANAGE`, Q-45): the labor hourly report's totals for the dates. Absent for anyone else, never sent empty. Over 62 days (the labor reports' limit) it says so and gives no figure |
+
+**Needs a look** is a list of fixed rules, in this order. Each item carries the rule's id, a
+plain sentence, the figure, the threshold (each with its unit) and the report tab that shows
+the figures behind it. The rules only compare report figures with thresholds; they work out
+no money of their own. No AI.
+
+| Id | Fires when | Threshold | Tab |
+|---|---|---|---|
+| `labor-above-target` | Labor % for the dates is above the target (owner only) | `reportTargets.laborTargetBps`, default 26% | Labor |
+| `labor-hours-above-target` | Any hour of the day (the labor hourly report's rows) has labor % above the target; an hour with no sales has no labor % and is not listed (owner only) | the same target | Labor |
+| `late-deliveries` | Late deliveries are above 10% of deliveries | 10% | Delivery |
+| `kitchen-slow` | The kitchen's 9 in 10 is over 25 minutes | 25 minutes | Kitchen |
+| `discounts-high` | Discounts are above 10% of gross sales | 10% | Money & exports |
+| `refunds-up` | Refunds (the exceptions report's count) are at least 3 and at least 50% more than the days before (any number from none before) | the larger of 3 and 1.5 × before, rounded up | Loss prevention |
+| `cancelled-after-sale-up` | The same for orders cancelled after the sale | the same | Loss prevention |
+| `exception-above-usual` | The exceptions report marks an employee "above usual" for a kind: one item per person and kind, worded "To review" | twice the shop's usual rate for the kind | Loss prevention |
+| `net-sales-down` | Net sales are down more than 15% on the days before (only when the days before had sales) | −15% | Sales |
+
+"Above" and "over" are strictly past the line (10.00% exactly does not fire); the two rise rules
+fire at a rise of 50% or more. The fixed thresholds live in one place,
+`NEEDS_A_LOOK_THRESHOLDS` in `packages/database/src/reports/overview.ts`; the labor target and
+the late minutes are the settings below. A rule whose figure was not measured (no sales, no
+deliveries, nothing timed, nothing before) does not fire.
+
+The Overview tab shows the late-delivery, kitchen and labor figures as a second row under the
+business summary's headline figures, then the list: each item a warning mark, the word
+"Check:", the sentence, and a button ("Open Kitchen") that opens its tab through the address
+(`?tab=`, keeping the dates; Back returns). With nothing to show it says "Nothing needs a look
+for these dates."
+
+**Settings: report targets** (`GET` and `PUT /v1/store-settings/report-targets`, Idempotency-Key
+on the save, `REPORTS_VIEW`; its own route so `GET /v1/store-settings` keeps its shape). The
+Settings tab's "Report targets" section:
+
+- "Labor target (% of net sales)": `locations.settings.reportTargets.laborTargetBps`, 0 to
+  10000, default 2600 (the key the labor hourly report already reads). Only someone with
+  `PAY_RATES_MANAGE` sees and changes it; a manager's save sends it back unchanged, and a
+  change without the right is refused (403 `OWNER_ONLY`).
+- "A delivery is late after (minutes, sent to delivered)":
+  `reportTargets.lateDeliveryMinutes`, 10 to 180, default 45.
+- The starts of the parts of the day: the existing `reportDayparts` key with its own rules (a
+  screen for it, nothing more). A save whose starts do not follow one another from the
+  business-day cutoff is refused rather than stored and ignored.
+
+Every field is required on a save. Each target is read on its own: a field missing or out of
+range is its default, as the labor report reads it. The section says "Not saved yet" when
+neither key is stored and "could not be read" when anything stored under either key did not
+pass (the values the reports use now are shown). Its revision covers both keys; a save from a
+section someone else saved since is refused with 409 `SETTINGS_CHANGED`. A save is one audit
+entry (`REPORT_TARGETS_SETTINGS_CHANGED`, before and after of both keys) and rewrites only
+those two keys.
+
+Tested in `packages/database/test/report-overview.test.ts` (each rule at its edge, on figures
+written by hand; against the database: every tile worked out by hand, the labor parts absent
+for a manager, the settings moving the lines, the late count equal to the service report's at
+45, one snapshot), `apps/api/test/report-overview-pg.test.ts` (the route, its permissions and
+ranges, the settings' validation, defaults, owner-only labor target, revision, idempotency and
+audit) and the admin screen tests `report-overview.test.tsx` and `report-targets.test.tsx`
+(under StrictMode).
+
+Owner questions, with the default built: an hour with labor but no sales is not listed as
+above target (it has no labor %); "up by 50%" fires at exactly 50%; the labor target is the
+owner's to change.

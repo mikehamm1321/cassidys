@@ -1,6 +1,5 @@
 import { sql, type Transaction } from 'kysely';
 import {
-  LATE_DELIVERY_SECONDS,
   ServiceReportSchema,
   type ServiceDelivery,
   type ServiceDriverRow,
@@ -10,6 +9,7 @@ import {
 } from '@cassidys/contracts';
 import type { Db } from '../db';
 import { countedOrder } from './counted';
+import { lateDeliveryMinutes } from '../store-settings';
 import type { Database } from '../schema';
 import { compareService, previousRangeOf } from './compare';
 
@@ -71,11 +71,14 @@ export class ServiceReportStore {
     range: { from: string; to: string },
     generatedAt: Date,
   ): Promise<ServiceReport> {
-    const { timezone: timeZone } = await trx
+    const { timezone: timeZone, settings } = await trx
       .selectFrom('locations')
-      .select('timezone')
+      .select(['timezone', 'settings'])
       .where('id', '=', locationId)
       .executeTakeFirstOrThrow();
+    // Q-130: a delivery is late over the shop's setting (45 minutes unless changed), sent to
+    // delivered; the Overview's late tile reads the same setting.
+    const lateSeconds = lateDeliveryMinutes(settings) * 60;
 
     // Each counted order with its life's timestamps (the sales report's counting).
     const timed = sql`
@@ -201,7 +204,7 @@ export class ServiceReportStore {
         WITH t AS (${timed}), d AS (${delivered})
         SELECT (SELECT count(*) FROM t WHERE type = 'DELIVERY')::int AS total,
                count(*)::int AS deliveries,
-               count(*) FILTER (WHERE door > ${LATE_DELIVERY_SECONDS})::int AS late,
+               count(*) FILTER (WHERE door > ${lateSeconds})::int AS late,
                round(percentile_cont(0.5) WITHIN GROUP (ORDER BY wait))::int AS wait_median,
                round(percentile_cont(0.9) WITHIN GROUP (ORDER BY wait))::int AS wait_p90,
                round(percentile_cont(0.5) WITHIN GROUP (ORDER BY road))::int AS road_median,
@@ -225,7 +228,7 @@ export class ServiceReportStore {
             roadP90Seconds: deliveryRow.road_p90,
             doorMedianSeconds: deliveryRow.door_median,
             doorP90Seconds: deliveryRow.door_p90,
-            lateThresholdSeconds: LATE_DELIVERY_SECONDS,
+            lateThresholdSeconds: lateSeconds,
             late,
             lateBps: deliveries === 0 ? 0 : roundHalfUp(late * 10_000, deliveries),
           };

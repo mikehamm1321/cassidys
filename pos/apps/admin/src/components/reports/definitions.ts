@@ -49,7 +49,8 @@ export const DEFINITIONS = {
     'The middle kitchen time of the orders sent in each hour, from sent until marked Ready.',
   doorToDoor:
     'From sent to the kitchen until the driver marks the order delivered. The middle time.',
-  lateDeliveries: 'Deliveries that took over 45 minutes door to door.',
+  lateDeliveries:
+    'Deliveries that took longer than the late-delivery time in Settings (45 minutes unless changed), from sent to the kitchen to delivered.',
   onTheRoad: 'From the driver leaving the shop until the order is delivered. The middle time.',
   serviceDrivers: 'Deliveries each driver marked delivered, with their middle times.',
 

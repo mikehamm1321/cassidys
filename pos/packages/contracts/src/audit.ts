@@ -163,6 +163,7 @@ export const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
   ONLINE_DELIVERY_OFF: 'Online delivery switched off',
   ROUTE_SUGGESTION_SETTINGS_CHANGED: 'Delivery route settings changed',
   STAFFING_SETTINGS_CHANGED: 'Staffing settings changed',
+  REPORT_TARGETS_SETTINGS_CHANGED: 'Report targets changed',
   AUTO_DISPATCH_SETTINGS_CHANGED: 'Automatic delivery assignment settings changed',
   ORDER_TEXTS_SETTINGS_CHANGED: 'Order text settings changed',
   // The hub

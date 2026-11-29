@@ -3,6 +3,7 @@ import { CustomerMessageSettingsSchema } from './customer-message';
 import { AutoDispatchSettingsSchema } from './dispatch-plan';
 import { RouteSuggestionSettingsSchema } from './route-suggestion';
 import { StaffingSettingsSchema } from './staffing-suggestion';
+import { ReportDaypartsSettingsSchema } from './report-summary';
 
 /**
  * Shop settings managers can change from the admin Settings tab. Each feature keeps its own
@@ -173,3 +174,64 @@ export type RouteSuggestionsSetting = NonNullable<StoreSettings['routeSuggestion
 export type AutoDispatchSetting = NonNullable<StoreSettings['autoDispatch']>;
 export type StaffingSetting = NonNullable<StoreSettings['staffing']>;
 export type OrderTextsSetting = NonNullable<StoreSettings['orderTexts']>;
+
+// ---- RPT-O (2026-11-29): report targets ---------------------------------------------------
+
+/** The settings key that holds the report targets (labor-detail.ts reads `laborTargetBps` here). */
+export const REPORT_TARGETS_SETTING = 'reportTargets';
+
+/**
+ * The owner's report targets (Q-129, Q-130), kept in `locations.settings.reportTargets`:
+ * - `laborTargetBps`: labor as a share of net sales the Overview and the labor reports
+ *   compare with, in basis points (2600 = 26%), 0 to 10000.
+ * - `lateDeliveryMinutes`: a delivery is late when door to door (sent to the kitchen to
+ *   delivered) is longer than this, 10 to 180 minutes.
+ * Each field is read on its own: a field that is missing or does not pass is its default.
+ */
+export const DEFAULT_REPORT_TARGETS = { laborTargetBps: 2600, lateDeliveryMinutes: 45 } as const;
+export const LaborTargetBpsSchema = z.number().int().min(0).max(10_000);
+export const LateDeliveryMinutesSchema = z.number().int().min(10).max(180);
+export const ReportTargetsSettingsSchema = z
+  .object({ laborTargetBps: LaborTargetBpsSchema, lateDeliveryMinutes: LateDeliveryMinutesSchema })
+  .strict();
+export type ReportTargetsSettings = z.infer<typeof ReportTargetsSettingsSchema>;
+
+/**
+ * PUT /v1/store-settings/report-targets (Idempotency-Key, REPORTS_VIEW): the two targets and
+ * the starts of the parts of the day (the existing `reportDayparts` key, its own rules: the
+ * starts must follow one another from the business-day cutoff). Every field is required, so
+ * a screen that forgot one cannot quietly reset it. Changing `laborTargetBps` needs the
+ * owner's pay right as well (PAY_RATES_MANAGE, Q-45): a manager's save sends it back as loaded.
+ */
+export const ReportTargetsSettingsInputSchema = z
+  .object({
+    laborTargetBps: LaborTargetBpsSchema,
+    lateDeliveryMinutes: LateDeliveryMinutesSchema,
+    dayparts: ReportDaypartsSettingsSchema,
+    expectedRevision,
+  })
+  .strict();
+export type ReportTargetsSettingsInput = z.infer<typeof ReportTargetsSettingsInputSchema>;
+
+/**
+ * GET /v1/store-settings/report-targets (REPORTS_VIEW), and the answer to its save. Its own
+ * route, apart from GET /v1/store-settings, so the sections that answer already keep their
+ * shape. `value` is what the reports use now (each field its default when missing or
+ * unreadable); `source` is UNREADABLE when anything stored under either key did not pass.
+ * `revision` covers both keys. `canChangeLaborTarget`: the person holds PAY_RATES_MANAGE.
+ */
+export const ReportTargetsSettingSchema = z
+  .object({
+    source: StoreSettingSourceSchema,
+    revision: StoreSettingRevisionSchema,
+    value: z
+      .object({
+        laborTargetBps: LaborTargetBpsSchema,
+        lateDeliveryMinutes: LateDeliveryMinutesSchema,
+        dayparts: ReportDaypartsSettingsSchema,
+      })
+      .strict(),
+    canChangeLaborTarget: z.boolean(),
+  })
+  .strict();
+export type ReportTargetsSetting = z.infer<typeof ReportTargetsSettingSchema>;
