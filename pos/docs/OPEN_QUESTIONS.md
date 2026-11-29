@@ -1955,3 +1955,19 @@ the order note?
 **The owner's note 1.** When a topping that was on the whole pizza is taken off one half, the
 builder says "Only the left half changed; Pepperoni stays on the right half." Staff-facing
 words written by the lead; his to change.
+
+## Q-127 — Which database the online ordering service uses on Replit
+Added 2026-11-29 (wave 21). The ordering service at order.cassidyspizza.com keeps the menu and
+each online and phone order in PostgreSQL until the shop's hub has answered it. Replit offers its
+own database, but it is billed per hour while it is active, and it stays active for 5 minutes
+after each use (Replit's billing pages, read 2026-11-29). The hub calls the service every few
+seconds all day, so that database would never rest: about **$117 a month** at $0.16 an hour, on
+top of the $15 Reserved VM. Replit's publish step also copies the development database's tables
+to production and expects an app not to create its own tables; this service creates its own.
+**Until you answer:** the deploy runbook recommends a PostgreSQL database outside Replit, given
+to the deployment as its `DATABASE_URL` secret, and names no provider. **Your choice:** which
+provider (for example the Neon account the phone agent already uses through Vercel, or another),
+after comparing what an always-in-use small database costs there. **Another way, later:** change
+the service so the hub's frequent calls do not touch the database (only real orders and menu
+changes would), so even Replit's database could rest most of the day. That is code on the
+online ordering path: worth doing only if you want the database inside Replit.
