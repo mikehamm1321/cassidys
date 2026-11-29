@@ -3,7 +3,7 @@
 Custom, local-first point-of-sale system for Cassidy's Pizza, replacing SelbySoft SP1.
 
 ## Start every session here
-1. Read `## Current state` in `docs/PROGRESS.md` (the first **RESUME HERE** bullet is the newest; `lean section docs/PROGRESS.md "Current state"`), not the whole file (~35k tokens): current milestone, current task, last session's notes. Open `## Tasks` or `## Session log` only for the entry a note names. Entries before 2026-11-22 are in `docs/progress/ARCHIVE-2026-11.md`: open it only when a note names an older entry.
+1. Read the `## Current state` and `## Milestone status` sections of `docs/PROGRESS.md` (its first ~35 lines, about 3k tokens; the whole file is about 35k): current milestone, current task, last session's notes. Open a task or session-log entry only when the current state names it (`rg -n '^### ' docs/PROGRESS.md` lists them). Entries before 2026-11-22 are in `docs/progress/ARCHIVE-2026-11.md`: open it only when a note names an older entry.
 2. Read only the `docs/BLUEPRINT.md` sections the task needs (the blueprint is the anchor: scope, architecture, specs, milestones M0–M12, task IDs).
 3. Load the relevant project skill(s) below.
 4. Work the build loop (BLUEPRINT §16): orient → plan → test first → implement → verify → self-review → document → commit → update PROGRESS.

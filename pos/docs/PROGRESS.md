@@ -332,6 +332,12 @@
 ## Session log
 Entries before 2026-11-22 are in [progress/ARCHIVE-2026-11.md](progress/ARCHIVE-2026-11.md), unchanged. Search there when a note names an older session entry.
 
+### 2026-11-29 — CI skips the test jobs for docs-only changes (owner's request)
+- **Asked:** GitHub Actions' included minutes ran out (cassidys-pos used $9.35 of $12 in November); cut CI cost without lowering checks.
+- **Done:** `.github/workflows/ci.yml` gains a `changes` job. When every changed file is Markdown other than `docs/BLUEPRINT.md` and `docs/design/PICTURE_CREDITS.md` (both read by tests), `check`, `audit` and `windows` are skipped and `docs-secret-scan` runs the secret scan alone. `docs/discovery/`, `.github/`, `scripts/` and any non-Markdown file run everything; when the diff cannot be worked out, everything runs. Paths agreed with the POS session. Also: CLAUDE.md step 1 now reads only PROGRESS's two current sections.
+- **Checked:** the classifier against real commits (16f68d1 and 72fc5ef docs-only: skip; 3a1ddd5 code: run) and against an all-zero, missing and empty base (all run). 20 of the last 139 commits were docs-only. Not yet run on GitHub (minutes reset 2026-12-01; the owner has added a budget).
+- **Branch:** `claude/cool-planck-8699o8`, not merged.
+
 
 ### 2026-11-28 — the owner's to-do page brought up to date
 - **Asked:** "Yes, update it" (`docs/OWNER_TODO.md`, last written 2026-11-23).
