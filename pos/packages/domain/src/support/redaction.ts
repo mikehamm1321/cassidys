@@ -25,7 +25,11 @@
  *      JSON`) and is one of name, firstName, lastName, customer, customerName, phone, email,
  *      address, note, notes, instructions (any case; `first_name` too): the value becomes
  *      `[removed]`.
- *    The key itself stays.
+ *    The key itself stays. A value counts as already clean only when a marker is all of it
+ *    (`[removed]`, `Bearer [secret removed]`); one that holds more goes whole. A quoted value
+ *    followed by `:` or `=` was itself a key (`authorization:"pin":"1234"`), so the value after
+ *    it goes too, along the chain. A token after `Bearer`/`Basic` that runs into an address
+ *    (`Bearer dana@gmail.com`) goes with the whole address.
  * 2. URLs with a scheme (`http://hub:4000/pos/orders/8f14…?phone=…`): the origin and the query
  *    and fragment go; path segments that look like ids (a UUID, 8+ hex characters, 4+ digits)
  *    become `<id>`; a `:line:column` after the path stays. A path without a scheme loses its
@@ -56,10 +60,9 @@
  *    `chunk-2345678901.js`, or that ends in `:line:col`).
  *
  * Known gaps: a person's name written as plain text with no key (`No customer Dana Smith`)
- * stays, as do spoken-style emails (`dana at gmail dot com`) and a note with no key. Two found
- * on 2026-11-29 and left for their own fix: an email right after `Bearer ` loses only its
- * local part (`Bearer dana@gmail.com` keeps `@gmail.com`), and a key whose value is itself a
- * quoted key keeps the second value (`authorization:"pin":"1234"` keeps `1234`).
+ * stays, as do spoken-style emails (`dana at gmail dot com`) and a note with no key. Two emails
+ * glued together (`dana@gmail.comdana@gmail.com`) keep the second domain; an address glued to
+ * a key or a URL (`Bearer dana@gmail.comhttp://…`) is left to those rules, which keep its domain.
  *
  * Applying it twice changes nothing more: a rule never depends on whether digits or a marker
  * stand next to its match (both or neither protect it).
@@ -141,7 +144,12 @@ const PERSONAL_KEYS = new Set([
   'instructions',
 ]);
 const UNQUOTED_VALUE_STOP = charSet(' \t\r\n,;&"\'}])<>');
-const ALREADY_CLEAN = /^(?:\[(?:[a-z]+ )?removed\]|(?:Bearer|Basic)\b)/i;
+/**
+ * A value that already shows a marker: the marker alone, or a scheme whose token went
+ * (`Bearer [secret removed]`). A scheme word alone is not clean: `"name":"Basic Dana"` and
+ * `"note":"Bearer call Dana Smith"` kept the name until 2026-11-29.
+ */
+const ALREADY_CLEAN = /^(?:(?:Bearer|Basic)\s{1,3})?\[(?:[a-z]+ )?removed\]/i;
 
 const KEY_AFTER = /^\s{0,3}:/;
 /** The longest key KEY_SEP reads: `[A-Za-z][\w-]{0,40}`. */
@@ -153,10 +161,11 @@ const SECRET_WORD_UPPER =
 /**
  * A whole secret key name: the word alone (`cookie`, `PIN`), after a prefix ending in `-` or `_`
  * (`x-device-token`, `staff_pin`), or camelCase after a lowercase prefix (`deviceToken`). Not a
- * token that merely ends in one (`zk3tokvalcookie`).
+ * token that merely ends in one (`zk3tokvalcookie`), and no run of 4 digits (a later number
+ * rule would change the name, and a second pass would read it differently).
  */
 const KEY_NAME = new RegExp(
-  `^(?:(?:[A-Za-z][\\w-]{0,30}[_-])?(?:${SECRET_WORD_LOWER}|${SECRET_WORD_UPPER})|[a-z][a-z0-9]{0,30}${SECRET_WORD_UPPER})$`,
+  `^(?:(?:[A-Za-z](?:[A-Za-z_-]|\\d(?!\\d{3})){0,30}[_-])?(?:${SECRET_WORD_LOWER}|${SECRET_WORD_UPPER})|[a-z](?:[a-z]|\\d(?!\\d{3})){0,30}${SECRET_WORD_UPPER})$`,
 );
 
 function authScheme(
@@ -179,6 +188,68 @@ function authScheme(
   ) {
     return m;
   }
+  return schemeToken(scheme, space, token);
+}
+
+/**
+ * Where an address that starts inside `token` and runs on past it ends, or -1. The token stops
+ * at `@` (`Bearer dana@gmail.com`); taking only the token would leave `@gmail.com`, and the
+ * email rule never reads after a `]` (R-127). One `@` and one domain only, so the email rule
+ * on this slice makes at most one edit.
+ */
+function addressAfterToken(text: string, tokenStart: number, after: number): number {
+  const atLen = text[after] === '@' ? 1 : text.startsWith('%40', after) ? 3 : 0;
+  if (atLen === 0) return -1;
+  let e = after + atLen;
+  while (e < text.length && e - after < 256 && DOMAIN_CHAR.test(text[e] ?? '')) e++;
+  const slice = text.slice(tokenStart, Math.min(text.length, e + 1));
+  const cleaned = emails(slice);
+  const at = cleaned.indexOf(EMAIL);
+  if (at < 0 || at >= after - tokenStart) return -1;
+  const end = tokenStart + slice.length - (cleaned.length - at - EMAIL.length);
+  // The domain may have swallowed a URL's scheme (`dana@gmail.comhttp://…`) or a key
+  // (`dana@gmail.comauthorization:…`, `…comtoken=…`): leave those to their rules. A plain `:`
+  // after an address (`dana@gmail.com: expired`) is prose, and the address goes.
+  if (text.startsWith('://', end) || text[end] === '=') return -1;
+  if (text[end] === ':') {
+    const lastLabel = text.slice(after, end).split('.').at(-1) ?? '';
+    if (SECRET_KEY.test(lastLabel) || PIN_KEY.test(lastLabel)) return -1;
+  }
+  return end;
+}
+
+/** The scheme rule as edits, so a token that is the start of an address takes the address. */
+function schemes(text: string): string {
+  const edits: Edit[] = [];
+  let done = 0;
+  AUTH_SCHEME.lastIndex = 0;
+  for (let m = AUTH_SCHEME.exec(text); m !== null; m = AUTH_SCHEME.exec(text)) {
+    if (m.index < done) continue;
+    const [whole, scheme = '', space = '', token = ''] = m;
+    const tokenStart = m.index + scheme.length + space.length;
+    const end = m.index + whole.length;
+    const addressEnd = addressAfterToken(text, tokenStart, end);
+    if (addressEnd > end) {
+      edits.push({ start: tokenStart, end: addressEnd, text: EMAIL });
+      done = addressEnd;
+      AUTH_SCHEME.lastIndex = Math.max(AUTH_SCHEME.lastIndex, addressEnd);
+      continue;
+    }
+    const replaced = authScheme(whole, scheme, space, token, m.index, text);
+    if (replaced !== whole) {
+      edits.push({ start: m.index, end, text: replaced });
+      done = end;
+    } else {
+      // A kept token (a short word after Basic, a key name) may hold a scheme of its own
+      // (`Basic 1Bearer x`): read on from inside it, as a second pass would.
+      done = tokenStart;
+      AUTH_SCHEME.lastIndex = tokenStart;
+    }
+  }
+  return apply(text, edits);
+}
+
+function schemeToken(scheme: string, space: string, token: string): string {
   const looksLikeToken =
     scheme.toLowerCase() === 'bearer' ||
     (token.length >= 8 && (/[\d=]/.test(token) || (/[a-z]/.test(token) && /[A-Z]/.test(token))));
@@ -220,32 +291,56 @@ function keyedValues(text: string): string {
           ? REMOVED
           : undefined;
     if (replacement === undefined) continue;
-    const end = valueEnd(text, p);
-    if (end < 0) continue;
-    const quote = text[p] === '"' || text[p] === "'" ? (text[p] ?? '') : '';
-    const clean = ALREADY_CLEAN.exec(text.slice(p + quote.length, p + quote.length + 20));
-    if (clean !== null) {
-      // Move past the marker, and a closing quote right after it, but no further: the marker
-      // must not lend that quote to the next key (a second pass would read more than the
-      // first), and a secret later in the same value must still be read.
-      let after = p + quote.length + clean[0].length;
-      if (quote !== '' && text[after] === quote) after++;
-      KEY_SEP.lastIndex = Math.max(after, KEY_SEP.lastIndex);
-      continue;
+    // A quoted value followed by `:` or `=` was itself a key (`authorization:"pin":"1234"`):
+    // the value after it goes too, and so on along the chain.
+    let at = p;
+    for (let link = 0; link < CHAIN_MAX; link++) {
+      const step = keyedValue(text, at, replacement, edits);
+      if (step === undefined) break;
+      KEY_SEP.lastIndex = Math.max(step.next, KEY_SEP.lastIndex);
+      if (!step.closedQuote) break;
+      const sep = CHAIN_SEP.exec(text.slice(step.next, step.next + 8));
+      if (sep === null) break;
+      at = step.next + sep[0].length;
     }
-    KEY_SEP.lastIndex = Math.max(end, KEY_SEP.lastIndex);
-    const closing = quote !== '' && end - 1 > p && text[end - 1] === quote ? quote : '';
-    edits.push({ start: p, end, text: `${quote}${replacement}${closing}` });
   }
   return apply(text, edits);
 }
 
+const CHAIN_SEP = /^\s{0,3}[:=]\s{0,3}(?=["'])/;
+const CHAIN_MAX = 8;
+
+/**
+ * Remove the value at `p` (or step over it when it already shows a marker). Returns where
+ * reading goes on, and whether the value was a whole quoted string, or undefined when there is
+ * no value.
+ */
+function keyedValue(
+  text: string,
+  p: number,
+  replacement: string,
+  edits: Edit[],
+): { next: number; closedQuote: boolean } | undefined {
+  const end = valueEnd(text, p);
+  if (end < 0) return undefined;
+  const quote = text[p] === '"' || text[p] === "'" ? (text[p] ?? '') : '';
+  const clean = ALREADY_CLEAN.exec(text.slice(p + quote.length, p + quote.length + 40));
+  const markerEnd = clean === null ? -1 : p + quote.length + clean[0].length;
+  // Clean only when the marker is the whole value: `"note":"Bearer [secret removed] Dana"`
+  // and `"token":"[removed] password=x"` still hold something, and go whole.
+  const closedQuote = quote !== '' && markerEnd >= 0 && text[markerEnd] === quote;
+  if (markerEnd >= 0 && (closedQuote || markerEnd >= end)) {
+    // Step past the marker and its closing quote, so the quote is never lent to the next key.
+    return { next: closedQuote ? markerEnd + 1 : markerEnd, closedQuote };
+  }
+  const closing = quote !== '' && end - 1 > p && text[end - 1] === quote ? quote : '';
+  edits.push({ start: p, end, text: `${quote}${replacement}${closing}` });
+  return { next: end, closedQuote: closing !== '' };
+}
+
 function secrets(text: string): string {
   return keyedValues(
-    text
-      .replace(KEYED_TOKEN, SECRET)
-      .replace(AUTH_SCHEME, authScheme)
-      .replace(PIN_SPACED, `$1$2${SECRET}`),
+    schemes(text.replace(KEYED_TOKEN, SECRET)).replace(PIN_SPACED, `$1$2${SECRET}`),
   );
 }
 

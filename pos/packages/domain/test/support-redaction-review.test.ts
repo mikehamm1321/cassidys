@@ -340,16 +340,15 @@ describe('idempotence over the review cases', () => {
 
   // Review of the fix: skipping a clean value must not skip what follows the marker inside it,
   // and only a scheme word followed by a space is a scheme, not a token that starts with one.
-  it('still reads secrets after a marker inside the same value', () => {
+  // R-127 made this stricter: a value that holds more than its marker goes whole.
+  it('removes a value that holds more than its marker, secrets and all', () => {
     expect(redactTechnicalText('"token":"[removed] password=hunter2"')).toBe(
-      '"token":"[removed] password=[secret removed]"',
+      '"token":"[secret removed]"',
     );
-    expect(redactTechnicalText("headers={authorization:'Bearer xyz, cookie: sid=abc'}")).toContain(
-      'cookie: [secret removed]',
+    expect(redactTechnicalText("headers={authorization:'Bearer xyz, cookie: sid=abc'}")).toBe(
+      "headers={authorization:'[secret removed]'}",
     );
-    expect(redactTechnicalText('"note":"[removed], then pin=1234"')).toContain(
-      'pin=[secret removed]',
-    );
+    expect(redactTechnicalText('"note":"[removed], then pin=1234"')).toBe('"note":"[removed]"');
   });
 
   it('removes a token that only starts with a scheme word', () => {
@@ -366,6 +365,57 @@ describe('idempotence over the review cases', () => {
     );
     expect(redactTechnicalText('Basic Bearer authorization:hunter2zz')).not.toContain('hunter2zz');
     expect(redactTechnicalText('Bearer token: Zk3tokval')).not.toContain('Zk3tokval');
+  });
+
+  // R-127: two gaps older than the idempotence fix.
+  it('removes a whole email written right after Bearer or Basic', () => {
+    expect(redactTechnicalText('Bearer dana@gmail.com')).toBe('Bearer [email removed]');
+    expect(redactTechnicalText('Bearer dana%40gmail.com rest')).toBe('Bearer [email removed] rest');
+    expect(redactTechnicalText('Basic Bearer dana@gmail.comDanazz')).not.toMatch(/gmail|Danazz/);
+    expect(redactTechnicalText('Basic dana@gmail.com')).toBe('Basic [email removed]');
+    // Not an address: the token goes as before.
+    expect(redactTechnicalText('Bearer s3cr3tT0ken@foo')).toBe('Bearer [secret removed]@foo');
+    // A key glued onto the domain is left to the key rule, which removes its value.
+    expect(redactTechnicalText('Bearer dana@gmail.comauthorization:Danazz')).not.toContain(
+      'Danazz',
+    );
+  });
+
+  it('removes an address after Bearer that a colon follows in prose', () => {
+    expect(redactTechnicalText('Bearer dana@gmail.com: retry')).toBe(
+      'Bearer [email removed]: retry',
+    );
+    // A glued URL is still left to the URL rule.
+    expect(
+      redactTechnicalText('Bearer dana@gmail.comhttp://hub:4000/x?phone=1Danazz'),
+    ).not.toContain('Danazz');
+  });
+
+  it('a scheme word alone does not make a personal value clean', () => {
+    expect(redactTechnicalText('"name":"Basic Dana"')).toBe('"name":"[removed]"');
+    expect(redactTechnicalText('"note":"Bearer call Dana Smith"')).toBe('"note":"[removed]"');
+    // A scheme whose token went, alone in its value, still counts as clean.
+    expect(redactTechnicalText('"authorization":"Bearer abc123"')).toBe(
+      '"authorization":"Bearer [secret removed]"',
+    );
+  });
+
+  it('reads a scheme inside a token that Basic keeps', () => {
+    expect(redactTechnicalText('Basic 1Bearer x')).toBe('Basic 1Bearer [secret removed]');
+  });
+
+  it('removes every value along a chain of quoted keys', () => {
+    expect(redactTechnicalText('authorization:"pin":"1234"')).toBe(
+      'authorization:"[secret removed]":"[secret removed]"',
+    );
+    expect(redactTechnicalText('Bearer authorization:"pin":"1234"')).not.toContain('1234');
+    expect(redactTechnicalText('"name":"Dana":"Smith"')).toBe('"name":"[removed]":"[removed]"');
+    // A value that only follows with a comma is not a chain.
+    expect(redactTechnicalText('"name":"Dana","id":"42"')).toBe('"name":"[removed]","id":"42"');
+    // An already-removed value still passes the chain on.
+    expect(redactTechnicalText('"token":"[secret removed]":"Zk3tokval"')).not.toContain(
+      'Zk3tokval',
+    );
   });
 
   it('takes a key name too long for the key rule as the token, as before', () => {

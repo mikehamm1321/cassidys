@@ -332,6 +332,13 @@
 ## Session log
 Entries before 2026-11-22 are in [progress/ARCHIVE-2026-11.md](progress/ARCHIVE-2026-11.md), unchanged. Search there when a note names an older session entry.
 
+### 2026-11-29 — support redaction: the two older gaps closed (R-127)
+- **Asked:** "Check main CI and fix R-127." CI on `main` for `2cace0f` (pull request 16): check, audit and windows green.
+- **Done:** `redactTechnicalText`: a token after `Bearer`/`Basic` that runs into an address goes with the whole address (the scheme rule is now a loop of edits, `schemes()`); a quoted value followed by `:`/`=` is a key, so the values along the chain go; a value is already clean only when a marker is all of it. That last one closed an older leak found on the way: `"name":"Basic Dana"` and `"note":"Bearer call Dana Smith"` kept the name.
+- **Checked:** test first (red on `main`'s code, then green); `check-pkg domain service-worker` green (domain 1197, service-worker 76). Temporary fuzzers, not committed: 600k idempotence inputs and 600k old-vs-new inputs with planted secrets (none the old code removed survives). Independent review approved (linear time held on seven 500k-character adversarial inputs); its low finding on a `:` after an address is fixed, another is logged as R-128.
+- **Open:** R-128 (an unquoted `authorization: Basic user` keeps `user`; older).
+- **Branch:** `fix/redaction-gaps-r127`.
+
 ### 2026-11-29 — support redaction made idempotent (R-126), found by CI on `main`
 - **Asked:** "do whatever is best" after the Dependabot merges. CI on `main` after pull request 4 failed in `packages/domain/test/support-redaction-review.test.ts` (the fast-check property "applying it twice is the same as once", seed -905194783). Not the action bump: pnpm 10.34.9 installed correctly.
 - **Done:** `redactTechnicalText` fixed for three ways a second pass removed more than the first, plus `Bearer authorization:<secret>` keeping its secret (R-126). Tests first: 12 new cases, 8 of them red on the old code, then green.
