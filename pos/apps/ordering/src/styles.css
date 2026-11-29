@@ -1,16 +1,65 @@
-/* Cassidy's online ordering: white surfaces, maroon for what you press, gold for the name.
-   Made for a phone held in one hand; widens to two columns of items on a desk. */
+/* Cassidy's online ordering, dressed like cassidyspizza.com: menu-paper cream, burgundy for what
+   you press, mustard for the accents. Values copied from the website's tokens (not imported).
+   Fonts are our own files in src/fonts (Vite fingerprints them; the page policy allows only 'self'). Made for a phone held
+   in one hand; widens to two columns of items on a desk. */
+@font-face {
+  font-family: Fraunces;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./fonts/fraunces-latin-full-normal.woff2') format('woff2-variations');
+}
+@font-face {
+  font-family: Barlow;
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/barlow-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: Barlow;
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('./fonts/barlow-latin-500-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: Barlow;
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/barlow-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/barlow-condensed-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/barlow-condensed-latin-700-normal.woff2') format('woff2');
+}
 :root {
-  --maroon: #7b1d27;
-  --maroon-deep: #5a141c;
-  --gold: #f2c14e;
-  --ink: #1d1a1a;
-  --muted: #5f5757;
-  --line: #e2dcd9;
-  --wash: #f7f3f1;
+  --maroon: #7c1631;
+  --maroon-deep: #5c0f23;
+  --gold: #e3a83a;
+  --ink: #22170f;
+  --muted: #5a4a3f;
+  --line: #d6c6ac;
+  --paper: #f6efe3;
+  --card: #fbf7f0;
+  --wash: #ede3d1;
   --warn-bg: #fff4d6;
-  --warn-line: #d9a514;
-  --radius: 10px;
+  --warn-line: #b97f17;
+  --radius: 6px;
+  --font-display: Fraunces, 'Cooper Black', Georgia, serif;
+  --font-body: Barlow, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-label: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
   color-scheme: light;
 }
 * {
@@ -20,17 +69,17 @@ html {
   scroll-behavior: smooth;
   scroll-padding-top: 64px;
 }
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
 body {
   margin: 0;
-  background: #fff;
+  background: var(--paper);
   color: var(--ink);
-  font:
-    16px/1.45 Bahnschrift,
-    'DIN Alternate',
-    'Roboto Condensed',
-    'Segoe UI',
-    system-ui,
-    sans-serif;
+  font: 17px/1.45 var(--font-body);
+  -webkit-text-size-adjust: 100%;
 }
 .shop {
   max-width: 880px;
@@ -39,37 +88,87 @@ body {
 }
 .shop-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 16px;
   margin: 0 -16px;
-  padding: 14px 16px;
-  background: var(--maroon-deep);
-  color: #fff;
+  padding: 8px 16px;
+  background: var(--paper);
+  border-bottom: 3px solid var(--maroon);
+  color: var(--ink);
+}
+.shop-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.shop-logo {
+  flex: none;
+  width: 76px;
+  height: 60px;
+  object-fit: contain;
 }
 .shop-name {
   margin: 0;
-  font-size: 1.4rem;
-  font-weight: 700;
-  color: var(--gold);
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 600;
+  font-variation-settings: 'SOFT' 100;
+  font-size: 1.5rem;
+  line-height: 1.1;
+  color: var(--maroon);
 }
 .shop-sub {
-  margin: 2px 0 0;
-  font-size: 0.9rem;
-  opacity: 0.92;
+  margin: 4px 0 0;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+.shop-top-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+.shop-home,
+.shop-call {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-family: var(--font-label);
+  font-weight: 600;
+  font-size: 1.0625rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+.shop-home {
+  color: var(--maroon);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .shop-call {
-  flex: none;
-  padding: 10px 12px;
-  border: 1px solid rgb(255 255 255 / 55%);
+  padding: 0 14px;
+  border: 2px solid var(--maroon);
   border-radius: var(--radius);
-  color: #fff;
-  text-decoration: none;
-  font-weight: 600;
+  color: var(--maroon);
+}
+.shop-call:hover {
+  background: var(--maroon);
+  color: var(--paper);
+}
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-variation-settings: 'SOFT' 100;
 }
 h2 {
   margin: 24px 0 10px;
-  font-size: 1.25rem;
+  font-size: 1.4rem;
+  font-weight: 600;
+  color: var(--maroon);
 }
 .shop-muted {
   margin: 4px 0;
@@ -97,7 +196,7 @@ ul.shop-banner {
   margin: 0 -16px;
   padding: 10px 16px;
   overflow-x: auto;
-  background: #fff;
+  background: var(--paper);
   border-bottom: 1px solid var(--line);
 }
 .shop-jump {
@@ -108,12 +207,20 @@ ul.shop-banner {
 }
 .shop-jump a {
   flex: none;
-  padding: 8px 12px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
   border: 1px solid var(--line);
   border-radius: 999px;
+  background: var(--card);
   color: var(--maroon);
   text-decoration: none;
+  font-family: var(--font-label);
   font-weight: 600;
+  font-size: 1.0625rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -134,7 +241,7 @@ ul.shop-banner {
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: #fff;
+  background: var(--card);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -150,11 +257,13 @@ ul.shop-banner {
   cursor: default;
 }
 .shop-item-name {
-  font-weight: 700;
+  font-weight: 600;
+  font-size: 1.05rem;
 }
 .shop-item-price {
   color: var(--maroon);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .shop-item:disabled .shop-item-price {
@@ -171,16 +280,33 @@ ul.shop-banner {
   padding: 10px 16px;
   border: 1px solid var(--maroon);
   border-radius: var(--radius);
-  background: #fff;
+  background: transparent;
   color: var(--maroon);
   font: inherit;
+  font-family: var(--font-label);
   font-weight: 700;
+  font-size: 1.0625rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   cursor: pointer;
+  transition:
+    background-color 0.18s,
+    color 0.18s;
+}
+.shop-btn:hover:not(:disabled) {
+  background: var(--maroon);
+  color: var(--paper);
+}
+.shop-btn:active:not(:disabled) {
+  transform: translateY(1px);
 }
 .shop-btn-main {
   width: 100%;
   background: var(--maroon);
-  color: #fff;
+  color: var(--paper);
+}
+.shop-btn-main:hover:not(:disabled) {
+  background: var(--maroon-deep);
 }
 .shop-btn:disabled {
   border-color: var(--line);
@@ -189,6 +315,9 @@ ul.shop-banner {
   cursor: default;
 }
 .shop-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   padding: 8px 0;
   border: 0;
   background: none;
@@ -198,7 +327,7 @@ ul.shop-banner {
   cursor: pointer;
 }
 :focus-visible {
-  outline: 3px solid var(--gold);
+  outline: 3px solid var(--maroon);
   outline-offset: 2px;
 }
 
@@ -209,7 +338,7 @@ ul.shop-banner {
   bottom: 0;
   z-index: 3;
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-  background: #fff;
+  background: var(--paper);
   border-top: 1px solid var(--line);
 }
 .shop-cartbar .shop-btn {
@@ -234,7 +363,7 @@ ul.shop-banner {
   width: 100%;
   max-width: 640px;
   max-height: 100dvh;
-  background: #fff;
+  background: var(--paper);
   border-radius: var(--radius) var(--radius) 0 0;
 }
 @media (min-width: 700px) {
@@ -310,7 +439,7 @@ legend small {
   padding: 8px 14px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: #fff;
+  background: var(--card);
 }
 .shop-chip small {
   color: var(--muted);
@@ -328,7 +457,7 @@ legend small {
   color: var(--muted);
 }
 .shop-chip input:focus-visible + span {
-  outline: 3px solid var(--gold);
+  outline: 3px solid var(--maroon);
   outline-offset: 2px;
 }
 .shop-halves {
@@ -338,17 +467,18 @@ legend small {
   overflow: hidden;
 }
 .shop-halves button {
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 10px;
   border: 0;
-  background: #fff;
+  background: var(--card);
+  color: var(--ink);
   font: inherit;
   font-size: 0.9rem;
   cursor: pointer;
 }
 .shop-halves button[aria-pressed='true'] {
   background: var(--ink);
-  color: #fff;
+  color: var(--paper);
 }
 .shop-field {
   display: grid;
@@ -359,8 +489,10 @@ legend small {
 .shop-field input {
   min-height: 48px;
   padding: 10px 12px;
-  border: 1px solid #b9b0ac;
+  border: 1px solid #8a7a68;
   border-radius: var(--radius);
+  background: #fff;
+  color: var(--ink);
   font: inherit;
 }
 .shop-text-me {
@@ -466,7 +598,7 @@ legend small {
   padding-top: 24px;
 }
 .shop-status h2 {
-  font-size: 1.6rem;
+  font-size: 1.7rem;
 }
 .shop-status .shop-btn {
   margin-top: 20px;
@@ -497,9 +629,10 @@ legend small {
 .shop-field select {
   min-height: 48px;
   padding: 10px 12px;
-  border: 1px solid #b9b0ac;
+  border: 1px solid #8a7a68;
   border-radius: var(--radius);
   background: #fff;
+  color: var(--ink);
   font: inherit;
 }
 
