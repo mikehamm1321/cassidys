@@ -26,7 +26,7 @@ Precedence when sources conflict: owner's chat instruction > ADRs > BLUEPRINT > 
 </source_of_truth>
 
 <session_start>
-1. Read `docs/PROGRESS.md`. Identify the current task: the first unchecked task in the current milestone whose prerequisites are met.
+1. Read `## Current state` and `## Milestone status` in `docs/PROGRESS.md`, not the whole file (open `## Tasks` for the current milestone only). Identify the current task: the first unchecked task in the current milestone whose prerequisites are met.
 2. Check `docs/OPEN_QUESTIONS.md` for answers the owner added since the last session. Apply them: update config and fixtures, mark them in PROGRESS.
 3. Read the blueprint sections and skills for the current task.
 4. Look at the next 3–6 tasks too. Decide whether any are independent enough to hand to helper agents while you build (see `<delegation>`).
