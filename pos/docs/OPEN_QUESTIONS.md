@@ -1985,3 +1985,27 @@ his answers into that file on 2026-11-29.
 - **Q-130 (R-Q4), late delivery.** **Answer: over 45 minutes** door to door (from sent to the
   kitchen to delivered). It is a setting, default 45 minutes. The promised-time figures stay on
   the Deliveries panel as a second measure.
+
+## Q-131 to Q-137 — Reporting wave defaults (2026-11-29, decided by the lead; the owner may overturn)
+Built while carrying out the reporting plan ("orchestrate agents and go"). Each default is
+what is built now.
+
+- **Q-131, an order cancelled after the sale on a later business day.** The daily close keeps
+  the sale on its own day and shows the cancel as a change on the cancel day; the sales reports
+  read orders as they are now, so they drop the sale from its own day. Over a range covering both
+  days the totals agree. **Default:** reports unchanged (earlier figures don't move). It can only
+  happen while the first day is still open (a closed day refuses the cancel).
+- **Q-132, one food under two ingredient keys** (bacon / pc_bacon, ham / sandwich add ham,
+  pepperoni / sandwich add pepperoni) in the usage report. **Default:** listed apart, not merged.
+- **Q-133, food made and then cancelled** (cancelled after the kitchen had it). **Default:** not
+  in theoretical usage, so it shows up as variance against ProfitPlus; not listed as waste.
+- **Q-134, costs with more than two decimals** in a ProfitPlus usage file (such as $0.215 an
+  ounce). **Default:** refused with a message; give the cost per pound instead.
+- **Q-135, refused time-punch edits.** The hub stores only edits a manager made; nothing records
+  a refused request. **Default:** the edits report lists made edits only.
+- **Q-136, meal breaks on planned shifts.** Planned shifts carry no meal deduction, so planned
+  against worked runs about 30 minutes long on long shifts and projected overtime errs high.
+  **Default:** as is, noted on the screen.
+- **Q-137, "Above usual" for someone with few orders.** The shop's usual rate counts only
+  people with 20 or more orders in the dates, but anyone can be marked above it with 3 or more
+  events. **Default:** marked; the row shows their order count.
