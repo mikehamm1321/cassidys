@@ -94,6 +94,8 @@ are finish work:
 
 ## 4. Build plan
 
+**Status 2026-11-29:** R1 to R6 and the Food cost variance (ADR-0020) are built on branch `feat/reporting-2026-11-29`; see `docs/PROGRESS.md` (RPT). Not built: the rush load test with a long report running, and a back-office order screen for the drill-down.
+
 Waves follow the research's order (money first) and the build loop: test first, review, document,
 update PROGRESS. Money and reporting definitions (R1) stay with the lead on the strongest model
 with a critical review; UI waves can use workers on their own files.
