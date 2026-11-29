@@ -111,7 +111,7 @@ jobs:
           fetch-depth: 0
 
       # Reads the exact pnpm version from "packageManager" in package.json.
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
       # Node version comes from .node-version; the pnpm store is cached
       # against pnpm-lock.yaml, so unchanged dependencies install in seconds.
@@ -180,7 +180,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
@@ -202,7 +202,7 @@ jobs:
       TURBO_TELEMETRY_DISABLED: 1
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
