@@ -430,7 +430,20 @@ export function makePlan(seed: number, options: PlanOptions = {}): RushPlan {
       o.payment = 'CASH_CHANGE';
     },
   );
-  special('EDIT_AFTER_SEND', (o) => counterLater(o) && notNearFaults(o));
+  // A sent order changed (Q-73) under the owner's note 11 (2026-11-25): no manager while no
+  // payment is recorded on it, a manager's PIN once one is. Every second one is paid
+  // when it is ordered, so the rush sees both rules. Changing when these orders pay draws no
+  // random number and touches no later pool (each takes only orders with no special yet).
+  let edits = 0;
+  special(
+    'EDIT_AFTER_SEND',
+    (o) => counterLater(o) && notNearFaults(o),
+    (o) => {
+      edits += 1;
+      if (edits % 2 === 0 && ['CASH_CHANGE', 'CASH_EXACT', 'CREDIT'].includes(o.payment))
+        o.payWhen = 'AT_ORDER';
+    },
+  );
   special(
     'VOID_AFTER_SEND',
     (o) => counterLater(o) && notNearFaults(o),
@@ -503,6 +516,8 @@ export function planCounts(plan: RushPlan): Record<string, number> {
     if (o.scheduled === 'TOMORROW') add('scheduled tomorrow');
     else if (o.scheduled !== undefined) add('scheduled later tonight');
     for (const s of o.specials) add(`special ${s}`);
+    if (o.specials.includes('EDIT_AFTER_SEND') && o.payWhen === 'AT_ORDER')
+      add('special EDIT_AFTER_SEND paid first');
   }
   return counts;
 }

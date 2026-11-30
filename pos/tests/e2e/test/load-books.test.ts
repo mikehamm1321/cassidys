@@ -73,10 +73,12 @@ function day(): { h: HubFacts; r: RunnerFacts } {
         orderId: 'A',
         stationId: 'st',
         purpose: 'PRODUCTION',
+        kind: 'ORIGINAL',
         stationMode: 'PAPER',
         jobs: [{ id: 'j1', status: 'SENT', checkedOutcome: null, reprintOf: null }],
       },
     ],
+    cancelTicketsPrint: false,
     firedOrderIds: ['A'],
     kitchenOrderIds: ['A'],
     stationsPerFire: 1,
@@ -315,6 +317,37 @@ describe('the Friday-rush books (books.ts)', () => {
     expect(failing(unknown.h, unknown.r)).toHaveLength(1);
     unknown.h.tickets[0]!.jobs[0]!.checkedOutcome = 'PRINTED';
     expect(failing(unknown.h, unknown.r)).toEqual([]);
+  });
+
+  it('a cancel prints nothing unless the shop turned cancel tickets on (owner, note 4)', () => {
+    const cancelled = {
+      ticketId: 't2',
+      orderId: 'A',
+      stationId: 'st',
+      purpose: 'PRODUCTION',
+      kind: 'CANCELLED',
+      stationMode: 'PAPER',
+      jobs: [] as { id: string; status: string; checkedOutcome: string | null; reprintOf: null }[],
+    };
+    // Off (the default): the CANCELLED ticket is kept, with no print job.
+    const off = day();
+    off.h.tickets.push(cancelled);
+    expect(failing(off.h, off.r)).toEqual([]);
+    // Off, and it printed anyway: that is a cancel the owner said must not print.
+    const printed = day();
+    printed.h.tickets.push({
+      ...cancelled,
+      jobs: [{ id: 'j2', status: 'SENT', checkedOutcome: null, reprintOf: null }],
+    });
+    printed.r.printer.accepted.set('j2', 1);
+    expect(failing(printed.h, printed.r)).toHaveLength(1);
+    // On: the CANCELLED ticket prints once like any other, and one with no job fails.
+    const on = day();
+    on.h.cancelTicketsPrint = true;
+    on.h.tickets.push(cancelled);
+    expect(failing(on.h, on.r)).toHaveLength(1);
+    printed.h.cancelTicketsPrint = true;
+    expect(failing(printed.h, printed.r)).toEqual([]);
   });
 
   it('an order sent with nothing for the kitchen needs no ticket; one with food and no ticket fails (Q-78)', () => {
