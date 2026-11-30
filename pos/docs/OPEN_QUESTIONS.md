@@ -1970,3 +1970,16 @@ the order note?
 **The owner's note 1.** When a topping that was on the whole pizza is taken off one half, the
 builder says "Only the left half changed; Pepperoni stays on the right half." Staff-facing
 words written by the lead; his to change.
+
+## Q-138 — Friday rush: how a ticket held by the printer-off fault is timed (R-129)
+**Decided by the lead, 2026-11-29** (an engineering matter of the release gate; the owner may
+overturn it). The rush's "Ticket print dispatch" row (p95 under 2 s, BLUEPRINT §15.3) counted
+tickets made while its fake printer was switched off. Such a ticket waits, untried, until the
+printer is back, so its time was the length of the outage, and whether the p95 passed depended
+on how many orders happened to be sent during it (12 of 239 on 2026-11-29, just over 5%).
+**Built:** a ticket made while the printer was off is timed from the printer coming back, on its
+own row, and a check requires each to reach the printer within 65 shop seconds of that (the
+spooler's longest retry wait, 60 s, plus 5 s for the queue). Every other ticket keeps the 2 s
+target, including one made just after the printer is back that waits behind the retry. **To
+change it:** a tighter limit after the printer is back would need the rush's print service to
+read printer health as the shop's does (R-104), which it does not yet.
