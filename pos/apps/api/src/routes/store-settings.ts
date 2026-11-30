@@ -3,20 +3,25 @@ import {
   AutoDispatchSettingsInputSchema,
   AutoDispatchSettingsSchema,
   OrderTextsSettingsInputSchema,
+  ReportTargetsSettingsInputSchema,
   RouteSuggestionSettingsInputSchema,
   RouteSuggestionSettingsSchema,
   SETTINGS_CHANGED,
   StaffingSettingsInputSchema,
   StaffingSettingsSchema,
   type Permission,
+  type ReportTargetsSetting,
   type StoreSettings,
 } from '@cassidys/contracts';
 import type { MessageProvider } from '@cassidys/domain';
 import {
+  LaborTargetOwnerOnlyError,
   OrderTextsOwnerOnlyError,
+  ReportDaypartsOrderError,
   SettingsChangedError,
   StoreSettingsStore,
   type StoreSettingsActor,
+  type StoredReportTargets,
   type StoredStoreSettings,
 } from '@cassidys/database';
 import { requireStaff, type StaffPrincipal } from '../auth';
@@ -249,6 +254,93 @@ export const storeSettingsRoutes: FastifyPluginCallback<StoreSettingsRouteOption
       } catch (error) {
         if (error instanceof OrderTextsOwnerOnlyError)
           throw new ApiError(403, 'OWNER_ONLY', 'Only the owner can switch order texts on');
+        throw error;
+      }
+    },
+  );
+
+  // ---- RPT-O (2026-11-29): report targets ------------------------------------------------
+  //
+  // Its own GET and PUT (not in GET /v1/store-settings, so the sections there keep their
+  // shape): the labor target, the late-delivery minutes and the daypart starts the reports
+  // read. The right of the screens it changes, the reports (REPORTS_VIEW); changing the labor
+  // target also needs the owner's pay right (PAY_RATES_MANAGE, Q-45).
+  const reportTargetsAccess = { config: { auth: { permission: 'REPORTS_VIEW' } } } as const;
+  const shownTargets = (
+    staff: StaffPrincipal,
+    stored: StoredReportTargets,
+  ): ReportTargetsSetting => ({
+    ...stored,
+    canChangeLaborTarget: staff.permissions.includes('PAY_RATES_MANAGE'),
+  });
+
+  app.get(
+    '/store-settings/report-targets',
+    reportTargetsAccess,
+    async (request): Promise<ReportTargetsSetting> =>
+      shownTargets(requireStaff(request), await store().readReportTargets(app.locationId)),
+  );
+
+  app.put(
+    '/store-settings/report-targets',
+    {
+      config: {
+        auth: reportTargetsAccess.config.auth,
+        // One Save press is one change, however often the screen resends it.
+        idempotency: {},
+      },
+    },
+    async (request): Promise<ReportTargetsSetting> => {
+      const staff = requireStaff(request);
+      const { expectedRevision, ...value } = parseWith(
+        ReportTargetsSettingsInputSchema,
+        request.body,
+        'body',
+      );
+      if (expectedRevision === undefined) {
+        withoutRevision += 1;
+        request.log.info(
+          { section: 'reportTargets', savesWithoutRevision: withoutRevision },
+          'store settings saved without a revision (a page opened before the upgrade)',
+        );
+      }
+      try {
+        return shownTargets(
+          staff,
+          await store().saveReportTargets(
+            app.locationId,
+            value,
+            actor(staff, request.id),
+            app.clock.now(),
+            {
+              mayChangeLaborTarget: staff.permissions.includes('PAY_RATES_MANAGE'),
+              expectedRevision,
+            },
+          ),
+        );
+      } catch (error) {
+        if (error instanceof SettingsChangedError)
+          throw ApiError.conflict(
+            SETTINGS_CHANGED,
+            'These settings were changed by someone else after you opened them',
+            { details: { section: error.section, actualRevision: error.actualRevision } },
+          );
+        if (error instanceof LaborTargetOwnerOnlyError)
+          throw new ApiError(403, 'OWNER_ONLY', 'Only the owner can change the labor target');
+        if (error instanceof ReportDaypartsOrderError)
+          throw ApiError.badRequest('VALIDATION_FAILED', 'Invalid body', {
+            details: {
+              issues: [
+                {
+                  path: 'dayparts',
+                  message:
+                    'Lunch, afternoon, dinner and late must start in that order through the business day',
+                  code: 'custom',
+                },
+              ],
+            },
+            path: 'body',
+          });
         throw error;
       }
     },

@@ -1270,4 +1270,21 @@ export interface Database {
     last_at: Timestamp;
     closed_at: Timestamp | null;
   };
+  /** ADR-0020: actual ingredient usage brought in from ProfitPlus, one row per period and ingredient. */
+  usage_actuals: {
+    location_id: string;
+    /** Business dates (YYYY-MM-DD), inclusive. */
+    period_from: string;
+    period_to: string;
+    /** A `recipe_portions` ingredient key: a menu modifier id, or a plain name such as Dough. */
+    ingredient_key: string;
+    ingredient_name: string;
+    /** Thousandths of an ounce (bigint in the database: read through `Number`). */
+    actual_milli_ounces: number;
+    cost_cents_per_lb: number | null;
+    source: 'CSV' | 'TYPED';
+    imported_by_employee_id: string | null;
+    imported_at: Timestamp;
+    batch_id: string;
+  };
 }

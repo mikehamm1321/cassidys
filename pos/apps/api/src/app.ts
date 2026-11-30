@@ -112,6 +112,11 @@ import { reportServiceRoutes } from './routes/report-service';
 import { reportCustomersRoutes } from './routes/report-customers';
 import { reportSummaryRoutes } from './routes/report-summary';
 import { reportDeliveryRoutes } from './routes/report-delivery';
+import { reportExceptionsRoutes } from './routes/report-exceptions';
+import { reportLaborRoutes } from './routes/report-labor';
+import { reportUsageRoutes } from './routes/report-usage';
+import { reportOverviewRoutes } from './routes/report-overview';
+import { reportDrillRoutes } from './routes/report-drill';
 import { itemAvailabilityRoutes } from './routes/item-availability';
 import { auditRoutes } from './routes/audit';
 
@@ -123,6 +128,11 @@ export interface AppDeps {
   addressSuggester?: AddressSuggester;
   /** Hub database. Optional only so the skeleton and unit tests can run without Postgres. */
   db?: Db;
+  /**
+   * Wave R1 (C4): the reports' own small pool (`REPORT_DB_POOL`), so a long report cannot use
+   * up the connections the till needs. Defaults to `db` (tests, a hub started without it).
+   */
+  reportDb?: Db;
   /** Where menus come from; defaults to Postgres when `db` is given. Tests inject MemoryMenuSource. */
   menuSource?: MenuSource;
   /** Defaults to PgIdempotencyStore when `db` is given, else an in-memory store (never in production). */
@@ -166,6 +176,20 @@ export interface AppDeps {
    */
   addressLookupCheck?: boolean;
 }
+
+/**
+ * Wave R1 (C4): the reports' pool. Two connections, so a 366-day report at the Friday rush
+ * waits for its own pool instead of taking one of the till's ten; each statement is cancelled
+ * after 15 seconds (the report answers with an error, the counter is untouched).
+ */
+export const REPORT_DB_POOL = {
+  max: 2,
+  statementTimeoutMillis: 15_000,
+  // A tab asks for up to three reports at once: the third waits for one of the two
+  // connections instead of failing after the hub's usual 5 s (review, 2026-11-29).
+  connectionTimeoutMillis: 30_000,
+  applicationName: 'cassidys-hub-reports',
+} as const;
 
 const REQUEST_ID_HEADER = 'x-request-id';
 const SAFE_REQUEST_ID = /^[A-Za-z0-9._-]{1,128}$/;
@@ -307,6 +331,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.decorate('startedAt', startedAt);
   app.decorate('realtime', realtime);
   app.decorate('db', deps.db);
+  app.decorate('reportDb', deps.reportDb ?? deps.db);
   app.decorate('outbox', outbox);
   app.decorate('outboxPump', outboxPump);
   app.decorate('menuSource', menuSource);
@@ -952,6 +977,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   void app.register(reportCustomersRoutes, { prefix: '/v1' });
   void app.register(reportSummaryRoutes, { prefix: '/v1' });
   void app.register(reportDeliveryRoutes, { prefix: '/v1' });
+  void app.register(reportExceptionsRoutes, { prefix: '/v1' });
+  void app.register(reportLaborRoutes, { prefix: '/v1' });
+  void app.register(reportUsageRoutes, { prefix: '/v1' });
+  void app.register(reportOverviewRoutes, { prefix: '/v1' });
+  void app.register(reportDrillRoutes, { prefix: '/v1' });
   void app.register(itemAvailabilityRoutes, { prefix: '/v1' });
   void app.register(auditRoutes, { prefix: '/v1' });
   void app.register(supportRoutes, { prefix: '/v1' });
@@ -976,6 +1006,8 @@ declare module 'fastify' {
     startedAt: Date;
     realtime: RealtimeHub;
     db: Db | undefined;
+    /** Read-only report stores use this handle (their own pool on a hub; else `db`). */
+    reportDb: Db | undefined;
     outbox: OutboxQueue | undefined;
     outboxPump: OutboxPump | undefined;
     menuSource: MenuSource;

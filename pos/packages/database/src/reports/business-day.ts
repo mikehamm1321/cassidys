@@ -149,9 +149,11 @@ export class BusinessDayStore {
 
   async review(locationId: string, rawDate?: string): Promise<BusinessDayReview> {
     const query = DailyCloseQuerySchema.parse({ date: rawDate });
+    // C4: a review only reads (the close itself runs in its own read-committed writer).
     return this.db
       .transaction()
       .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
       .execute(async (trx) => {
         const location = await trx
           .selectFrom('locations')

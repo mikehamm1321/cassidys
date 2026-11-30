@@ -45,12 +45,13 @@ const ORDER_TYPE: Record<string, string> = {
 /**
  * Wave 16 business summary for managers (REPORTS_VIEW): GET /v1/reports/summary?from&to as
  * JSON, and its tables as CSV at /v1/reports/summary/<section>.csv?from&to, as the sales
- * report does. Read only: no audit row, no idempotency key. Same range rules and errors as
+ * report does. RPT-R56: `&compare=previous|weekday4|lastYear` chooses what the figures are
+ * compared with (the days just before when left out). Read only: no audit row, no idempotency key. Same range rules and errors as
  * the sales report.
  */
 export const reportSummaryRoutes: FastifyPluginCallback = (app, _options, done) => {
   const load = async (query: unknown, parts?: SummaryPart[]): Promise<SummaryReport> => {
-    const range = parseWith(SummaryReportQuerySchema, query, 'query');
+    const { compare, ...range } = parseWith(SummaryReportQuerySchema, query, 'query');
     const days = (Date.parse(range.to) - Date.parse(range.from)) / DAY_MS + 1;
     if (days < 1)
       throw ApiError.badRequest('REPORT_RANGE_INVALID', 'The start date is after the end date');
@@ -59,11 +60,18 @@ export const reportSummaryRoutes: FastifyPluginCallback = (app, _options, done) 
         'REPORT_RANGE_INVALID',
         `A report covers at most ${String(MAX_DAYS)} days`,
       );
-    if (app.db === undefined)
+    if (app.reportDb === undefined)
       throw new ApiError(503, 'REPORTS_UNAVAILABLE', 'Reports need the hub database', {
         retryable: true,
       });
-    return new SummaryReportStore(app.db).report(app.locationId, range, app.clock.now(), parts);
+    return new SummaryReportStore(app.reportDb).report(
+      app.locationId,
+      range,
+      app.clock.now(),
+      parts,
+      // RPT-R56: the days just before unless the query names another comparison.
+      compare ?? 'previous',
+    );
   };
 
   app.get('/reports/summary', { config: { auth: { permission: 'REPORTS_VIEW' } } }, (request) =>

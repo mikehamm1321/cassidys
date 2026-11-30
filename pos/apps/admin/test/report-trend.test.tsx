@@ -5,10 +5,12 @@ import { addDays } from '../src/api/reports';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
 import { renderApp } from './render';
+import { openReportTab, resetReportAddress } from './report-tabs-helpers';
 
 let hub: FakeHub;
 beforeEach(() => {
   hub = new FakeHub();
+  resetReportAddress();
 });
 afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
@@ -97,8 +99,10 @@ function withReports(orders = 3, trendStatus = 200) {
     });
 }
 
-async function openReports() {
-  return screen.findByRole('region', { name: 'Sales reports' });
+/** The Reports page on one of its tabs: the trends are on Sales (against the days before, busy times) and Menu (what sells). */
+async function openReports(tab = 'Sales') {
+  await screen.findByRole('region', { name: 'Sales reports' });
+  return openReportTab(tab);
 }
 
 describe('trend report (wave 10)', () => {
@@ -118,10 +122,10 @@ describe('trend report (wave 10)', () => {
     expect(within(page).queryByRole('region', { name: 'Sales by day' })).toBeNull();
   });
 
-  it('shows what sells, the top toppings and the busy times', async () => {
+  it('shows what sells and the top toppings (Menu), and the busy times (Sales)', async () => {
     withReports().install();
     renderApp();
-    const page = await openReports();
+    let page = await openReports('Menu');
     const sells = await within(page).findByRole('region', { name: 'What sells' });
     expect(within(sells).getByRole('list', { name: 'Net sales by category' })).toBeTruthy();
     expect(within(sells).getByText('Other')).toBeTruthy();
@@ -132,7 +136,8 @@ describe('trend report (wave 10)', () => {
     expect(within(top).getByText('3.5×')).toBeTruthy();
     expect(within(top).getByText('$3.10 charged')).toBeTruthy();
     expect(within(toppings).getByText('Show all 12')).toBeTruthy();
-    const busy = within(page).getByRole('region', { name: 'Busy times' });
+    page = await openReportTab('Sales');
+    const busy = await within(page).findByRole('region', { name: 'Busy times' });
     const rows = within(busy).getAllByRole('row');
     expect(rows.slice(1).map((r) => r.querySelector('th')?.textContent)).toEqual([
       'Mon',
@@ -164,26 +169,31 @@ describe('trend report (wave 10)', () => {
   it('offers each trend table as CSV (w53)', async () => {
     withReports().install();
     renderApp();
-    const page = await openReports();
+    let page = await openReports('Menu');
     const sells = await within(page).findByRole('region', { name: 'What sells' });
     expect(
       within(sells)
         .getAllByRole('button', { name: /^Download .* as CSV$/ })
         .map((b) => b.getAttribute('aria-label')),
     ).toEqual(['Download Sales by menu category as CSV', 'Download Pizzas by size as CSV']);
-    for (const name of ['Top toppings', 'Busy times'])
-      expect(
-        within(within(page).getByRole('region', { name })).getByRole('button', {
-          name: `Download ${name} as CSV`,
-        }),
-      ).toBeTruthy();
+    expect(
+      within(within(page).getByRole('region', { name: 'Top toppings' })).getByRole('button', {
+        name: 'Download Top toppings as CSV',
+      }),
+    ).toBeTruthy();
+    page = await openReportTab('Sales');
+    expect(
+      within(await within(page).findByRole('region', { name: 'Busy times' })).getByRole('button', {
+        name: 'Download Busy times as CSV',
+      }),
+    ).toBeTruthy();
   });
 
   it('draws sales by day beside the days before for a longer range', async () => {
     withReports().install();
     renderApp();
     const page = await openReports();
-    await within(page).findByRole('region', { name: 'What sells' });
+    await within(page).findByRole('region', { name: 'Busy times' });
     fireEvent.click(within(page).getByRole('button', { name: 'Last 7 days' }));
     const byDay = await within(page).findByRole('region', { name: 'Sales by day' });
     expect(byDay.querySelector('.rc-legend')?.textContent).toContain('The 7 days before');
@@ -206,7 +216,12 @@ describe('trend report (wave 10)', () => {
       expect(within(page).queryByText('Loading trends…')).toBeNull();
     });
     expect(within(page).queryByLabelText('Against the dates before')).toBeNull();
-    expect(within(page).queryByRole('region', { name: 'What sells' })).toBeNull();
+    expect(within(page).queryByRole('region', { name: 'Busy times' })).toBeNull();
+    const menu = await openReportTab('Menu');
+    await vi.waitFor(() => {
+      expect(within(menu).queryByText('Loading trends…')).toBeNull();
+    });
+    expect(within(menu).queryByRole('region', { name: 'What sells' })).toBeNull();
   });
 
   it('says when the trends could not be loaded', async () => {

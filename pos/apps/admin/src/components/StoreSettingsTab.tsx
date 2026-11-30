@@ -4,6 +4,7 @@ import { describeError } from '../state/useMenuEditor';
 import { AutoDispatchSection } from './settings/AutoDispatchSection';
 import { ElsewhereSection } from './settings/ElsewhereSection';
 import { OrderTextsSection } from './settings/OrderTextsSection';
+import { ReportTargetsSection } from './settings/ReportTargetsSection';
 import { RouteSuggestionsSection } from './settings/RouteSuggestionsSection';
 import { StaffingSection } from './settings/StaffingSection';
 
@@ -43,6 +44,7 @@ export function StoreSettingsTab() {
       {autoDispatch !== undefined && <AutoDispatchSection settings={autoDispatch} />}
       {staffing !== undefined && <StaffingSection settings={staffing} />}
       {orderTexts !== undefined && <OrderTextsSection settings={orderTexts} />}
+      <ReportTargetsSection />
       <ElsewhereSection />
     </div>
   );

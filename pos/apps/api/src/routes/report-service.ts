@@ -23,11 +23,11 @@ export const reportServiceRoutes: FastifyPluginCallback = (app, _options, done) 
         'REPORT_RANGE_INVALID',
         `A report covers at most ${String(MAX_DAYS)} days`,
       );
-    if (app.db === undefined)
+    if (app.reportDb === undefined)
       throw new ApiError(503, 'REPORTS_UNAVAILABLE', 'Reports need the hub database', {
         retryable: true,
       });
-    return new ServiceReportStore(app.db).report(app.locationId, range, app.clock.now());
+    return new ServiceReportStore(app.reportDb).report(app.locationId, range, app.clock.now());
   };
   app.get('/reports/service', { config: { auth: { permission: 'REPORTS_VIEW' } } }, (request) =>
     load(request),

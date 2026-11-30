@@ -149,7 +149,7 @@ describe('screens on a PC in another zone', () => {
   });
 
   const lastSalesCall = () =>
-    hub.calls.filter((c) => c.url.startsWith('/v1/reports/sales?')).at(-1)?.url;
+    hub.calls.filter((c) => c.url.startsWith('/v1/reports/summary?')).at(-1)?.url;
 
   it("Reports opens on the shop's business day (Friday), not this PC's date", async () => {
     hub
@@ -164,7 +164,7 @@ describe('screens on a PC in another zone', () => {
     renderApp();
     await screen.findByRole('region', { name: 'Sales reports' });
     await waitFor(() => {
-      expect(lastSalesCall()).toBe('/v1/reports/sales?from=2026-11-13&to=2026-11-13');
+      expect(lastSalesCall()).toBe('/v1/reports/summary?from=2026-11-13&to=2026-11-13');
     });
     // The print heading carries the shop, the report, the day and the shop's time.
     const heading = screen.getByTestId('print-heading');
@@ -192,7 +192,7 @@ describe('screens on a PC in another zone', () => {
     const page = await screen.findByRole('region', { name: 'Sales reports' });
     // 5:30 AM in New York, past a 5 AM cutoff: Saturday.
     await waitFor(() => {
-      expect(lastSalesCall()).toBe('/v1/reports/sales?from=2026-11-14&to=2026-11-14');
+      expect(lastSalesCall()).toBe('/v1/reports/summary?from=2026-11-14&to=2026-11-14');
     });
     expect(within(page).getByText(/the day runs to 5 AM/)).toBeTruthy();
   });
@@ -208,7 +208,7 @@ describe('screens on a PC in another zone', () => {
     const page = await screen.findByRole('region', { name: 'Sales reports' });
     fireEvent.click(within(page).getByRole('button', { name: 'Yesterday' }));
     await waitFor(() => {
-      expect(lastSalesCall()).toBe('/v1/reports/sales?from=2026-11-12&to=2026-11-12');
+      expect(lastSalesCall()).toBe('/v1/reports/summary?from=2026-11-12&to=2026-11-12');
     });
   });
 

@@ -206,6 +206,12 @@ describe.skipIf(!base)('trend report (wave 10)', () => {
   // The split pizza costs its dearer section, the Combination half (ADR-0011).
   const splitNet = large;
   const monday = combosNet + splitNet + 849;
+  /** Wave R1: the refund figures every total and day carries; no refund here. */
+  const noRefunds = (net: number) => ({
+    refundCount: 0,
+    refundCents: 0,
+    netAfterRefundsCents: net,
+  });
 
   it('totals and days count as the sales report, with the business-day cutoff', async () => {
     const r = await report('2026-11-09', '2026-11-09');
@@ -214,8 +220,11 @@ describe.skipIf(!base)('trend report (wave 10)', () => {
       grossCents: 3 * large + 849,
       discountCents: 300,
       netCents: monday,
+      ...noRefunds(monday),
     });
-    expect(r.days).toEqual([{ date: '2026-11-09', orders: 3, netCents: monday }]);
+    expect(r.days).toEqual([
+      { date: '2026-11-09', orders: 3, netCents: monday, ...noRefunds(monday) },
+    ]);
     const sales = await new SalesReportStore(db).report(
       location,
       { from: '2026-11-08', to: '2026-11-10' },
@@ -227,11 +236,20 @@ describe.skipIf(!base)('trend report (wave 10)', () => {
       clock.now(),
     );
     const { orders, grossCents, discountCents, netCents } = sales.totals;
-    expect(wide.totals).toEqual({ orders, grossCents, discountCents, netCents });
+    const { refundCount, refundCents, netAfterRefundsCents } = sales.totals;
+    expect(wide.totals).toEqual({
+      orders,
+      grossCents,
+      discountCents,
+      netCents,
+      refundCount,
+      refundCents,
+      netAfterRefundsCents,
+    });
     expect(wide.days).toEqual([
-      { date: '2026-11-08', orders: 1, netCents: pan },
-      { date: '2026-11-09', orders: 3, netCents: monday },
-      { date: '2026-11-10', orders: 1, netCents: 499 },
+      { date: '2026-11-08', orders: 1, netCents: pan, ...noRefunds(pan) },
+      { date: '2026-11-09', orders: 3, netCents: monday, ...noRefunds(monday) },
+      { date: '2026-11-10', orders: 1, netCents: 499, ...noRefunds(499) },
     ]);
   });
 
@@ -243,9 +261,11 @@ describe.skipIf(!base)('trend report (wave 10)', () => {
       'attachment; filename="trend-days-2026-11-09-to-2026-11-10.csv"',
     );
     expect(days.body).toBe(
-      'Date,Orders,Net,Date before,Orders before,Net before\r\n' +
-        `2026-11-09,3,${dollars(monday)},2026-11-07,0,0.00\r\n` +
-        `2026-11-10,1,4.99,2026-11-08,1,${dollars(pan)}\r\n`,
+      // Wave R1: refunds and net after refunds appended (none here).
+      'Date,Orders,Net,Date before,Orders before,Net before,' +
+        'Refunds,Net after refunds,Refunds before,Net after refunds before\r\n' +
+        `2026-11-09,3,${dollars(monday)},2026-11-07,0,0.00,0.00,${dollars(monday)},0.00,0.00\r\n` +
+        `2026-11-10,1,4.99,2026-11-08,1,${dollars(pan)},0.00,4.99,0.00,${dollars(pan)}\r\n`,
     );
     for (const [file, head] of [
       ['categories', 'Menu category,Quantity,Net,Share %'],
@@ -270,10 +290,10 @@ describe.skipIf(!base)('trend report (wave 10)', () => {
     expect(r.previous).toEqual({
       from: '2026-11-07',
       to: '2026-11-08',
-      totals: { orders: 1, grossCents: pan, discountCents: 0, netCents: pan },
+      totals: { orders: 1, grossCents: pan, discountCents: 0, netCents: pan, ...noRefunds(pan) },
       days: [
-        { date: '2026-11-07', orders: 0, netCents: 0 },
-        { date: '2026-11-08', orders: 1, netCents: pan },
+        { date: '2026-11-07', orders: 0, netCents: 0, ...noRefunds(0) },
+        { date: '2026-11-08', orders: 1, netCents: pan, ...noRefunds(pan) },
       ],
     });
   });
@@ -350,7 +370,13 @@ describe.skipIf(!base)('trend report (wave 10)', () => {
 
   it('is empty, with zero days, for dates without orders', async () => {
     const r = await report('2026-10-01', '2026-10-02');
-    expect(r.totals).toEqual({ orders: 0, grossCents: 0, discountCents: 0, netCents: 0 });
+    expect(r.totals).toEqual({
+      orders: 0,
+      grossCents: 0,
+      discountCents: 0,
+      netCents: 0,
+      ...noRefunds(0),
+    });
     expect(r.days.map((d) => d.orders)).toEqual([0, 0]);
     expect(r.previous).toMatchObject({ from: '2026-09-29', to: '2026-09-30' });
     expect([r.categories, r.sizes, r.toppings, r.busy]).toEqual([[], [], [], []]);

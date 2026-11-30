@@ -4,15 +4,20 @@ import {
   OrderSnapshotSchema,
   TrendReportSchema,
   type MenuDocument,
+  type ReportCompare,
+  type ReportCompareMode,
   type TrendCategory,
   type TrendDay,
+  type TrendRange,
   type TrendReport,
   type TrendSize,
   type TrendTotals,
 } from '@cassidys/contracts';
 import type { Db } from '../db';
 import type { Database } from '../schema';
+import { countedOrder, refundsByDay, refundsGiven, reportLocation, reportWindow } from './counted';
 import { businessDates } from './dates';
+import { averageHalfUp, averageTenths, compareRangesOf } from './compare';
 import { ToppingTally } from './toppings';
 
 /** The one topping count, shared with the business summary. */
@@ -24,6 +29,20 @@ type MenuNames = Pick<MenuDocument, 'items' | 'modifiers' | 'modifierGroups' | '
 /** How many toppings the report lists. */
 const TOP_TOPPINGS = 20;
 const DAY_MS = 86_400_000;
+/** RPT-R56: the rolling average's days (the day and the 6 before it). */
+const ROLLING_DAYS = 7;
+/** RPT-R56: the shortest range that carries the rolling average. */
+export const ROLLING_MIN_RANGE = 14;
+
+/** One business date's counted orders and the refunds given on it. */
+interface DayFigures {
+  orders: number;
+  gross: number;
+  discount: number;
+  refundCount: number;
+  refundCents: number;
+}
+const NO_DAY: DayFigures = { orders: 0, gross: 0, discount: 0, refundCount: 0, refundCents: 0 };
 
 /**
  * Wave 10 trend report: day-by-day sales against the same number of days just before, sales
@@ -38,16 +57,18 @@ const DAY_MS = 86_400_000;
 export class TrendReportStore {
   constructor(private readonly db: Db) {}
 
+  /** `compare` (RPT-R56) is what `previous` is: the days just before by default. */
   async report(
     locationId: string,
     range: { from: string; to: string },
     generatedAt: Date,
+    compare: ReportCompareMode = 'previous',
   ): Promise<TrendReport> {
     return this.db
       .transaction()
       .setIsolationLevel('repeatable read')
       .setAccessMode('read only')
-      .execute((trx) => this.read(trx, locationId, range, generatedAt));
+      .execute((trx) => this.read(trx, locationId, range, generatedAt, compare));
   }
 
   private async read(
@@ -55,52 +76,114 @@ export class TrendReportStore {
     locationId: string,
     range: { from: string; to: string },
     generatedAt: Date,
+    mode: ReportCompareMode,
   ): Promise<TrendReport> {
-    const { timezone: timeZone } = await trx
-      .selectFrom('locations')
-      .select('timezone')
-      .where('id', '=', locationId)
-      .executeTakeFirstOrThrow();
-    const length = businessDates(range.from, range.to).length;
-    const previousRange = { from: addDays(range.from, -length), to: addDays(range.from, -1) };
+    const location = await reportLocation(trx, locationId);
+    const timeZone = location.timezone;
 
-    // Per business date over both ranges at once.
-    const byDate = new Map(
-      (
+    /**
+     * Counted orders per business date, and the refunds given on each (wave R1, Q-128: on
+     * the day each was given, as the sales report counts them).
+     */
+    const daily = async (span: { from: string; to: string }): Promise<Map<string, DayFigures>> => {
+      const out = new Map<string, DayFigures>();
+      const rows = (
         await sql<{ date: string; orders: string; gross: string; discount: string }>`
           SELECT o.business_date::text AS date, count(*) AS orders,
                  sum(o.subtotal_cents) AS gross, sum(o.discount_cents) AS discount
           FROM orders o
-          WHERE o.location_id = ${locationId}
-            AND o.business_date BETWEEN ${previousRange.from}::date AND ${range.to}::date
-            AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+          WHERE ${countedOrder('o', locationId, span)}
           GROUP BY o.business_date`.execute(trx)
-      ).rows.map((r) => [r.date, r]),
-    );
-    const rangeOf = (r: { from: string; to: string }) => {
-      const totals: TrendTotals = { orders: 0, grossCents: 0, discountCents: 0, netCents: 0 };
+      ).rows;
+      for (const r of rows)
+        out.set(r.date, {
+          ...NO_DAY,
+          orders: n(r.orders),
+          gross: n(r.gross),
+          discount: n(r.discount),
+        });
+      const refunds = refundsByDay(
+        await refundsGiven(trx, locationId, span, reportWindow(location, span, generatedAt)),
+      );
+      for (const [date, refund] of refunds) {
+        const day = out.get(date) ?? { ...NO_DAY };
+        day.refundCount = refund.count;
+        day.refundCents = refund.cents;
+        out.set(date, day);
+      }
+      return out;
+    };
+    const rangeOf = (r: { from: string; to: string }, byDate: Map<string, DayFigures>) => {
+      const totals: TrendTotals = {
+        orders: 0,
+        grossCents: 0,
+        discountCents: 0,
+        netCents: 0,
+        refundCount: 0,
+        refundCents: 0,
+        netAfterRefundsCents: 0,
+      };
       const days: TrendDay[] = businessDates(r.from, r.to).map((date) => {
-        const row = byDate.get(date);
-        const orders = n(row?.orders);
-        const gross = n(row?.gross);
-        const discount = n(row?.discount);
-        totals.orders += orders;
-        totals.grossCents += gross;
-        totals.discountCents += discount;
-        totals.netCents += gross - discount;
-        return { date, orders, netCents: gross - discount };
+        const d = byDate.get(date) ?? NO_DAY;
+        totals.orders += d.orders;
+        totals.grossCents += d.gross;
+        totals.discountCents += d.discount;
+        totals.netCents += d.gross - d.discount;
+        totals.refundCount = (totals.refundCount ?? 0) + d.refundCount;
+        totals.refundCents = (totals.refundCents ?? 0) + d.refundCents;
+        totals.netAfterRefundsCents = totals.netCents - totals.refundCents;
+        return {
+          date,
+          orders: d.orders,
+          netCents: d.gross - d.discount,
+          refundCount: d.refundCount,
+          refundCents: d.refundCents,
+          netAfterRefundsCents: d.gross - d.discount - d.refundCents,
+        };
       });
       return { from: r.from, to: r.to, totals, days };
     };
-    const current = rangeOf(range);
-    const previous = rangeOf(previousRange);
+
+    // The chosen dates, with the 6 days before them for the rolling average (RPT-R56), which
+    // a range of 14 days or more carries (a shorter one has too few days to show a line).
+    const currentDays = await daily({ from: addDays(range.from, 1 - ROLLING_DAYS), to: range.to });
+    const current = rangeOf(range, currentDays);
+    const rolling = current.days.length >= ROLLING_MIN_RANGE;
+    for (const day of rolling ? current.days : []) {
+      let sum = 0;
+      for (let back = 0; back < ROLLING_DAYS; back += 1) {
+        const d = currentDays.get(addDays(day.date, -back)) ?? NO_DAY;
+        sum += d.gross - d.discount;
+      }
+      day.rolling7NetCents = roundHalfUp(sum, ROLLING_DAYS);
+    }
+
+    // RPT-R56: the dates compared with, nearest first.
+    const ranges = compareRangesOf(range, mode);
+    const earlier: TrendRange[] = [];
+    for (const r of ranges) earlier.push(rangeOf(r, await daily(r)));
+    const hadSales = earlier.map((e) => e.totals.orders > 0);
+    let previous: TrendRange;
+    let used: number;
+    if (mode === 'weekday4') {
+      // A week with no counted orders is left out of the average (the shop was shut).
+      const weeks = earlier.filter((e) => e.totals.orders > 0);
+      previous = averagedRange(ranges[0] ?? range, weeks);
+      used = weeks.length;
+    } else {
+      previous = earlier[0] ?? rangeOf(range, new Map());
+      used = 1;
+    }
+    const compare: ReportCompare = {
+      mode,
+      ranges: ranges.map((r, i) => ({ from: r.from, to: r.to, hadSales: hadSales[i] ?? false })),
+      used,
+    };
 
     const counted = sql`
       SELECT o.id, o.menu_version_id, o.subtotal_cents, o.discount_cents
       FROM orders o
-      WHERE o.location_id = ${locationId}
-        AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
-        AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')`;
+      WHERE ${countedOrder('o', locationId, range)}`;
 
     const menus = new MenuCache(trx);
 
@@ -193,9 +276,7 @@ export class TrendReportStore {
             SELECT snapshot FROM order_revisions
             WHERE order_id = o.id ORDER BY revision DESC LIMIT 1
           ) r
-          WHERE o.location_id = ${locationId}
-            AND o.business_date = ${date}::date
-            AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+          WHERE ${countedOrder('o', locationId, { from: date, to: date })}
           ORDER BY o.id`.execute(trx)
       ).rows;
       for (const row of found) {
@@ -238,12 +319,64 @@ export class TrendReportStore {
       totals: current.totals,
       days: current.days,
       previous,
+      compare,
       categories,
       sizes,
       toppings: tally.top(TOP_TOPPINGS),
       busy,
     });
   }
+}
+
+/**
+ * RPT-R56 (weekday4): the weeks used, averaged day by day (each chosen day against the same
+ * weekday in each week) and in total, each rounded on its own: money half up to the cent,
+ * counts in tenths beside the whole number. Dated by the nearest week.
+ */
+function averagedRange(
+  nearest: { from: string; to: string },
+  weeks: readonly TrendRange[],
+): TrendRange {
+  const empty: TrendDay = { date: '', orders: 0, netCents: 0 };
+  const avgDay = (i: number, pick: (d: TrendDay) => number) =>
+    averageHalfUp(weeks.map((w) => pick(w.days[i] ?? empty)));
+  const tenthsDay = (i: number, pick: (d: TrendDay) => number) =>
+    averageTenths(weeks.map((w) => pick(w.days[i] ?? empty)));
+  const days: TrendDay[] = businessDates(nearest.from, nearest.to).map((date, i) => {
+    const ordersTenths = tenthsDay(i, (d) => d.orders);
+    const refundCountTenths = tenthsDay(i, (d) => d.refundCount ?? 0);
+    return {
+      date,
+      orders: roundHalfUp(ordersTenths, 10),
+      netCents: avgDay(i, (d) => d.netCents),
+      refundCount: roundHalfUp(refundCountTenths, 10),
+      refundCents: avgDay(i, (d) => d.refundCents ?? 0),
+      netAfterRefundsCents: avgDay(i, (d) => d.netAfterRefundsCents ?? d.netCents),
+      ordersTenths,
+      refundCountTenths,
+    };
+  });
+  const avg = (pick: (t: TrendTotals) => number) => averageHalfUp(weeks.map((w) => pick(w.totals)));
+  const tenths = (pick: (t: TrendTotals) => number) =>
+    averageTenths(weeks.map((w) => pick(w.totals)));
+  const ordersTenths = tenths((t) => t.orders);
+  const refundCountTenths = tenths((t) => t.refundCount ?? 0);
+  return {
+    from: nearest.from,
+    to: nearest.to,
+    totals: {
+      orders: roundHalfUp(ordersTenths, 10),
+      grossCents: avg((t) => t.grossCents),
+      discountCents: avg((t) => t.discountCents),
+      netCents: avg((t) => t.netCents),
+      refundCount: roundHalfUp(refundCountTenths, 10),
+      refundCents: avg((t) => t.refundCents ?? 0),
+      netAfterRefundsCents: avg((t) => t.netAfterRefundsCents ?? t.netCents),
+      ordersTenths,
+      refundCountTenths,
+    },
+    days,
+  };
 }
 
 /** Menu versions by id, parsed once per report. */

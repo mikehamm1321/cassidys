@@ -36,3 +36,4 @@ export * from './messages/index';
 export * from './reports/tips';
 export * from './diagnostics/index';
 export * from './support/index';
+export * from './time/labor-hourly';

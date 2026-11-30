@@ -4,10 +4,12 @@ import type { OperationsReport, SalesReport } from '@cassidys/contracts';
 import { FakeHub, PRINCIPAL, envelope } from './fake-hub';
 import { smallMenu } from './fixtures/menu';
 import { renderApp, navItem } from './render';
+import { openReportTab, resetReportAddress } from './report-tabs-helpers';
 
 let hub: FakeHub;
 beforeEach(() => {
   hub = new FakeHub();
+  resetReportAddress();
 });
 afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
@@ -193,9 +195,11 @@ function withHub(empty = false) {
     });
 }
 
+/** Sales by employee and the money that went back out are the Loss prevention tab. */
 async function openReports() {
   fireEvent.click(await navItem('Reports'));
-  return screen.findByRole('region', { name: 'Sales reports' });
+  await screen.findByRole('region', { name: 'Sales reports' });
+  return openReportTab('Loss prevention');
 }
 
 describe('operations report on the Reports view (wave 10)', () => {
@@ -286,6 +290,8 @@ describe('operations report on the Reports view (wave 10)', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByRole('region', { name: 'Sales by employee' })).toBeNull();
     expect(screen.queryByText(/Loading sales by employee/)).toBeNull();
+    // The tab says so in a plain line rather than staying blank.
+    expect(screen.getByText('Nothing to show here for these dates.')).toBeTruthy();
   });
 
   it('says so when the hub cannot send it', async () => {

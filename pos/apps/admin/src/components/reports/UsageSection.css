@@ -1,0 +1,36 @@
+/* ADR-0020: ingredient usage beside ProfitPlus. Only layout; colours come from the report kit. */
+.usage-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.usage-coverage {
+  margin-top: 1rem;
+}
+
+.usage-coverage ul,
+.usage-problems {
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.usage-import-body {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.usage-mode {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.usage-typed select,
+.usage-typed input {
+  min-width: 6rem;
+}
+
+.usage-buttons {
+  margin: 0;
+}

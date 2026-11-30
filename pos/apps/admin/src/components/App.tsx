@@ -498,6 +498,7 @@ function EditorApp({ principal, onSignOut }: { principal: StaffPrincipal; onSign
           {view === 'reports' && (
             <ReportsTab
               showLabor={principal.permissions.includes('PAY_RATES_MANAGE')}
+              showTime={principal.permissions.includes('TIME_MANAGE')}
               showCustomers={principal.permissions.includes('CUSTOMER_VIEW')}
             />
           )}

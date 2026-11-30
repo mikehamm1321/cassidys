@@ -12,6 +12,7 @@ import {
 } from '@cassidys/contracts';
 import { straightLineMeters } from '@cassidys/domain';
 import type { Db } from '../db';
+import { countedOrder } from './counted';
 import type { Database } from '../schema';
 
 type Trx = Transaction<Database>;
@@ -150,9 +151,7 @@ export class DeliveryReportStore {
       SELECT o.id, o.display_number, o.business_date, o.fulfillment_type, o.promised_at,
              o.subtotal_cents - o.discount_cents AS net
       FROM orders o
-      WHERE o.location_id = ${locationId}
-        AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
-        AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')`;
+      WHERE ${countedOrder('o', locationId, range)}`;
     const [all] = (
       await sql<{ net: string | null }>`
         WITH c AS (${counted}) SELECT sum(net) AS net FROM c`.execute(trx)

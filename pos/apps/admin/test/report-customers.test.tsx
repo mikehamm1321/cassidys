@@ -136,7 +136,7 @@ describe('customers report section (wave 10)', () => {
     expect(await screen.findByText('Nobody: every regular ordered in these dates.')).toBeTruthy();
   });
 
-  it('renders nothing for a range with no orders, or for someone refused', async () => {
+  it('says so for a range with no orders, and renders nothing for someone refused', async () => {
     const empty = report({
       summary: { ...report().summary, knownOrders: 0, otherOrders: 0 },
       top: [],
@@ -145,7 +145,9 @@ describe('customers report section (wave 10)', () => {
     await vi.waitFor(() => {
       expect(screen.queryByText(/Loading/)).toBeNull();
     });
-    expect(a.container.innerHTML).toBe('');
+    // A range with no orders says so in a plain line rather than leaving the tab blank.
+    expect(screen.getByText('No customers to show on these dates.')).toBeTruthy();
+    expect(screen.queryByRole('region')).toBeNull();
     a.unmount();
     const b = show(envelope(403, 'PERMISSION_DENIED', 'A manager needs to approve this'));
     await vi.waitFor(() => {
