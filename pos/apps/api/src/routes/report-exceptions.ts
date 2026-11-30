@@ -34,7 +34,11 @@ export const reportExceptionsRoutes: FastifyPluginCallback = (app, _options, don
       throw new ApiError(503, 'REPORTS_UNAVAILABLE', 'Reports need the hub database', {
         retryable: true,
       });
-    return new ExceptionsReportStore(app.reportDb ?? app.db).report(app.locationId, range, app.clock.now());
+    return new ExceptionsReportStore(app.reportDb ?? app.db).report(
+      app.locationId,
+      range,
+      app.clock.now(),
+    );
   };
   app.get('/reports/exceptions', { config: { auth: { permission: 'REPORTS_VIEW' } } }, (request) =>
     load(request),

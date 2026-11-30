@@ -44,7 +44,9 @@ describe.skipIf(!base)('the usage actuals migration (2026112901, ADR-0020)', () 
       const refused = await createMigrator(db).migrateDown();
       expect(String(refused.error)).toMatch(/Usage actuals rollback needs an explicit/);
       expect(await table(db)).toBe('1');
-      const kept = await sql<{ n: string }>`SELECT count(*)::text AS n FROM usage_actuals`.execute(db);
+      const kept = await sql<{ n: string }>`SELECT count(*)::text AS n FROM usage_actuals`.execute(
+        db,
+      );
       expect(kept.rows[0]?.n).toBe('1');
     } finally {
       await db.destroy();

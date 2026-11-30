@@ -140,7 +140,15 @@ describe('delivery report section (w53)', () => {
     show();
     const drivers = await screen.findByRole('region', { name: 'Deliveries by driver' });
     expect(texts(within(drivers).getAllByRole('row'))).toEqual([
-      ['Driver', 'Deliveries', 'Trips', 'Stops a trip', 'On the road (average)', 'Door to door (average)', 'On time'],
+      [
+        'Driver',
+        'Deliveries',
+        'Trips',
+        'Stops a trip',
+        'On the road (average)',
+        'Door to door (average)',
+        'On time',
+      ],
       ['Ana', '3', '2', '1.50', '26 min', '44 min', '66.7%'],
       ['Ben', '3', '2', '1.50', '21 min', '58 min', '0.0%'],
       // Counts added up; times and the rate cannot be.

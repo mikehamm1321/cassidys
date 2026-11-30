@@ -2,7 +2,16 @@ import { useCallback, useEffect, useState } from 'react';
 import { isBusinessDate } from './dates';
 
 export type ReportTabKey =
-  'overview' | 'sales' | 'menu' | 'food' | 'labor' | 'delivery' | 'kitchen' | 'loss' | 'customers' | 'money';
+  | 'overview'
+  | 'sales'
+  | 'menu'
+  | 'food'
+  | 'labor'
+  | 'delivery'
+  | 'kitchen'
+  | 'loss'
+  | 'customers'
+  | 'money';
 
 export interface ReportTabInfo {
   key: ReportTabKey;
