@@ -31,6 +31,7 @@ export class TipsReportStore {
     return this.db
       .transaction()
       .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
       .execute((trx) => this.read(trx, locationId, query.date, now));
   }
 

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SalesReportQuerySchema } from './reports';
+import { ComparedReportQuerySchema, ReportCompareSchema } from './report-summary';
 
 const BusinessDateSchema = z.iso.date();
 
@@ -10,22 +10,57 @@ const BusinessDateSchema = z.iso.date();
  * range that are not drafts or cancelled. Gross is before discounts; net is gross minus
  * discounts, before tax and fees. Money in integer cents, shares in basis points.
  */
-export const TrendReportQuerySchema = SalesReportQuerySchema;
+export const TrendReportQuerySchema = ComparedReportQuerySchema;
 export type TrendReportQuery = z.infer<typeof TrendReportQuerySchema>;
 
 const Cents = z.number().int();
 const Count = z.number().int().min(0);
 const Bps = z.number().int();
 
+/**
+ * Wave R1 (Q-128): refunds given on the date (or the range's dates), whatever day the order
+ * was sold, and net minus them, as the sales report counts them. The hub always sends them;
+ * optional so a client made before them still reads.
+ */
+const RefundFields = {
+  refundCount: Count.optional(),
+  refundCents: Cents.optional(),
+  netAfterRefundsCents: Cents.optional(),
+  /**
+   * RPT-R56: on the dates compared with, when they are an average of weeks (weekday4), the
+   * counts as tenths (rounded half up; 10.3 orders is 103). `orders` and `refundCount` are
+   * then those averages rounded half up to whole numbers.
+   */
+  ordersTenths: Count.optional(),
+  refundCountTenths: Count.optional(),
+};
+
 /** A range's totals; for the chosen dates they equal the sales report's totals. */
 export const TrendTotalsSchema = z
-  .object({ orders: Count, grossCents: Cents, discountCents: Cents, netCents: Cents })
+  .object({
+    orders: Count,
+    grossCents: Cents,
+    discountCents: Cents,
+    netCents: Cents,
+    ...RefundFields,
+  })
   .strict();
 export type TrendTotals = z.infer<typeof TrendTotalsSchema>;
 
 /** One business date; days without orders are listed with zeros. */
 export const TrendDaySchema = z
-  .object({ date: BusinessDateSchema, orders: Count, netCents: Cents })
+  .object({
+    date: BusinessDateSchema,
+    orders: Count,
+    netCents: Cents,
+    ...RefundFields,
+    /**
+     * RPT-R56: the chosen dates only, when they are 14 days or more. The rolling 7-day
+     * average of net sales: this day's and the 6 days before it (days before the range
+     * included, a day with no orders as 0), divided by 7 and rounded half up to the cent.
+     */
+    rolling7NetCents: Cents.optional(),
+  })
   .strict();
 export type TrendDay = z.infer<typeof TrendDaySchema>;
 
@@ -111,8 +146,15 @@ export const TrendReportSchema = z
     generatedAt: z.iso.datetime({ offset: true }),
     totals: TrendTotalsSchema,
     days: z.array(TrendDaySchema),
-    /** The same number of days, ending the day before `from`. */
+    /**
+     * The same number of days, ending the day before `from`. RPT-R56: with another
+     * comparison (`compare`), the dates compared with, a day for each chosen day in order:
+     * lastYear the same weekdays 52 weeks back; weekday4 the nearest of the 4 weeks, each
+     * day (and the totals) the average of the weeks used.
+     */
     previous: TrendRangeSchema,
+    /** RPT-R56: what `previous` is. The hub always sends it. */
+    compare: ReportCompareSchema.optional(),
     /** Highest net first. */
     categories: z.array(TrendCategorySchema),
     /** Highest net first. */

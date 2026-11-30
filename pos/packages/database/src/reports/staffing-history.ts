@@ -12,6 +12,7 @@ import {
   type StaffingShift,
 } from '@cassidys/domain';
 import type { Db } from '../db';
+import { countedOrder } from './counted';
 
 /**
  * M9-T11: the past orders and planned shifts the staffing suggestions are made from. Read
@@ -87,9 +88,7 @@ export class StaffingHistoryStore {
         WITH counted AS (
           SELECT o.id, o.business_date
           FROM orders o
-          WHERE o.location_id = ${locationId}
-            AND o.business_date BETWEEN ${from}::date AND ${newest}::date
-            AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+          WHERE ${countedOrder('o', locationId, { from, to: newest })}
         ),
         sent AS (
           SELECT e.order_id, min(e.occurred_at) AS at

@@ -9,13 +9,23 @@ import {
   type SalesTotals,
 } from '@cassidys/contracts';
 import type { Db } from '../db';
+import {
+  countedOrder,
+  inReportSnapshot,
+  refundsGiven,
+  refundTotals,
+  reportLocation,
+  reportWindow,
+} from './counted';
 
 /**
  * M9-T07 sales reports from the hub's relational order view (orders, order_lines,
- * order_adjustments: the current revision of each order). Counted: orders with a business
- * date in the range (set when sent) that were not cancelled. Gross = line totals before
- * discounts; net = gross − discounts, before tax and fees. Hours come from when each
- * order was sent (its OrderSubmitted event), in the shop's time zone.
+ * order_adjustments: the current revision of each order). Counted as `reports/counted.ts`
+ * defines: orders with a business date in the range (set when sent) that were not
+ * cancelled. Gross = line totals before discounts; net = gross − discounts, before tax and
+ * fees. Refunds (wave R1, Q-128) are those given on the range's dates, whatever day the order
+ * was sold; net after refunds = net − refunds. Hours come from when each order was sent (its
+ * OrderSubmitted event), in the shop's time zone. One read-only snapshot (C4).
  */
 export class SalesReportStore {
   constructor(private readonly db: Db) {}
@@ -25,20 +35,23 @@ export class SalesReportStore {
     range: { from: string; to: string },
     generatedAt: Date,
   ): Promise<SalesReport> {
-    const location = await this.db
-      .selectFrom('locations')
-      .select('timezone')
-      .where('id', '=', locationId)
-      .executeTakeFirstOrThrow();
+    return inReportSnapshot(this.db, (trx) => this.read(trx, locationId, range, generatedAt));
+  }
+
+  private async read(
+    db: Db,
+    locationId: string,
+    range: { from: string; to: string },
+    generatedAt: Date,
+  ): Promise<SalesReport> {
+    const location = await reportLocation(db, locationId);
     const timeZone = location.timezone;
     // The counted orders, as a reusable SQL fragment.
     const counted = sql`
       SELECT o.id, o.channel, o.fulfillment_type, o.subtotal_cents, o.discount_cents,
              o.tax_cents, o.fee_cents, o.total_cents
       FROM orders o
-      WHERE o.location_id = ${locationId}
-        AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
-        AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')`;
+      WHERE ${countedOrder('o', locationId, range)}`;
 
     const [totalsRow] = (
       await sql<Record<keyof SalesTotals, string | null>>`
@@ -50,17 +63,24 @@ export class SalesReportStore {
                sum(tax_cents) AS "taxCents",
                sum(fee_cents) AS "feeCents",
                sum(total_cents) AS "totalCents"
-        FROM c`.execute(this.db)
+        FROM c`.execute(db)
     ).rows;
     const n = (v: string | number | null | undefined): number => Number(v ?? 0);
+    const refunds = refundTotals(
+      await refundsGiven(db, locationId, range, reportWindow(location, range, generatedAt)),
+    );
+    const netCents = n(totalsRow?.netCents);
     const totals: SalesTotals = {
       orders: n(totalsRow?.orders),
       grossCents: n(totalsRow?.grossCents),
       discountCents: n(totalsRow?.discountCents),
-      netCents: n(totalsRow?.netCents),
+      netCents,
       taxCents: n(totalsRow?.taxCents),
       feeCents: n(totalsRow?.feeCents),
       totalCents: n(totalsRow?.totalCents),
+      refundCount: refunds.count,
+      refundCents: refunds.cents,
+      netAfterRefundsCents: netCents - refunds.cents,
     };
 
     const mix = (
@@ -80,7 +100,7 @@ export class SalesReportStore {
                sum(l.extended_cents) AS "grossCents",
                sum(l.discount_cents) AS "discountCents"
         FROM c JOIN order_lines l ON l.order_id = c.id
-        GROUP BY l.menu_item_id, l.name_snapshot, l.variant_id, l.variant_name`.execute(this.db)
+        GROUP BY l.menu_item_id, l.name_snapshot, l.variant_id, l.variant_name`.execute(db)
     ).rows;
     const productMix: ProductMixRow[] = mix
       .map((r) => {
@@ -120,7 +140,7 @@ export class SalesReportStore {
                -sum(a.cents) AS cents
         FROM c JOIN order_adjustments a ON a.order_id = c.id
         WHERE a.cents < 0
-        GROUP BY a.kind, a.label`.execute(this.db)
+        GROUP BY a.kind, a.label`.execute(db)
     ).rows
       .map((r) => ({
         kind: r.kind,
@@ -145,7 +165,7 @@ export class SalesReportStore {
                  count(*) AS orders,
                  sum(c.subtotal_cents - c.discount_cents) AS "netCents"
           FROM c JOIN sent ON sent.order_id = c.id
-          GROUP BY 1`.execute(this.db)
+          GROUP BY 1`.execute(db)
       ).rows.map((r) => [r.hour, r]),
     );
     const hourly: HourRow[] = Array.from({ length: 24 }, (_, hour) => ({
@@ -164,7 +184,7 @@ export class SalesReportStore {
         WITH c AS (${counted})
         SELECT channel, fulfillment_type AS "fulfillmentType", count(*) AS orders,
                sum(subtotal_cents - discount_cents) AS "netCents"
-        FROM c GROUP BY channel, fulfillment_type`.execute(this.db)
+        FROM c GROUP BY channel, fulfillment_type`.execute(db)
     ).rows
       .map((r) => {
         const orders = n(r.orders);
@@ -206,9 +226,7 @@ export async function netSalesByDay(
     await sql<{ date: string; net: string }>`
       SELECT o.business_date AS date, sum(o.subtotal_cents - o.discount_cents) AS net
       FROM orders o
-      WHERE o.location_id = ${locationId}
-        AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
-        AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+      WHERE ${countedOrder('o', locationId, range)}
       GROUP BY o.business_date`.execute(db)
   ).rows;
   return new Map(rows.map((r) => [r.date, Number(r.net)]));

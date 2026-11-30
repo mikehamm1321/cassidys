@@ -1,10 +1,25 @@
 import { useQuery } from '@tanstack/react-query';
-import type { OperationsReport, OperationsTender } from '@cassidys/contracts';
+import {
+  DRILL_EMPLOYEE_UNRECORDED,
+  type OperationsEmployeeRow,
+  type OperationsReport,
+  type OperationsTender,
+  type ReportDrillFilters,
+} from '@cassidys/contracts';
 import { getOperationsReport } from '../../api/report-operations';
 import { describeError } from '../../state/useMenuEditor';
 import { Panel, RankBars, Stat, dollarsText, percentText } from './charts';
 import { CsvButton } from './CsvButton';
 import { Compared } from './Compared';
+import { useSort } from './sort';
+import { DrillValue } from './DrillDialog';
+
+/** RPT-R56: the orders a row took, as the drill-down finds them (a person, a channel, nobody). */
+function takenFilters(e: OperationsEmployeeRow): ReportDrillFilters {
+  if (e.kind === 'EMPLOYEE') return { employee: e.id };
+  if (e.kind === 'CHANNEL') return { channel: e.id as ReportDrillFilters['channel'] };
+  return { employee: DRILL_EMPLOYEE_UNRECORDED };
+}
 
 const TENDER_NAMES: Record<OperationsTender, string> = {
   CASH: 'Cash',
@@ -28,7 +43,11 @@ export function OperationsSection({ from, to }: { from: string; to: string }) {
         Could not load sales by employee: {describeError(ops.error)}
       </div>
     );
-  return isEmpty(ops.data) ? null : <OperationsBody r={ops.data} />;
+  return isEmpty(ops.data) ? (
+    <p className="reports-empty">Nothing to show here for these dates.</p>
+  ) : (
+    <OperationsBody r={ops.data} />
+  );
 }
 
 /** Nothing to show: no order sent and no payment, undo or refund recorded on these dates. */
@@ -46,26 +65,43 @@ const money = (n: number, cents: number) => (n === 0 ? '—' : dollarsText(cents
 
 function OperationsBody({ r }: { r: OperationsReport }) {
   const t = r.employeeTotals;
+  const { sorted, head } = useSort(r.employees, {
+    orders: (e) => e.orders,
+    net: (e) => e.netCents,
+    afterRefunds: (e) => e.netAfterRefundsCents ?? null,
+    average: (e) => (e.orders === 0 ? null : e.averageCents),
+    discounts: (e) => e.discountCents,
+    cancelled: (e) => e.cancelledCents,
+    undone: (e) => e.undoneCents,
+    refunds: (e) => e.refundCents,
+    noSale: (e) => e.noSaleCount,
+  });
+  // Wave R1 (Q-128): net after refunds, when the hub sends it.
+  const afterRefunds = t.netAfterRefundsCents !== undefined;
   return (
     <>
       <dl className="reports-totals" aria-label="Money that went back out">
         <Stat
           label="Cancelled orders"
+          define="cancelledOrders"
           value={String(r.cancellations.count)}
           foot={`${percentText(r.cancellations.shareBps)} of sent orders`}
         />
         <Stat
           label="Refunds"
+          define="refunds"
           value={dollarsText(r.refunds.cents)}
           foot={`${String(r.refunds.count)} recorded`}
         />
         <Stat
           label="Payments undone"
+          define="paymentsUndone"
           value={String(r.undone.count)}
           foot={dollarsText(r.undone.cents)}
         />
         <Stat
           label="Discounts"
+          define="discounts"
           value={dollarsText(r.discounts.totalCents)}
           foot={`${percentText(r.discounts.shareBps)} of gross`}
         />
@@ -86,6 +122,7 @@ function OperationsBody({ r }: { r: OperationsReport }) {
       <Panel
         id="reports-ops-employees"
         title="Sales by employee"
+        define="byEmployee"
         actions={
           <CsvButton
             report="operations"
@@ -95,47 +132,59 @@ function OperationsBody({ r }: { r: OperationsReport }) {
             to={r.to}
           />
         }
-        note="Orders each person sent, and the cancellations, undone payments, refunds and No sale presses they made. Website and phone assistant orders have their own row."
+        note={`Orders each person sent, and the cancellations, undone payments, refunds and No sale presses they made. Website and phone assistant orders have their own row.${
+          afterRefunds
+            ? ' Net after refunds is the net of the orders they took less the refunds they gave.'
+            : ''
+        }`}
       >
         <div className="table-scroll">
           <table className="grid-table reports-table">
             <thead>
               <tr>
                 <th scope="col">Employee</th>
-                <th scope="col" className="num">
-                  Orders
-                </th>
-                <th scope="col" className="num">
-                  Net sales
-                </th>
-                <th scope="col" className="num">
-                  Average ticket
-                </th>
-                <th scope="col" className="num">
-                  Discounts
-                </th>
-                <th scope="col" className="num">
-                  Cancelled
-                </th>
-                <th scope="col" className="num">
-                  Undone payments
-                </th>
-                <th scope="col" className="num">
-                  Refunds
-                </th>
-                <th scope="col" className="num">
-                  No Sale
-                </th>
+                {head('orders', 'Orders')}
+                {head('net', 'Net sales')}
+                {afterRefunds && head('afterRefunds', 'Net after refunds')}
+                {head('average', 'Average ticket')}
+                {head('discounts', 'Discounts')}
+                {head('cancelled', 'Cancelled')}
+                {head('undone', 'Undone payments')}
+                {head('refunds', 'Refunds')}
+                {head('noSale', 'No Sale')}
               </tr>
             </thead>
             <tbody>
-              {r.employees.map((e) => (
+              {sorted.map((e) => (
                 <tr key={`${e.kind}-${e.id}`}>
                   <td>
                     {e.kind === 'EMPLOYEE' ? e.name : <span className="muted">{e.name}</span>}
                   </td>
-                  <td className="num">{e.orders}</td>
-                  <td className="num">{dollarsText(e.netCents)}</td>
+                  <td className="num">
+                    <DrillValue
+                      title={`Orders taken by ${e.name}`}
+                      filters={takenFilters(e)}
+                      empty={e.orders === 0}
+                    >
+                      {e.orders}
+                    </DrillValue>
+                  </td>
+                  <td className="num">
+                    <DrillValue
+                      title={`Orders taken by ${e.name}`}
+                      filters={takenFilters(e)}
+                      empty={e.orders === 0}
+                    >
+                      {dollarsText(e.netCents)}
+                    </DrillValue>
+                  </td>
+                  {afterRefunds && (
+                    <td className="num">
+                      {e.netAfterRefundsCents === undefined
+                        ? '—'
+                        : dollarsText(e.netAfterRefundsCents)}
+                    </td>
+                  )}
                   <td className="num">{e.orders === 0 ? '—' : dollarsText(e.averageCents)}</td>
                   <td className="num">{money(e.discountCount, e.discountCents)}</td>
                   <td className="num">{money(e.cancelledCount, e.cancelledCents)}</td>
@@ -150,6 +199,9 @@ function OperationsBody({ r }: { r: OperationsReport }) {
                 <th scope="row">Total</th>
                 <td className="num">{t.orders}</td>
                 <td className="num">{dollarsText(t.netCents)}</td>
+                {afterRefunds && (
+                  <td className="num">{dollarsText(t.netAfterRefundsCents ?? t.netCents)}</td>
+                )}
                 <td className="num">{t.orders === 0 ? '—' : dollarsText(t.averageCents)}</td>
                 <td className="num">{money(t.discountCount, t.discountCents)}</td>
                 <td className="num">{money(t.cancelledCount, t.cancelledCents)}</td>
@@ -166,6 +218,7 @@ function OperationsBody({ r }: { r: OperationsReport }) {
         <Panel
           id="reports-ops-cancel"
           title="Why orders were cancelled"
+          define="whyCancelled"
           note="Orders cancelled after they were sent, by the reason chosen. A typed reason counts as Other."
         >
           {r.cancellations.count === 0 ? (
@@ -186,6 +239,7 @@ function OperationsBody({ r }: { r: OperationsReport }) {
         <Panel
           id="reports-ops-tenders"
           title="How customers paid"
+          define="howPaid"
           actions={
             <CsvButton
               report="operations"

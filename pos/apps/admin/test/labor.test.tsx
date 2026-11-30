@@ -236,6 +236,7 @@ describe('labor % in the reports (M9-T09, the owner)', () => {
       .install();
     renderApp();
     fireEvent.click(await navItem('Reports'));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Labor' }));
     const section = await screen.findByRole('region', { name: 'Labor' });
     const today = businessDate(new Date());
     const row = await within(section).findByRole('row', { name: new RegExp(`^${today}`) });
@@ -263,6 +264,7 @@ describe('labor % in the reports (M9-T09, the owner)', () => {
       .install();
     renderApp();
     fireEvent.click(await navItem('Reports'));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Labor' }));
     const section = await screen.findByRole('region', { name: 'Labor' });
     expect((await within(section).findByRole('alert')).textContent).toMatch(/at most 62 days/);
   });

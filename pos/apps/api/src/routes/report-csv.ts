@@ -72,7 +72,19 @@ export function trendCsvRows(section: (typeof TREND_CSV)[number], r: TrendReport
   switch (section) {
     case 'days':
       return [
-        ['Date', 'Orders', 'Net', 'Date before', 'Orders before', 'Net before'],
+        [
+          'Date',
+          'Orders',
+          'Net',
+          'Date before',
+          'Orders before',
+          'Net before',
+          // Wave R1 (Q-128): appended, so the columns before keep their places.
+          'Refunds',
+          'Net after refunds',
+          'Refunds before',
+          'Net after refunds before',
+        ],
         ...r.days.map((d, i) => {
           const b = r.previous.days[i];
           return [
@@ -82,6 +94,10 @@ export function trendCsvRows(section: (typeof TREND_CSV)[number], r: TrendReport
             b?.date ?? '',
             b?.orders ?? '',
             b === undefined ? '' : csvDollars(b.netCents),
+            csvDollars(d.refundCents ?? 0),
+            csvDollars(d.netAfterRefundsCents ?? d.netCents),
+            b === undefined ? '' : csvDollars(b.refundCents ?? 0),
+            b === undefined ? '' : csvDollars(b.netAfterRefundsCents ?? b.netCents),
           ];
         }),
       ];
@@ -145,6 +161,8 @@ export function operationsCsvRows(
           'Refunds',
           'Refunded',
           'No Sale',
+          // Wave R1 (Q-128): appended, so the columns before keep their places.
+          'Net after refunds',
         ],
         ...r.employees.map((e) => [
           e.name,
@@ -160,6 +178,7 @@ export function operationsCsvRows(
           e.refundCount,
           csvDollars(e.refundCents),
           e.noSaleCount,
+          csvDollars(e.netAfterRefundsCents ?? e.netCents - e.refundCents),
         ]),
       ];
     case 'tenders':

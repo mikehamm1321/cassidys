@@ -16,6 +16,8 @@ import {
   type FulfillmentType,
   type MenuDocument,
   type PricedLine,
+  type ReportCompare,
+  type ReportCompareMode,
   type SalesTotals,
   type SummaryChange,
   type SummaryChannelRow,
@@ -29,6 +31,8 @@ import {
 import type { Db } from '../db';
 import type { Database } from '../schema';
 import { businessDates } from './dates';
+import { countedOrder } from './counted';
+import { averageHalfUp, averageTenths, compareCountTenths, compareRangesOf } from './compare';
 import { SalesReportStore } from './sales';
 import { ToppingTally, TWELFTHS } from './toppings';
 
@@ -39,7 +43,6 @@ interface Range {
   to: string;
 }
 
-const DAY_MS = 86_400_000;
 /** Always listed, in this order when their sales are equal (the owner's four channels). */
 const CHANNELS: readonly Channel[] = ['COUNTER', 'PHONE', 'AI_PHONE', 'WEB'];
 /** Always listed (the shop's three order types). */
@@ -99,6 +102,9 @@ const NO_TOTALS: SalesTotals = {
   taxCents: 0,
   feeCents: 0,
   totalCents: 0,
+  refundCount: 0,
+  refundCents: 0,
+  netAfterRefundsCents: 0,
 };
 
 export class SummaryReportStore {
@@ -106,19 +112,21 @@ export class SummaryReportStore {
 
   /**
    * The summary for these dates. `parts` limits what is built (for a CSV); a part left out
-   * comes back empty (zero figures, no rows), so the shape is always the same.
+   * comes back empty (zero figures, no rows), so the shape is always the same. `compare`
+   * (RPT-R56) is what the figures are compared with: the days just before by default.
    */
   async report(
     locationId: string,
     range: Range,
     generatedAt: Date,
     parts: readonly SummaryPart[] = ALL_PARTS,
+    compare: ReportCompareMode = 'previous',
   ): Promise<SummaryReport> {
     return this.db
       .transaction()
       .setIsolationLevel('repeatable read')
       .setAccessMode('read only')
-      .execute((trx) => this.read(trx, locationId, range, generatedAt, new Set(parts)));
+      .execute((trx) => this.read(trx, locationId, range, generatedAt, new Set(parts), compare));
   }
 
   private async read(
@@ -127,9 +135,11 @@ export class SummaryReportStore {
     range: Range,
     generatedAt: Date,
     want: ReadonlySet<SummaryPart>,
+    mode: ReportCompareMode,
   ): Promise<SummaryReport> {
-    const length = businessDates(range.from, range.to).length;
-    const previousRange = { from: addDays(range.from, -length), to: addDays(range.from, -1) };
+    // RPT-R56: the dates compared with, nearest first (one range unless weekday4).
+    const ranges = compareRangesOf(range, mode);
+    const previousRange = ranges[0] ?? range;
     const location = await trx
       .selectFrom('locations')
       .select(['timezone', 'business_day_cutoff', 'settings'])
@@ -145,13 +155,34 @@ export class SummaryReportStore {
 
     let figures = summaryFigures(NO_TOTALS, NO_EXTRAS, NO_TOTALS, NO_EXTRAS);
     let hadPreviousSales = false;
+    const hadSales = ranges.map(() => false);
+    let used = 0;
     if (want.has('figures')) {
-      const before = (await salesStore.report(locationId, previousRange, generatedAt)).totals;
+      const befores: Earlier[] = [];
+      for (const r of ranges)
+        befores.push({
+          totals: (await salesStore.report(locationId, r, generatedAt)).totals,
+          extras: await this.extras(trx, locationId, r),
+        });
+      befores.forEach((b, i) => (hadSales[i] = b.totals.orders > 0));
       const extras = await this.extras(trx, locationId, range);
-      const extrasBefore = await this.extras(trx, locationId, previousRange);
-      figures = summaryFigures(totals, extras, before, extrasBefore);
-      hadPreviousSales = before.orders > 0;
+      if (mode === 'weekday4') {
+        // A week with no counted orders is left out of the average (the shop was shut).
+        const weeks = befores.filter((b) => b.totals.orders > 0);
+        figures = averagedFigures(totals, extras, weeks);
+        used = weeks.length;
+      } else {
+        const before = befores[0] ?? { totals: NO_TOTALS, extras: NO_EXTRAS };
+        figures = summaryFigures(totals, extras, before.totals, before.extras);
+        used = 1;
+      }
+      hadPreviousSales = hadSales.some(Boolean);
     }
+    const compare: ReportCompare = {
+      mode,
+      ranges: ranges.map((r, i) => ({ from: r.from, to: r.to, hadSales: hadSales[i] ?? false })),
+      used,
+    };
 
     // Channels and order types from the sales report's channel × order type rows.
     const channelAcc = new Map<string, { orders: number; net: number }>(
@@ -217,9 +248,7 @@ export class SummaryReportStore {
               SELECT snapshot FROM order_revisions
               WHERE order_id = o.id ORDER BY revision DESC LIMIT 1
             ) r
-            WHERE o.location_id = ${locationId}
-              AND o.business_date = ${date}::date
-              AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+            WHERE ${countedOrder('o', locationId, { from: date, to: date })}
             ORDER BY o.id`.execute(trx)
         ).rows;
         for (const row of found) {
@@ -244,6 +273,7 @@ export class SummaryReportStore {
       generatedAt: generatedAt.toISOString(),
       previous: previousRange,
       hadPreviousSales,
+      compare,
       totals,
       figures,
       channels,
@@ -277,9 +307,7 @@ export class SummaryReportStore {
         WITH c AS (
           SELECT o.id, o.subtotal_cents, o.discount_cents
           FROM orders o
-          WHERE o.location_id = ${locationId}
-            AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
-            AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+          WHERE ${countedOrder('o', locationId, range)}
         ),
         sent AS (
           SELECT e.order_id, min(e.occurred_at) AS at
@@ -338,9 +366,7 @@ export class SummaryReportStore {
         WITH c AS (
           SELECT o.id, o.subtotal_cents, o.discount_cents
           FROM orders o
-          WHERE o.location_id = ${locationId}
-            AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
-            AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+          WHERE ${countedOrder('o', locationId, range)}
         ),
         used AS (
           SELECT a.kind, a.label, a.order_id, count(*) AS uses, -sum(a.cents) AS cents
@@ -386,9 +412,7 @@ export class SummaryReportStore {
   ): Promise<{ items: number; deliveryFeeCents: number }> {
     const counted = sql`
       SELECT o.id FROM orders o
-      WHERE o.location_id = ${locationId}
-        AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
-        AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')`;
+      WHERE ${countedOrder('o', locationId, range)}`;
     const [row] = (
       await sql<{ items: string | null; fees: string | null }>`
         WITH c AS (${counted})
@@ -420,9 +444,7 @@ export class SummaryReportStore {
         SELECT o.menu_version_id AS "menuVersionId", l.menu_item_id AS "itemId",
                sum(l.quantity) AS quantity, sum(l.extended_cents - l.discount_cents) AS net
         FROM orders o JOIN order_lines l ON l.order_id = o.id
-        WHERE o.location_id = ${locationId}
-          AND o.business_date BETWEEN ${range.from}::date AND ${range.to}::date
-          AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')
+        WHERE ${countedOrder('o', locationId, range)}
         GROUP BY 1, 2`.execute(trx)
     ).rows;
     const acc = new Map<
@@ -468,6 +490,12 @@ export class SummaryReportStore {
 }
 
 const NO_EXTRAS = { items: 0, deliveryFeeCents: 0 };
+
+/** One range compared with: the sales report's totals and the summary's extras. */
+interface Earlier {
+  totals: SalesTotals;
+  extras: { items: number; deliveryFeeCents: number };
+}
 const DAY_MINUTES = 1440;
 
 /** "11:30" → 690. */
@@ -548,6 +576,86 @@ function summaryFigures(
     itemsPerOrderHundredths: compareFigure(
       perOrder(nowExtras.items, now),
       perOrder(beforeExtras.items, before),
+    ),
+    // Wave R1 (Q-128): the sales report's refunds and net after refunds, as given each day.
+    refundCents: compareFigure(now.refundCents ?? 0, before.refundCents ?? 0),
+    refundCount: compareFigure(now.refundCount ?? 0, before.refundCount ?? 0),
+    netAfterRefundsCents: compareFigure(
+      now.netAfterRefundsCents ?? now.netCents,
+      before.netAfterRefundsCents ?? before.netCents,
+    ),
+  };
+}
+
+/**
+ * RPT-R56 (weekday4): the figures against the average of the weeks used. Money is the
+ * average of each week's figure, rounded half up to the cent; orders and refunds counted as
+ * tenths; the average ticket and items per order are those weeks' net (items) over their
+ * orders, so a quiet week weighs what it sold. With no weeks every figure has nothing before.
+ */
+function averagedFigures(
+  now: SalesTotals,
+  nowExtras: { items: number; deliveryFeeCents: number },
+  weeks: readonly Earlier[],
+): SummaryFigures {
+  const avg = (pick: (e: Earlier) => number) => averageHalfUp(weeks.map(pick));
+  const tenths = (pick: (e: Earlier) => number) => averageTenths(weeks.map(pick));
+  const sum = (pick: (e: Earlier) => number) => weeks.reduce((s, e) => s + pick(e), 0);
+  const orders = sum((e) => e.totals.orders);
+  const ratio = (top: number, scale: number) =>
+    orders === 0 ? 0 : roundHalfUp(top * scale, orders);
+  const average = now.orders === 0 ? 0 : roundHalfUp(now.netCents, now.orders);
+  const perOrder = now.orders === 0 ? 0 : roundHalfUp(nowExtras.items * 100, now.orders);
+  return {
+    netCents: compareFigure(
+      now.netCents,
+      avg((e) => e.totals.netCents),
+    ),
+    grossCents: compareFigure(
+      now.grossCents,
+      avg((e) => e.totals.grossCents),
+    ),
+    discountCents: compareFigure(
+      now.discountCents,
+      avg((e) => e.totals.discountCents),
+    ),
+    taxCents: compareFigure(
+      now.taxCents,
+      avg((e) => e.totals.taxCents),
+    ),
+    deliveryFeeCents: compareFigure(
+      nowExtras.deliveryFeeCents,
+      avg((e) => e.extras.deliveryFeeCents),
+    ),
+    orders: compareCountTenths(
+      now.orders,
+      tenths((e) => e.totals.orders),
+    ),
+    averageTicketCents: compareFigure(
+      average,
+      ratio(
+        sum((e) => e.totals.netCents),
+        1,
+      ),
+    ),
+    itemsPerOrderHundredths: compareFigure(
+      perOrder,
+      ratio(
+        sum((e) => e.extras.items),
+        100,
+      ),
+    ),
+    refundCents: compareFigure(
+      now.refundCents ?? 0,
+      avg((e) => e.totals.refundCents ?? 0),
+    ),
+    refundCount: compareCountTenths(
+      now.refundCount ?? 0,
+      tenths((e) => e.totals.refundCount ?? 0),
+    ),
+    netAfterRefundsCents: compareFigure(
+      now.netAfterRefundsCents ?? now.netCents,
+      avg((e) => e.totals.netAfterRefundsCents ?? e.totals.netCents),
     ),
   };
 }
@@ -735,10 +843,6 @@ function share(part: number, whole: number): number {
 
 function n(v: string | number | null | undefined): number {
   return Number(v ?? 0);
-}
-
-function addDays(date: string, days: number): string {
-  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 }
 
 /** a / b rounded half away from zero, in integers (b > 0), as the sales report rounds. */

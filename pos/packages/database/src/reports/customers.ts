@@ -8,6 +8,7 @@ import {
   type CustomersReportQuery,
 } from '@cassidys/contracts';
 import type { Db } from '../db';
+import { countedOrderAnyDay } from './counted';
 import type { Database } from '../schema';
 import { compareCustomers, previousRangeOf } from './compare';
 
@@ -67,9 +68,7 @@ export class CustomersReportStore {
         AND NOT EXISTS (
           SELECT 1 FROM privacy_erasures e
           WHERE e.location_id = o.location_id AND e.customer_id = k.id)
-      WHERE o.location_id = ${locationId}
-        AND o.business_date IS NOT NULL
-        AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')`;
+      WHERE ${countedOrderAnyDay('o', locationId)}`;
 
     const [split] = (
       await sql<{

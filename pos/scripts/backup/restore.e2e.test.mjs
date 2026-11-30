@@ -243,6 +243,8 @@ test(
       // (its down() is built from parts that downSql cannot read). 2026112402's down() puts
       // back the payment checks and functions; then the credit ledger of 2026112401, which has
       // no down() on purpose (credit is never dropped by a rollback), is removed by hand here.
+      // ADR-0020's ProfitPlus usage table (2026112901): an old hub has none.
+      await q(old, 'drop table usage_actuals');
       await q(old, downSql('2026112402_customer_credit_tender'));
       await q(
         old,

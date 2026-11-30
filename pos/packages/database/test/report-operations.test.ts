@@ -397,6 +397,7 @@ describe.skipIf(!base)('operations report (wave 10)', () => {
         cancelledCount: 1,
         cancelledCents: 500,
         noSaleCount: 1,
+        netAfterRefundsCents: 5100,
       },
       {
         ...zero,
@@ -414,6 +415,8 @@ describe.skipIf(!base)('operations report (wave 10)', () => {
         undoneCents: 3000,
         refundCount: 2,
         refundCents: 700,
+        // Wave R1: his $30.00 of orders less the $7.00 he refunded.
+        netAfterRefundsCents: 2300,
       },
       {
         ...zero,
@@ -423,6 +426,7 @@ describe.skipIf(!base)('operations report (wave 10)', () => {
         orders: 1,
         netCents: 1200,
         averageCents: 1200,
+        netAfterRefundsCents: 1200,
       },
     ]);
     expect(r.employeeTotals).toEqual({
@@ -438,6 +442,8 @@ describe.skipIf(!base)('operations report (wave 10)', () => {
       refundCount: 2,
       refundCents: 700,
       noSaleCount: 1,
+      // Wave R1: $93.00 less the $7.00 refunded, the sales report's net after refunds.
+      netAfterRefundsCents: 8600,
     });
     expect(r.cancellations).toEqual({
       count: 2,

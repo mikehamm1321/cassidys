@@ -114,6 +114,7 @@ export class SettlementStore {
     return this.db
       .transaction()
       .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
       .execute(async (trx) => {
         const now = this.clock.now();
         if (date > (await this.today(trx, locationId, now)))
@@ -127,6 +128,7 @@ export class SettlementStore {
     return this.db
       .transaction()
       .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
       .execute(async (trx) => {
         const now = this.clock.now(),
           today = await this.today(trx, locationId, now);

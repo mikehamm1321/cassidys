@@ -5,6 +5,13 @@ import {
   CUSTOMER_MESSAGES_SETTINGS_KEY,
   CustomerMessageSettingsSchema,
   DEFAULT_CUSTOMER_MESSAGE_SETTINGS,
+  DEFAULT_REPORT_DAYPARTS,
+  DEFAULT_REPORT_TARGETS,
+  LateDeliveryMinutesSchema,
+  REPORT_DAYPARTS_SETTING,
+  REPORT_TARGETS_SETTING,
+  ReportDaypartsSettingsSchema,
+  ReportTargetsSettingsSchema,
   DEFAULT_STAFFING_SETTINGS,
   RouteSuggestionSettingsSchema,
   STAFFING_SETTINGS_KEY,
@@ -13,12 +20,16 @@ import {
   type AutoDispatchSettings,
   type CustomerMessageSettings,
   type OrderTextsSetting,
+  type ReportDaypartsSettings,
+  type ReportTargetsSetting,
   type RouteSuggestionSettings,
   type RouteSuggestionsSetting,
   type StaffingSetting,
   type StaffingSettings,
 } from '@cassidys/contracts';
 import type { Db } from './db';
+import { daypartStarts } from './reports/summary';
+import { laborTargetBps } from './reports/labor-detail';
 
 /** The key in `locations.settings` that holds the route suggestion setting (M5-T13). */
 export const ROUTE_SUGGESTIONS_KEY = 'routeSuggestions';
@@ -54,6 +65,8 @@ export const STORE_SETTING_KEYS = {
   autoDispatch: AUTO_DISPATCH_KEY,
   staffing: STAFFING_SETTINGS_KEY,
   orderTexts: CUSTOMER_MESSAGES_SETTINGS_KEY,
+  // RPT-O: its own route; its revision covers this key and `reportDayparts` together.
+  reportTargets: REPORT_TARGETS_SETTING,
 } as const;
 export type StoreSettingSection = keyof typeof STORE_SETTING_KEYS;
 
@@ -299,6 +312,85 @@ export class StoreSettingsStore {
   }
 
   /**
+   * RPT-O: the report targets section (`reportTargets` and `reportDayparts`), as the reports
+   * read it. The person's right to change the labor target is the route's to add.
+   */
+  async readReportTargets(locationId: string): Promise<StoredReportTargets> {
+    const row = await this.db
+      .selectFrom('locations')
+      .select(['settings', 'business_day_cutoff'])
+      .where('id', '=', locationId)
+      .executeTakeFirstOrThrow();
+    return reportTargetsFrom(row.settings, row.business_day_cutoff);
+  }
+
+  /**
+   * RPT-O: save the report targets and the daypart starts together, under the row lock and
+   * with one audit entry (before and after of both keys). Refused, before anything is written:
+   * a stale revision (`SettingsChangedError`), a labor target changed without the owner's
+   * right (`LaborTargetOwnerOnlyError`), daypart starts that do not follow one another from
+   * the cutoff (`ReportDaypartsOrderError`, the rule the summary reads them with). Saving
+   * what is already saved changes nothing and is not logged again.
+   */
+  async saveReportTargets(
+    locationId: string,
+    next: StoredReportTargets['value'],
+    actor: StoreSettingsActor,
+    now: Date,
+    options: { mayChangeLaborTarget: boolean } & StoreSettingsSaveOptions,
+  ): Promise<StoredReportTargets> {
+    const targets = ReportTargetsSettingsSchema.parse({
+      laborTargetBps: next.laborTargetBps,
+      lateDeliveryMinutes: next.lateDeliveryMinutes,
+    });
+    const dayparts = ReportDaypartsSettingsSchema.parse(next.dayparts);
+    return this.db.transaction().execute(async (trx) => {
+      const row = await trx
+        .selectFrom('locations')
+        .select(['settings', 'business_day_cutoff'])
+        .where('id', '=', locationId)
+        .forNoKeyUpdate()
+        .executeTakeFirstOrThrow();
+      const current = reportTargetsFrom(row.settings, row.business_day_cutoff);
+      if (options.expectedRevision !== undefined && current.revision !== options.expectedRevision)
+        throw new SettingsChangedError('reportTargets', current.revision);
+      if (!options.mayChangeLaborTarget && targets.laborTargetBps !== current.value.laborTargetBps)
+        throw new LaborTargetOwnerOnlyError();
+      if (!daypartsFollow(dayparts, row.business_day_cutoff)) throw new ReportDaypartsOrderError();
+      const before = {
+        [REPORT_TARGETS_SETTING]: row.settings[REPORT_TARGETS_SETTING] ?? null,
+        [REPORT_DAYPARTS_SETTING]: row.settings[REPORT_DAYPARTS_SETTING] ?? null,
+      };
+      const after = { [REPORT_TARGETS_SETTING]: targets, [REPORT_DAYPARTS_SETTING]: dayparts };
+      if (canonical(before) === canonical(after)) return current;
+      const updated = await trx
+        .updateTable('locations')
+        // Only these two keys: every other key stays exactly as it was.
+        .set({ settings: sql`settings || ${JSON.stringify(after)}::jsonb`, updated_at: now })
+        .where('id', '=', locationId)
+        .returning(['settings', 'business_day_cutoff'])
+        .executeTakeFirstOrThrow();
+      await trx
+        .insertInto('audit_logs')
+        .values({
+          id: actor.auditId,
+          location_id: locationId,
+          occurred_at: now,
+          actor_employee_id: actor.employeeId,
+          device_id: actor.deviceId,
+          action: 'REPORT_TARGETS_SETTINGS_CHANGED',
+          target_type: 'location',
+          target_id: locationId,
+          reason: null,
+          details: JSON.stringify({ before, after }),
+          request_id: actor.requestId,
+        })
+        .execute();
+      return reportTargetsFrom(updated.settings, updated.business_day_cutoff);
+    });
+  }
+
+  /**
    * Write one key (the merge in `set`, which touches only `key`) under the row lock, and
    * put the change on the audit log with before and after. Saving what is already saved
    * changes nothing and is not logged again.
@@ -373,4 +465,110 @@ function canonical(value: unknown): string {
         )
       : v,
   );
+}
+
+// ---- RPT-O (2026-11-29): report targets ---------------------------------------------------
+
+/** The report targets section as stored; the route adds who may change the labor target. */
+export type StoredReportTargets = Omit<ReportTargetsSetting, 'canChangeLaborTarget'>;
+
+/** Refused: the labor target changed by someone without the owner's pay right (Q-45). */
+export class LaborTargetOwnerOnlyError extends Error {
+  override readonly name = 'LaborTargetOwnerOnlyError';
+  constructor() {
+    super('Only the owner can change the labor target');
+  }
+}
+
+/** Refused: daypart starts that do not follow one another from the business-day cutoff. */
+export class ReportDaypartsOrderError extends Error {
+  override readonly name = 'ReportDaypartsOrderError';
+  constructor() {
+    super('The parts of the day must start one after another from the start of the business day');
+  }
+}
+
+/**
+ * `settings.reportTargets.lateDeliveryMinutes` when it is a whole 10–180, else 45 (Q-130).
+ * Read field by field, as `laborTargetBps` reads the labor target.
+ */
+export function lateDeliveryMinutes(settings: unknown): number {
+  const targets =
+    typeof settings === 'object' && settings !== null
+      ? (settings as Record<string, unknown>)[REPORT_TARGETS_SETTING]
+      : undefined;
+  const value =
+    typeof targets === 'object' && targets !== null
+      ? (targets as Record<string, unknown>)['lateDeliveryMinutes']
+      : undefined;
+  const parsed = LateDeliveryMinutesSchema.safeParse(value);
+  return parsed.success ? parsed.data : DEFAULT_REPORT_TARGETS.lateDeliveryMinutes;
+}
+
+/** "HH:MM" (or "HH:MM:SS") as minutes of the day. */
+function minutesOf(time: string): number {
+  const [h, m] = time.slice(0, 5).split(':');
+  return Number(h) * 60 + Number(m);
+}
+
+/** Whether the summary would use these starts (its rule), rather than fall back to the defaults. */
+function daypartsFollow(dayparts: ReportDaypartsSettings, cutoff: string): boolean {
+  const parts = daypartStarts(dayparts, minutesOf(cutoff));
+  const wanted = [dayparts.lunch, dayparts.afternoon, dayparts.dinner, dayparts.late];
+  return wanted.every((t, i) => parts[i + 1]?.start === minutesOf(t));
+}
+
+/** Minutes of the day as "HH:MM". */
+function clockOf(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+/**
+ * The report targets section from a location's settings, as the reports read it: each target
+ * field on its own (`laborTargetBps`, `lateDeliveryMinutes`: a missing or bad field is its
+ * default), and the dayparts as the summary reads them (`daypartStarts`: starts that do not
+ * follow one another from the cutoff are the defaults). SAVED when something is stored and
+ * all of it passed; UNREADABLE when anything stored under either key did not; DEFAULT when
+ * neither key is stored. The revision covers both keys.
+ */
+export function reportTargetsFrom(
+  settings: Record<string, unknown>,
+  cutoff: string,
+): StoredReportTargets {
+  const storedTargets = settings[REPORT_TARGETS_SETTING];
+  const storedDayparts = settings[REPORT_DAYPARTS_SETTING];
+  const revision = settingRevision(
+    {
+      section: {
+        [REPORT_TARGETS_SETTING]: storedTargets ?? null,
+        [REPORT_DAYPARTS_SETTING]: storedDayparts ?? null,
+      },
+    },
+    'section',
+  );
+  const has = (v: unknown) => v !== undefined && v !== null;
+  const targetsOk =
+    !has(storedTargets) || ReportTargetsSettingsSchema.partial().safeParse(storedTargets).success;
+  const parsedDayparts = ReportDaypartsSettingsSchema.safeParse(storedDayparts);
+  const daypartsOk =
+    !has(storedDayparts) || (parsedDayparts.success && daypartsFollow(parsedDayparts.data, cutoff));
+  const parts = daypartStarts(storedDayparts, minutesOf(cutoff));
+  const start = (i: number) => clockOf(parts[i]?.start ?? 0);
+  const dayparts: ReportDaypartsSettings = has(storedDayparts)
+    ? { lunch: start(1), afternoon: start(2), dinner: start(3), late: start(4) }
+    : { ...DEFAULT_REPORT_DAYPARTS };
+  return {
+    source:
+      !has(storedTargets) && !has(storedDayparts)
+        ? 'DEFAULT'
+        : targetsOk && daypartsOk
+          ? 'SAVED'
+          : 'UNREADABLE',
+    revision,
+    value: {
+      laborTargetBps: laborTargetBps(settings),
+      lateDeliveryMinutes: lateDeliveryMinutes(settings),
+      dayparts,
+    },
+  };
 }

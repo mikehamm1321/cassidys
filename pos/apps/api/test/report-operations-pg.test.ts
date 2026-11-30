@@ -161,7 +161,9 @@ describe.skipIf(!base)('operations report route (wave 10)', () => {
     const lines = employees.body.split('\r\n');
     expect(lines[0]).toBe(
       'Employee,Orders,Net,Average ticket,Discounts,Discounts given,Cancelled,' +
-        'Cancelled amount,Payments undone,Undone amount,Refunds,Refunded,No Sale',
+        'Cancelled amount,Payments undone,Undone amount,Refunds,Refunded,No Sale,' +
+        // Wave R1: appended.
+        'Net after refunds',
     );
     expect(lines.slice(1, -1).map((l) => l.split(',').slice(0, 3))).toEqual(
       r.employees.map((e) => [e.name, String(e.orders), (e.netCents / 100).toFixed(2)]),

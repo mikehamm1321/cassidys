@@ -1,10 +1,9 @@
 import { useEffect, useState, type RefObject } from 'react';
 
 /**
- * "Jump to" for the long Reports view: one link per panel on the page, found from the
- * panels' own headings (every panel is a section labelled by an h3 with an id), so a new
- * report section appears here without being listed anywhere. It stays at the top of the
- * view while the page scrolls.
+ * "Jump to" at the top of a Reports tab that has three or more panels: one link per panel,
+ * found from the panels' own headings (every panel is a section labelled by an h3 with an
+ * id), so a new report section appears here without being listed anywhere.
  */
 export function JumpNav({ within }: { within: RefObject<HTMLElement | null> }) {
   const [links, setLinks] = useState<{ id: string; label: string }[]>([]);
@@ -31,7 +30,7 @@ export function JumpNav({ within }: { within: RefObject<HTMLElement | null> }) {
       observer.disconnect();
     };
   }, [within]);
-  if (links.length < 4) return null;
+  if (links.length < 3) return null;
   return (
     <nav className="reports-jump" aria-label="Jump to a report">
       {links.map((l) => (

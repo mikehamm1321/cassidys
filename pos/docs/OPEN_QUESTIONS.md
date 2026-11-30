@@ -1970,3 +1970,45 @@ the order note?
 **The owner's note 1.** When a topping that was on the whole pizza is taken off one half, the
 builder says "Only the left half changed; Pepperoni stays on the right half." Staff-facing
 words written by the lead; his to change.
+
+## Q-127 to Q-130 — Reporting audit questions (answered 2026-11-29)
+From `docs/audits/REPORTING_AUDIT_2026-11-29.md` (asked there as R-Q1 to R-Q4). The owner wrote
+his answers into that file on 2026-11-29.
+
+- **Q-127 (R-Q1), ingredient variance.** Should the POS show theoretical ounces used from the
+  recipe weights? **Answer: "yes we want variance analysis in tandem with profitplus."** See
+  ADR-0020: theoretical usage in the POS, actual usage brought in from ProfitPlus, variance
+  between them. The import's CSV columns are a default until a ProfitPlus file is seen.
+- **Q-128 (R-Q2), refunds on the sales reports.** **Answer: on the day the refund was given**,
+  as the daily close does.
+- **Q-129 (R-Q3), labor target.** **Answer: 26%.** It is a setting, default 26%.
+- **Q-130 (R-Q4), late delivery.** **Answer: over 45 minutes** door to door (from sent to the
+  kitchen to delivered). It is a setting, default 45 minutes. The promised-time figures stay on
+  the Deliveries panel as a second measure.
+
+## Q-131 to Q-137 — Reporting wave defaults (2026-11-29, decided by the lead; the owner may overturn)
+Built while carrying out the reporting plan ("orchestrate agents and go"). Each default is
+what is built now.
+
+- **Q-131, an order cancelled after the sale on a later business day.** The daily close keeps
+  the sale on its own day and shows the cancel as a change on the cancel day; the sales reports
+  read orders as they are now, so they drop the sale from its own day. Over a range covering both
+  days the totals agree. **Default:** reports unchanged (earlier figures don't move). It can only
+  happen while the first day is still open (a closed day refuses the cancel). The same is true
+  of any later change to an earlier day's order (for example a payment undone and a discount
+  added the next day): the reports show the order at its new amounts on its own day, while the
+  close keeps the day as it stood. Over a range holding both days the figures agree.
+- **Q-132, one food under two ingredient keys** (bacon / pc_bacon, ham / sandwich add ham,
+  pepperoni / sandwich add pepperoni) in the usage report. **Default:** listed apart, not merged.
+- **Q-133, food made and then cancelled** (cancelled after the kitchen had it). **Default:** not
+  in theoretical usage, so it shows up as variance against ProfitPlus; not listed as waste.
+- **Q-134, costs with more than two decimals** in a ProfitPlus usage file (such as $0.215 an
+  ounce). **Default:** refused with a message; give the cost per pound instead.
+- **Q-135, refused time-punch edits.** The hub stores only edits a manager made; nothing records
+  a refused request. **Default:** the edits report lists made edits only.
+- **Q-136, meal breaks on planned shifts.** Planned shifts carry no meal deduction, so planned
+  against worked runs about 30 minutes long on long shifts and projected overtime errs high.
+  **Default:** as is, noted on the screen.
+- **Q-137, "Above usual" for someone with few orders.** The shop's usual rate counts only
+  people with 20 or more orders in the dates, but anyone can be marked above it with 3 or more
+  events. **Default:** marked; the row shows their order count.
