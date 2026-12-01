@@ -21,10 +21,11 @@ describe.skipIf(!base)('the usage actuals migration (2026112901, ADR-0020)', () 
       expect(await table(db)).toBe('1');
       // The migrations after this one first (empty, so they roll back), so this is the last.
       const later = ['2026120101_business_day_tills'];
-      const toThis = async () =>
+      const toThis = async () => {
         expect(
           (await createMigrator(db).migrateTo('2026112901_usage_actuals')).error,
         ).toBeUndefined();
+      };
       await toThis();
 
       // Empty: the rollback removes the table, and it comes back on the next migration.
