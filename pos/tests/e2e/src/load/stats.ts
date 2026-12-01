@@ -76,6 +76,7 @@ export function verdicts(phase: PhaseResult): MetricVerdict[] {
  * these, so they are recorded without a pass line.
  */
 export const UNTARGETED = {
+  printHeld: 'Ticket held while the printer was off (printer back to printer)',
   payment: 'Payment record (POST /v1/tenders)',
   kitchen: 'Kitchen screen read (GET /v1/kitchen/tickets)',
   openOrders: 'Open-orders list (GET /v1/orders)',
@@ -94,6 +95,46 @@ export const BASELINE_2026_11_09: Partial<
   update: { p50: 22, p95: 24, max: 48 },
   print: { p50: 151, p95: 273, max: 287 },
 };
+
+/**
+ * The spooler's longest wait between two tries of a ticket the printer refused
+ * (RETRY_MAX_DELAY_MS in services/hardware/src/spooler.ts), on the shop clock, plus a few
+ * seconds for the tickets queued behind it to go out one at a time.
+ */
+export const HELD_PRINT_LIMIT_MS = 60_000 + 5_000;
+
+/**
+ * Print timing from the hub's print jobs (each printed on its first try), stamped on the shop
+ * clock and divided by `factor` back to wall time. A ticket made while the printer was off
+ * cannot print until it is back (A3-06: it waits in the queue, untried, behind the one being
+ * retried), so its time from job to printer is how long the fault lasted, not dispatch: it is
+ * timed from the printer coming back instead (`held`), and `late` lists any that took longer
+ * than HELD_PRINT_LIMIT_MS of shop time after that. Every other ticket is a dispatch sample.
+ */
+export function printSamples(
+  jobs: readonly { createdAt: Date; sentAt: Date }[],
+  outages: readonly { from: Date; to: Date }[],
+  factor: number,
+): { dispatch: number[]; held: number[]; late: string[] } {
+  const dispatch: number[] = [];
+  const held: number[] = [];
+  const late: string[] = [];
+  for (const j of jobs) {
+    const made = j.createdAt.getTime();
+    const out = outages.find((o) => made >= o.from.getTime() && made < o.to.getTime());
+    if (out === undefined) {
+      dispatch.push((j.sentAt.getTime() - made) / factor);
+      continue;
+    }
+    const after = j.sentAt.getTime() - out.to.getTime();
+    held.push(after / factor);
+    if (after > HELD_PRINT_LIMIT_MS)
+      late.push(
+        `job made ${j.createdAt.toISOString()} printed ${String(after / 1000)} s (shop) after the printer was back`,
+      );
+  }
+  return { dispatch, held, late };
+}
 
 export interface MeasureRow {
   metric: string;

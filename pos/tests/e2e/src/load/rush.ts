@@ -157,7 +157,13 @@ export class Ledger {
     cashCaptures: 0,
     planned: 0,
   };
-  readonly print = { retried: 0, checked: 0 };
+  readonly print = {
+    retried: 0,
+    checked: 0,
+    /** When the printer was switched off and back on, on the shop clock (stats.printSamples). */
+    outages: [] as { from: Date; to: Date }[],
+    offAt: undefined as Date | undefined,
+  };
   readonly overrides: Record<string, number> = {};
   readonly web: string[] = [];
   readonly ai: string[] = [];
@@ -731,7 +737,11 @@ export async function staffOrder(ctx: RushContext, o: OrderScript): Promise<void
     record.fired = order.fulfillmentStatus === 'IN_PRODUCTION';
   }
 
-  // Paid at the counter, then cancelled by the manager, and the money handed back.
+  // Paid at the counter, then cancelled by the manager, and the money handed back. Owner's
+  // note 5 (2026-11-25, Q-113 to Q-126): an order cancelled before it left the shop has its
+  // counter Cash and Credit records taken back by the hub itself, as money given back, right
+  // after the cancel. The runner checks that it happened (the payment is undone, for its whole
+  // amount) and that undoing it again by hand is refused, so the cash goes back once.
   if (o.specials.includes('CANCEL_AFTER_PAY')) {
     await shopMinutes(ctx, 1);
     order = await getOrder(ctx, id);
@@ -742,24 +752,36 @@ export async function staffOrder(ctx: RushContext, o: OrderScript): Promise<void
     });
     const fact = ctx.ledger.tenders.find((t) => t.orderId === id);
     if (cancelled.status === 200 && fact) {
-      const undone = await api.call<{ amountCents: number }>(office, 'POST', '/tenders/undo', {
-        body: {
-          paymentId: fact.paymentId,
-          orderId: id,
-          expectedRevision: cancelled.body.revision,
-          reason: 'MONEY_RETURNED',
-          note: 'Cash handed back',
-        },
-        expect: [201],
-      });
-      if (undone.status === 201)
+      const after = await tenders(ctx, office, id);
+      const payment = after.payments.find((p) => p.paymentId === fact.paymentId);
+      if (payment?.undone !== true || payment.amountCents !== fact.amountCents)
+        problem(
+          ctx,
+          `cancelled order ${id}: its ${fact.tender} payment was not taken back by the hub (note 5)`,
+        );
+      else
         ctx.ledger.undos.push({
           orderId: id,
           paymentId: fact.paymentId,
           tender: fact.tender,
-          amountCents: undone.body.amountCents,
+          amountCents: payment.amountCents,
           reason: 'MONEY_RETURNED',
         });
+      const again = await api.call(office, 'POST', '/tenders/undo', {
+        body: {
+          paymentId: fact.paymentId,
+          orderId: id,
+          expectedRevision: after.orderRevision,
+          reason: 'MONEY_RETURNED',
+          note: 'Cash handed back',
+        },
+        expect: [409],
+      });
+      if (again.body.error?.code !== 'TENDER_ALREADY_UNDONE')
+        problem(
+          ctx,
+          `cancelled order ${id}: a second undo answered ${String(again.status)} ${again.body.error?.code ?? ''}, not TENDER_ALREADY_UNDONE`,
+        );
     }
     record.done = (await getOrder(ctx, id)).fulfillmentStatus === 'CANCELLED';
     return;
@@ -779,21 +801,41 @@ export async function staffOrder(ctx: RushContext, o: OrderScript): Promise<void
     }
     return;
   }
-  // A line added once the kitchen has the order needs a manager (owner, Q-73), then the
-  // kitchen gets a changed ticket it must read before bumping.
+  // A sent order changed (Q-73), then the kitchen gets a changed ticket it must read before
+  // bumping. Owner's note 11 (2026-11-25): while no payment is recorded on the order the
+  // cashier changes it alone; once one is, a line change needs a manager. Which one is the
+  // plan's (paid when ordered or not), so a hub that asked for the wrong one fails the run.
+  // Unpaid: a garlic bread is added. Paid: the hub refuses any change to the total of an order
+  // with a payment on it until the payment is adjusted (ORDER_PAYMENT_ADJUSTMENT_REQUIRED,
+  // packages/database/src/orders/store.ts), so the paid one gets a cook's note on a line.
   if (o.specials.includes('EDIT_AFTER_SEND')) {
     await shopMinutes(ctx, 1.5);
     order = await getOrder(ctx, id, s);
-    const events = [{ type: 'LineAdded', line: line('GARLIC_BREAD', 'added1') }];
-    const refused = await revise(ctx, s, order, events, { expect: [403] });
-    const overrideId = await managerApproval(
-      ctx,
-      s,
-      'ORDER_EDIT_SENT',
-      refused,
-      'Add to a sent order',
-    );
-    if (overrideId !== undefined) await revise(ctx, s, order, events, { overrideId });
+    if (o.payWhen === 'LATER')
+      await revise(ctx, s, order, [{ type: 'LineAdded', line: line('GARLIC_BREAD', 'added1') }]);
+    else {
+      // A line of its own (not one of a lunch special's items), as a cashier would pick.
+      const first = order.cart.lines.find((l) => l.combo === undefined);
+      if (!first) problem(ctx, `order ${id} has no line to change`);
+      else {
+        const events = [
+          {
+            type: 'LineChanged',
+            lineId: first.lineId,
+            line: { ...first, note: 'Well done' },
+          },
+        ];
+        const refused = await revise(ctx, s, order, events, { expect: [403] });
+        const overrideId = await managerApproval(
+          ctx,
+          s,
+          'ORDER_EDIT_SENT',
+          refused,
+          'Change a sent order',
+        );
+        if (overrideId !== undefined) await revise(ctx, s, order, events, { overrideId });
+      }
+    }
   }
   if (o.specials.includes('VOID_AFTER_SEND')) {
     await shopMinutes(ctx, 1);
@@ -1273,13 +1315,19 @@ export async function faults(ctx: RushContext): Promise<void> {
     {
       at: f.printerDown[0],
       label: 'printer off',
-      run: () => Promise.resolve(void (ctx.printer.up = false)),
+      run: () => {
+        ctx.printer.up = false;
+        ctx.ledger.print.offAt = ctx.clock.now();
+        return Promise.resolve();
+      },
     },
     {
       at: f.printerDown[1],
       label: 'printer back',
       run: async () => {
         ctx.printer.up = true;
+        const from = ctx.ledger.print.offAt;
+        if (from !== undefined) ctx.ledger.print.outages.push({ from, to: ctx.clock.now() });
         await shopMinutes(ctx, 0.5);
         await retryFailedPrints(ctx);
       },

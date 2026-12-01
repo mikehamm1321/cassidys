@@ -36,6 +36,11 @@ describe('the Friday-rush plan', () => {
       expect(counts['lunch special']).toBe(LUNCH_ORDERS);
       expect(counts['coupon']).toBe(COUPON_ORDERS);
       expect(counts['half-and-half pizza']).toBeGreaterThan(10);
+      // Note 11 (owner, 2026-11-25): a line added to a sent order needs no manager while it
+      // is unpaid and a manager once a payment is on it; the rush plays both.
+      const paidEdits = counts['special EDIT_AFTER_SEND paid first'] ?? 0;
+      expect(paidEdits).toBeGreaterThan(0);
+      expect(paidEdits).toBeLessThan(SPECIAL_COUNTS.EDIT_AFTER_SEND ?? 0);
     }
   });
 

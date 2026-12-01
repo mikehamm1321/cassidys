@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   integrityProblems,
   percentile,
+  printSamples,
   reportMarkdown,
   verdicts,
   type PhaseResult,
@@ -73,5 +74,26 @@ describe('load test numbers (M10-T06)', () => {
     });
     expect(passing).toContain('## Peak: PASS');
     expect(passing).toContain('- a note');
+  });
+
+  it('times a ticket the printer could take from its job, and one held by the printer being off from the printer coming back', () => {
+    const at = (s: number) => new Date(Date.UTC(2026, 11, 4, 23, 50, s));
+    // The printer is off from 10 s to 70 s (shop time); the clock runs 15 times the wall.
+    const off = { from: at(10), to: at(70) };
+    const jobs = [
+      { createdAt: at(0), sentAt: at(3) }, // printed before: 3 s shop = 200 ms wall
+      { createdAt: at(20), sentAt: at(100) }, // held: 30 s after the printer was back
+      { createdAt: at(69), sentAt: at(101) }, // held: 31 s after
+      { createdAt: at(71), sentAt: at(101) }, // made after it was back: waited 30 s shop
+    ];
+    const out = printSamples(jobs, [off], 15);
+    expect(out.dispatch).toEqual([200, 2000]);
+    expect(out.held).toEqual([2000, 31000 / 15]);
+    // Held for longer than the spooler's longest retry wait (60 s) plus 5 s after it was back.
+    expect(out.late).toEqual([]);
+    const slow = printSamples([{ createdAt: at(20), sentAt: at(136) }], [off], 15);
+    expect(slow.late).toHaveLength(1);
+    // No outage: every job is a dispatch sample.
+    expect(printSamples(jobs, [], 15).dispatch).toHaveLength(4);
   });
 });

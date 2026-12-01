@@ -47,7 +47,13 @@ import {
 } from './rush';
 import { seedShop, PEOPLE, type DeviceName, type Person, type SeededShop } from './seed';
 import { SimClock } from './sim-clock';
-import { measureRows, measureTable, type MeasureRow } from './stats';
+import {
+  HELD_PRINT_LIMIT_MS,
+  measureRows,
+  measureTable,
+  printSamples,
+  type MeasureRow,
+} from './stats';
 import {
   marginChecks,
   parseSupportMode,
@@ -190,9 +196,13 @@ async function collectFacts(
   const tickets = await db
     .selectFrom('production_tickets as t')
     .innerJoin('kitchen_stations as s', 's.id', 't.station_id')
-    .select(['t.id', 't.order_id', 't.station_id', 't.purpose', 's.mode'])
+    .select(['t.id', 't.order_id', 't.station_id', 't.purpose', 't.kind', 's.mode'])
     .where('t.location_id', '=', loc)
     .execute();
+  // Owner's note 4: whether this shop prints a cancel's tickets (off unless turned on).
+  const cancelTickets = await sql<{ on: boolean }>`
+    SELECT coalesce((settings->>'cancelTickets')::boolean, false) AS on
+    FROM locations WHERE id = ${loc}`.execute(db);
   const jobs = await db
     .selectFrom('print_jobs')
     .select(['id', 'ticket_id', 'status', 'checked_outcome', 'reprint_of'])
@@ -294,6 +304,7 @@ async function collectFacts(
       orderId: t.order_id,
       stationId: t.station_id,
       purpose: t.purpose,
+      kind: t.kind,
       stationMode: t.mode,
       jobs: jobs
         .filter((j) => j.ticket_id === t.id)
@@ -304,6 +315,7 @@ async function collectFacts(
           reprintOf: j.reprint_of,
         })),
     })),
+    cancelTicketsPrint: cancelTickets.rows[0]?.on === true,
     firedOrderIds: fired.map((f) => f.order_id),
     kitchenOrderIds: kitchenOrders.rows.map((k) => k.order_id),
     stationsPerFire: 2,
@@ -664,7 +676,8 @@ async function main(): Promise<number> {
     });
     const hubMemory = await hub.memory();
     // Print dispatch as on 2026-11-09 (job queued to printer has it), for jobs that printed on
-    // the first try; stamped on the shop clock, so divided by its factor back to wall time.
+    // the first try; stamped on the shop clock, so divided by its factor back to wall time. A
+    // ticket made while the printer was off is timed from its coming back (R-129, printSamples).
     const printed = await db
       .selectFrom('print_jobs')
       .select(['created_at', 'sent_at'])
@@ -673,9 +686,15 @@ async function main(): Promise<number> {
       .where('attempts', '=', 1)
       .where('reprint_of', 'is', null)
       .execute();
-    rec.samples['print'] = printed.flatMap((j) =>
-      j.sent_at === null ? [] : [(j.sent_at.getTime() - j.created_at.getTime()) / factor],
+    const printTimes = printSamples(
+      printed.flatMap((j) =>
+        j.sent_at === null ? [] : [{ createdAt: j.created_at, sentAt: j.sent_at }],
+      ),
+      ledger.print.outages,
+      factor,
     );
+    rec.samples['print'] = printTimes.dispatch;
+    rec.samples['printHeld'] = printTimes.held;
     const facts = await collectFacts(db, api, ctx, shop, review.body, {
       status: first.status,
       replaySame: replay.status === 201 && replay.body.id === first.body.id,
@@ -726,6 +745,14 @@ async function main(): Promise<number> {
       problems: ledger.problems,
     };
     const checks = checkBooks(facts, runner);
+    checks.push({
+      name: `Tickets made while the printer was off reach it within ${String(HELD_PRINT_LIMIT_MS / 1000)} s (shop) of its coming back`,
+      pass: ledger.print.outages.length > 0 && printTimes.late.length === 0,
+      detail:
+        printTimes.late.length > 0
+          ? `${String(printTimes.late.length)}: ${printTimes.late.slice(0, 10).join('; ')}`
+          : `${String(printTimes.held.length)} held over ${String(ledger.print.outages.length)} outage(s)`,
+    });
     const rows = measureRows(rec.samples);
     const perfPass = rows.every((r) => r.pass !== false);
     let supportSummary: ReturnType<typeof summarize> | undefined;
