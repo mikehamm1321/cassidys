@@ -83,6 +83,8 @@ export interface PrintTicket {
   stationId: string;
   /** PRODUCTION, or a scheduled order's paper (SCHEDULED_PAPER) or wall ticket (ADVANCE_NOTICE). */
   purpose: string;
+  /** ORIGINAL, MODIFIED or CANCELLED (the ticket a cancel leaves). */
+  kind: string;
   stationMode: string;
   jobs: { id: string; status: string; checkedOutcome: string | null; reprintOf: string | null }[];
 }
@@ -106,6 +108,11 @@ export interface HubFacts {
   payments: HubPayment[];
   journal: { transactions: number; unbalanced: number; totalCents: number };
   tickets: PrintTicket[];
+  /**
+   * Owner's note 4 (2026-11-25): a cancel prints nothing unless the shop turned cancel tickets
+   * on (`locations.settings.cancelTickets`); its CANCELLED ticket is kept with no print job.
+   */
+  cancelTicketsPrint: boolean;
   firedOrderIds: string[];
   /** Orders with something for the kitchen to make now (Q-78: not only drinks, salads, sides). */
   kitchenOrderIds: string[];
@@ -569,13 +576,18 @@ export function checkBooks(h: HubFacts, r: RunnerFacts): Check[] {
   // Printing: every fired ticket printed once, or explicitly failed or uncertain and checked.
   // A scheduled order's paper is its SCHEDULED_PAPER ticket; its kitchen ticket at the time
   // it is made prints nothing more ("one original paper ticket per routed paper station",
-  // docs/specifications/SCHEDULED_ORDERS.md).
+  // docs/specifications/SCHEDULED_ORDERS.md). A cancel's ticket prints only when the shop
+  // turned cancel tickets on (owner's note 4).
   const paper = h.tickets.filter((t) => t.stationMode === 'PAPER');
   const scheduledPaper = new Set(
     paper.filter((t) => t.purpose === 'SCHEDULED_PAPER').map((t) => `${t.orderId}/${t.stationId}`),
   );
   const printProblems = paper.flatMap((t) => {
     const originals = t.jobs.filter((j) => j.reprintOf === null);
+    if (t.kind === 'CANCELLED' && !h.cancelTicketsPrint)
+      return originals.length === 0
+        ? []
+        : [`ticket ${t.ticketId} (CANCELLED) printed: a cancel prints nothing (note 4)`];
     if (t.purpose === 'PRODUCTION' && scheduledPaper.has(`${t.orderId}/${t.stationId}`))
       return originals.length === 0
         ? []

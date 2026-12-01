@@ -9,6 +9,96 @@ Run 2026-11-15 at commit `e84ea54` plus the uncommitted load-test rewrite (worke
 are measured, from `logs/load-report-<seed>.json`. Previous report: 2026-11-09, 147 pickup-only
 orders (`git show e84ea54:docs/audits/LOAD_TEST_REPORT.md`).
 
+## Update, 2026-11-29: the gate failed on `main` and passes again (R-129)
+
+**Measured on the development PC above** (AMD Ryzen 7 7700X, 16 threads, 31 GB, Windows 11
+Home, PostgreSQL on the same PC). Branch `claude/fix-rush-gate-r129-16e7b5`, off `main`
+`a847bf3`. The release gate still needs this run on the shop's hub PC.
+
+**Result: PASS, 41 of 41 checks, after the runner was brought up to the owner's wave-20 rules.
+No product fault was found.**
+
+| Run | Result | Orders | Wall time |
+|---|---|---|---|
+| Friday rush, seed 20261115, `main` `a847bf3` as it is | **FAIL, 7 of 40 checks** (below) | 250 of 250 | 881 s |
+| The same, after the runner's fixes (a paid sent-order edit still added an item) | FAIL, 1 of 41 | 250 of 250 | 905 s |
+| The same, final | **PASS, 41 of 41** | 250 of 250 | 904 s |
+
+### Why it failed, check by check
+
+Every failure was the runner expecting a rule from before the owner's notes of 2026-11-25
+(wave 20, `acbe0fb` and `4e11c9d`). The hub did what those notes say each time.
+
+1. **Cash taken −$34.30, counter cash −$34.30, drawer cash −$34.30, cash given back +$34.30
+   (four checks, one cause).** Note 5 (Q-120): an order cancelled before it left the shop has
+   its counter Cash record taken back by the hub itself, as money given back. The runner then
+   undid the payment by hand, as before; the hub answered `TENDER_ALREADY_UNDONE` (two of the 12
+   unexpected answers), so the runner never booked the return. The $34.30 is exactly the two
+   cancel-after-pay orders, #38 ($29.92) and #53 ($4.38), each reversed in full by the hub. The
+   runner now checks that the hub took the payment back for its whole amount, books it, and
+   checks that a second undo is refused with `TENDER_ALREADY_UNDONE`.
+2. **Six kitchen tickets with no print job.** Note 4 (Q-116): a cancel prints nothing unless the
+   shop turns cancel tickets on (`locations.settings.cancelTickets`, off by default). All six were
+   the CANCELLED tickets of the cancelled orders, kept with no job. The check now reads the
+   setting: off, a CANCELLED ticket must have no job (one that printed fails); on, it must print
+   once like any other.
+3. **Ten unexpected 200s on a revise, and ten scripted steps against the rules.** Note 11
+   (Q-122): a sent order with no payment on it is changed without a manager. All ten
+   EDIT_AFTER_SEND orders were unpaid, so the hub rightly took the added garlic bread from the
+   cashier. The plan now pays every second one when it is ordered (5 of 10 for this seed; no
+   random draw changes, so the rest of the plan is the same). Unpaid: the cashier adds the garlic
+   bread alone and the hub must answer 200. Paid: the cashier adds a cook's note to a line, the
+   hub must ask for a manager (403), and the manager's PIN lets it through (5 `ORDER_EDIT_SENT`
+   PINs in the final run). A paid order gets a note, not an item, because the hub refuses any
+   change to the total of an order with a payment on it (`ORDER_PAYMENT_ADJUSTMENT_REQUIRED`,
+   `packages/database/src/orders/store.ts`), which the second run found. That rule is older and
+   unchanged.
+4. **Print dispatch p95 2,552 ms against 2,000 ms.** The printer-off fault (shop minutes 20 to
+   23.5). A ticket made while the printer is off waits, untried, behind the one being retried
+   (A3-06), so it counts as "printed on the first try" and its time is the length of the outage.
+   Twelve of the 239 samples were such tickets, or made right after it came back. Twelve is just
+   over 5%, so the p95 fell on them. On 2026-11-23 the same tail was there (p99 13 s), but the six
+   cancel tickets still printed: 245 samples, and the p95 landed just below the tail (414 ms).
+   The runner now times a ticket made while the printer was off from the printer coming back,
+   on its own row, with a check that each reaches the printer within 65 shop seconds of that
+   (the spooler's longest retry wait of 60 s, plus 5 s for the queue behind it). Every other
+   ticket stays in the dispatch row against the 2 s target. The decision is logged as Q-138.
+
+The sales total is $21.90 lower than on `main` (1,100,836 against 1,103,026): the five
+garlic breads at $4.38 the paid edits no longer add (cash −$8.76 on two orders, credit −$13.14
+on three).
+
+### Final run (250 orders, 3 terminals, 90 shop minutes in 6)
+
+Money, to the cent: sales total 1,100,836 = sum of order totals; tenders 1,099,641 (cash
+521,202, credit 578,439); refunds given back 5,289; taken ahead for tomorrow 4,094; cash given
+back 4,430 (1,000 refunds and undos as before, plus the 3,430 the hub took back on the two
+cancels); 273 journal entries, none unbalanced; three driver shifts settled with no variance;
+the day closed once. Printing: 252 paper tickets, none lost or doubled; 9 held while the printer
+was off, all within 3.5 s of wall time (52 shop seconds) after it came back. Faults: printer off
+(10 sends refused), one dropped print checked by the manager, the hub killed and restarted with
+two orders held and sent again, the internet cut; 9 commands sent twice had one effect each.
+
+| Measure | Samples | p50 | p95 | p99 | Max | Target (p95) | Result |
+|---|---|---|---|---|---|---|---|
+| Menu (GET /v1/menu) | 226 | 3 ms | 4 ms | 14 ms | 27 ms | < 150 ms | pass |
+| Quote (POST /v1/orders/quote) | 228 | 3 ms | 4 ms | 6 ms | 20 ms | < 100 ms | pass |
+| Order create | 230 | 21 ms | 33 ms | 49 ms | 176 ms | < 500 ms | pass |
+| Order submit | 249 | 27 ms | 58 ms | 70 ms | 118 ms | < 500 ms | pass |
+| Send to kitchen | 241 | 32 ms | 55 ms | 64 ms | 70 ms | < 500 ms | pass |
+| Cross-terminal update (WebSocket) | 241 | 37 ms | 59 ms | 65 ms | 69 ms | < 300 ms | pass |
+| Ticket print dispatch (job to printer) | 229 | 50 ms | 70 ms | 363 ms | 3418 ms | < 2000 ms | pass |
+| Ticket held while the printer was off (printer back to printer) | 9 | 3471 ms | 3509 ms | 3509 ms | 3509 ms | none set (check: 65 shop s) | recorded |
+| Payment record (POST /v1/tenders) | 214 | 26 ms | 35 ms | 102 ms | 134 ms | none set | recorded |
+| Kitchen screen read | 431 | 13 ms | 16 ms | 30 ms | 32 ms | none set | recorded |
+| Open-orders list (GET /v1/orders) | 659 | 14 ms | 19 ms | 22 ms | 51 ms | none set | recorded |
+
+Read with care. The dispatch maximum (3.4 s) is a ticket made just after the printer came back,
+which waited for the ticket being retried ahead of it. In the rush the held tickets wait for that
+retry (up to 60 s of shop time) because the runner's print service has no printer-health task;
+the shop's print service reads the printer every 10 s and sends held tickets as soon as it reads
+READY (R-104). Peak pending outbox 15; hub memory 221 MB at the end.
+
 ## Update, 2026-11-23: run again after the owner's answers, with the 5x peak
 
 **Measured on a cloud development machine, smaller than any PC the shop would use** (Intel
