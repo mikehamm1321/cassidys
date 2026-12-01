@@ -15,7 +15,7 @@ import { z } from 'zod';
  * register is the next day's float). Money in integer cents.
  */
 
-/** Refused as a likely typo (owner question Q-138; SelbySoft's float was $200.00). */
+/** Refused as a likely typo (owner question Q-139; SelbySoft's float was $200.00). */
 export const TILL_MAX_CENTS = 500_000;
 const TillCents = z.number().int().min(0).max(TILL_MAX_CENTS);
 

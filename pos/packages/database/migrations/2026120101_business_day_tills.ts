@@ -5,7 +5,7 @@ import { sql, type Kysely } from 'kysely';
  * for each business day, typed by a manager (`contracts/src/till.ts` says what they mean).
  *
  * - One row per location and business date; either amount may be typed first, so each is
- *   nullable, but a row always holds at least one. 0 to $5,000.00 (Q-138, a typo guard).
+ *   nullable, but a row always holds at least one. 0 to $5,000.00 (Q-139, a typo guard).
  * - `version` starts at 1 and goes up with each save: the store saves only over the version the
  *   manager saw.
  * - Once the day is closed its till never changes (the close is final): the guard takes the

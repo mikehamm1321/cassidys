@@ -2013,7 +2013,7 @@ what is built now.
   people with 20 or more orders in the dates, but anyone can be marked above it with 3 or more
   events. **Default:** marked; the row shows their order count.
 
-## Q-40 (the float), answered 2026-12-01, and Q-138 to Q-143 — SelbySoft report parity (decided by the lead; the owner may overturn)
+## Q-40 (the float), answered 2026-12-01, and Q-139 to Q-144 — SelbySoft report parity (decided by the lead; the owner may overturn)
 The owner compared the Reports with his SelbySoft "Business Summary Recap" and asked for:
 "the hourly reports, Menu group split by order type (Dine-in, Carry-out, Delivery), Ingredient
 dollars and quantity by group and size, Menu group sizes (the size rollup inside each group),
@@ -2024,29 +2024,29 @@ Not a count per shift, and no over/short against the cash expected (not asked fo
 RPT-S1 to S4 (`docs/specifications/REPORTS.md`, "SelbySoft parity"). Each default below is
 what is built now.
 
-- **Q-138, the largest till.** A till over **$5,000.00** is refused as a likely typo
+- **Q-139, the largest till.** A till over **$5,000.00** is refused as a likely typo
   (SelbySoft's float was $200.00). **Default:** $5,000.00.
-- **Q-139, when the till can change.** Either amount may be typed first and changed any time
+- **Q-140, when the till can change.** Either amount may be typed first and changed any time
   until the day is closed; once closed it never changes, like the close. No till does not stop
   the close. The opening is suggested from the last earlier day's closing till. Saving the till
   does not make an open review stale, so a manager can close a day whose till another manager
   changed after the review was opened (the close's audit entry records the till as it stood).
   **Default:** as described. **Owner, 2026-12-01: "No, leave as is"** (the person closing
   does not have to confirm the till).
-- **Q-140, sizes inside a menu group.** A pizza is listed by its size, with "Pan" after it when
+- **Q-141, sizes inside a menu group.** A pizza is listed by its size, with "Pan" after it when
   it has the pan crust ("Large Pan", as SelbySoft); anything else by its item, with the size in
   brackets only when the item comes in more than one ("Garlic Twists (Large)", "Bread Sticks").
   Specialty Pizzas and Build Your Own Pizza stay two groups (the menu's categories), where
   SelbySoft had one PIZZA group. **Default:** as described.
-- **Q-141, "Other choices" in the ingredient report.** Every choice on a line that is not a
+- **Q-142, "Other choices" in the ingredient report.** Every choice on a line that is not a
   pizza topping: crust, sauce, cheese, soda flavour, dressing, wing style, sandwich extras and
   what a sandwich comes with. A group's default (the regular crust, a sandwich's lettuce and
   mayo) is counted and shown as "came with it". A specialty's own sauce in its recipe is not
   listed. **Default:** as described.
-- **Q-142, what "Charged" means for a topping or choice.** Its price on the order line times the
+- **Q-143, what "Charged" means for a topping or choice.** Its price on the order line times the
   quantity, before discounts. A recipe topping is $0.00 (the specialty's price covers it), so
   these dollars do not add up to net sales. **Default:** as described.
-- **Q-143, which hour an order belongs to** in the hour-by-hour report. The hour it was sent to
+- **Q-144, which hour an order belongs to** in the hour-by-hour report. The hour it was sent to
   the kitchen (as the sales report's hourly section and the dayparts), split into the first and
   second half hour. An order never recorded as sent is on one "Not recorded as sent" line.
   **Default:** as described.

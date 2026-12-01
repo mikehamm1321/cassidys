@@ -459,7 +459,7 @@ rolling average counts a day with no orders as zero.
 The owner compared the Reports with SelbySoft's "Business Summary Recap" (SP-1) and asked for
 its hour-by-hour report, menu groups by order type, menu group sizes, ingredient dollars and
 counts by group and size, and the opening till, closing till and difference. Cards RPT-S1 to
-S4; owner questions Q-40 (answered in part) and Q-138 to Q-143. Nothing here counts a new way:
+S4; owner questions Q-40 (answered in part) and Q-139 to Q-144. Nothing here counts a new way:
 the orders are the one counted-orders definition, the menu group is the summary's, the hour is
 the sales report's.
 
@@ -498,7 +498,7 @@ till** (the cash left for the next day after the takings are taken out); **diffe
 closing minus opening. Either may be typed first; the opening is suggested from the last
 earlier day's closing till. `PUT /v1/business-days/till` (`DAY_CLOSE` and `REPORTS_VIEW`, as
 closing the day; idempotency key), saved only over the version the manager saw (else 409
-`TILL_CHANGED`), never for a future day (400 `TILL_FUTURE_DAY`), at most $5,000.00 (Q-138).
+`TILL_CHANGED`), never for a future day (400 `TILL_FUTURE_DAY`), at most $5,000.00 (Q-139).
 Each save writes a `TILL_SAVED` audit entry with the amounts before and after. Once the day is
 closed the till never changes (409 `TILL_ALREADY_CLOSED`): the database guard takes the shared
 side of the business-day gate, as every money write does, and refuses an insert, change or
