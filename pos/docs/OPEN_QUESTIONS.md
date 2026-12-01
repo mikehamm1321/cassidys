@@ -2031,7 +2031,8 @@ what is built now.
   the close. The opening is suggested from the last earlier day's closing till. Saving the till
   does not make an open review stale, so a manager can close a day whose till another manager
   changed after the review was opened (the close's audit entry records the till as it stood).
-  **Default:** as described; say if the person closing must confirm the till.
+  **Default:** as described. **Owner, 2026-12-01: "No, leave as is"** (the person closing
+  does not have to confirm the till).
 - **Q-140, sizes inside a menu group.** A pizza is listed by its size, with "Pan" after it when
   it has the pan crust ("Large Pan", as SelbySoft); anything else by its item, with the size in
   brackets only when the item comes in more than one ("Garlic Twists (Large)", "Bread Sticks").
