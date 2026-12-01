@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DailyClosePreviewSchema } from './daily-close';
+import { TillViewSchema } from './till';
 
 const uuid = z.uuid().transform((v) => v.toLowerCase());
 const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -119,6 +120,8 @@ export const BusinessDayReviewSchema = z
     readiness: DailyCloseReadinessSchema,
     /** Q-79; optional so a client built before it still reads the review. */
     otherDays: DailyCloseOtherDaysSchema.optional(),
+    /** RPT-S4: the day's till. The hub always sends it; optional for older clients. */
+    till: TillViewSchema.optional(),
     reviewToken: z.string().regex(/^[a-f0-9]{64}$/),
     close: BusinessDayCloseMetadataSchema.nullable(),
   })

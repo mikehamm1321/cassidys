@@ -10,6 +10,8 @@ import { ExceptionsSection } from './reports/ExceptionsSection';
 import { SalesReportSection } from './reports/SalesReportSection';
 import { OverviewNeedsALook } from './reports/OverviewNeedsALook';
 import { UsageSection } from './reports/UsageSection';
+import { HourlySection } from './reports/HourlySection';
+import { TillSection } from './reports/TillSection';
 import { describeRange, presetsFor } from './reports/dates';
 import { tabsFor, useReportsLocation, type ReportTabKey } from './reports/tabs';
 import {
@@ -45,6 +47,9 @@ const REPORT_QUERIES = new Set([
   'exceptions-report',
   'overview-report',
   'usage-report',
+  // RPT-S3/S4 (2026-12-01): hour by hour (Sales tab) and the till (Money & exports tab).
+  'hourly-report',
+  'till-report',
 ]);
 
 /** RPT-R56 (G8): the date bar's "Compare with" choices, in the order they show. */
@@ -385,6 +390,7 @@ function TabBody({
           <SummarySection from={from} to={to} part="sales" />
           <TrendSection from={from} to={to} part="sales" compare={compare} />
           <SalesReportSection from={from} to={to} part="sales" />
+          <HourlySection from={from} to={to} />
         </>
       );
     case 'menu':
@@ -420,6 +426,11 @@ function TabBody({
     case 'customers':
       return <CustomerInsightsSection from={from} to={to} />;
     case 'money':
-      return <SalesReportSection from={from} to={to} part="money" />;
+      return (
+        <>
+          <SalesReportSection from={from} to={to} part="money" />
+          <TillSection from={from} to={to} />
+        </>
+      );
   }
 }

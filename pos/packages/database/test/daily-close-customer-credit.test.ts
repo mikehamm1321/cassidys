@@ -485,6 +485,7 @@ describe.skipIf(!base)('the close guard migration (2026112403)', () => {
       const down = await createMigrator(db).migrateTo('2026112402_customer_credit_tender');
       expect(down.error).toBeUndefined();
       expect(down.results?.map((r) => r.migrationName)).toEqual([
+        '2026120101_business_day_tills',
         '2026112901_usage_actuals',
         '2026112403_daily_close_customer_credit',
       ]);
@@ -494,6 +495,7 @@ describe.skipIf(!base)('the close guard migration (2026112403)', () => {
       expect(again.applied).toEqual([
         '2026112403_daily_close_customer_credit',
         '2026112901_usage_actuals',
+        '2026120101_business_day_tills',
       ]);
       expect(await guard()).toContain('customerCredit');
     } finally {

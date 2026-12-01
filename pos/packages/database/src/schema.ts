@@ -1287,4 +1287,16 @@ export interface Database {
     imported_at: Timestamp;
     batch_id: string;
   };
+  /** RPT-S4: a business day's opening and closing till (2026120101). */
+  business_day_tills: {
+    location_id: string;
+    /** YYYY-MM-DD. */
+    business_date: string;
+    /** bigint in the database (db.ts reads INT8 as a safe number). */
+    opening_cents: number | null;
+    closing_cents: number | null;
+    version: number;
+    updated_by_employee_id: string;
+    updated_at: Timestamp;
+  };
 }

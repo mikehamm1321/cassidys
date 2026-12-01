@@ -453,3 +453,70 @@ Assumptions the owner may want to change: a week with no counted orders is left 
 4-week average (not counted as zero); a range longer than a week compares with whole-week
 blocks of its own length; last year means 52 weeks back, not the same calendar date; the
 rolling average counts a day with no orders as zero.
+
+## SelbySoft parity (2026-12-01)
+
+The owner compared the Reports with SelbySoft's "Business Summary Recap" (SP-1) and asked for
+its hour-by-hour report, menu groups by order type, menu group sizes, ingredient dollars and
+counts by group and size, and the opening till, closing till and difference. Cards RPT-S1 to
+S4; owner questions Q-40 (answered in part) and Q-138 to Q-143. Nothing here counts a new way:
+the orders are the one counted-orders definition, the menu group is the summary's, the hour is
+the sales report's.
+
+**RPT-S1, menu groups by order type and by size** (on `GET /v1/reports/summary`, the `groups`
+part). Each menu group gains its average price (net per unit), `byType` (pickup, delivery,
+dine-in always, catering only when there was some: units, share of the group's units, net,
+share of the group's net, average price) and `sizes`. A size is a pizza's size, "Pan" after it
+when the line has the pan crust ("Large Pan"); anything else is its item, with the size in
+brackets when the item comes in more than one ("Garlic Twists (Large)"). Both add up to the
+group to the cent. CSV: `menu-group-types` and `menu-group-sizes`.
+
+**RPT-S2, ingredient dollars and counts by group and size.** Each topping gains `chargedCents`
+(its price on the order lines times the quantity, before discounts; a recipe topping is in the
+pizza's price, so $0.00) and `groups`: its times and charge by the line's menu group, then by
+size. The new `choices` part lists every other choice on a line (crust, sauce, cheese, soda
+flavour, dressing, wing style, sandwich extras and what a sandwich comes with) the same way:
+times (in twelfths), the part that came with the item as a group default, taken off, charged,
+and by group and size. The topping counts themselves are unchanged (still equal to the trend
+report's). CSV: `ingredient-sizes` and `choices` (a row per ingredient, group and size), and
+`ingredients.csv` gains a Charged column at the end.
+
+**RPT-S3, hour by hour** (`GET /v1/reports/hourly?from&to`, `HourlyReportSchema`,
+`REPORTS_VIEW`, at most 366 days, one read-only snapshot on the reports' pool). SelbySoft's
+"Time Period" report. Each hour with orders, in the order of the business day (from the 4 AM
+cutoff): orders, net, share of net sales, the first and second half hour; menu group by order
+type (units, net, share of that group's units over the dates, the halves); tickets by order type
+(orders, net, average ticket, the halves). The hour is the hour the order was sent, as the
+sales report's hourly section finds it, so each hour equals that section. A counted order never
+recorded as sent is in `untimed`, in the totals but in no hour. CSV:
+`/v1/reports/hourly/<groups|tickets>.csv`. Labor by hour and quarter hour stays on the Labor
+tab (owner only, Q-45); deliveries and drivers by hour on the Delivery tab.
+
+**RPT-S4, the till** (migration `2026120101_business_day_tills`). For each business day a
+manager types the **opening till** (the cash the register started with) and the **closing
+till** (the cash left for the next day after the takings are taken out); **difference** is
+closing minus opening. Either may be typed first; the opening is suggested from the last
+earlier day's closing till. `PUT /v1/business-days/till` (`DAY_CLOSE` and `REPORTS_VIEW`, as
+closing the day; idempotency key), saved only over the version the manager saw (else 409
+`TILL_CHANGED`), never for a future day (400 `TILL_FUTURE_DAY`), at most $5,000.00 (Q-138).
+Each save writes a `TILL_SAVED` audit entry with the amounts before and after. Once the day is
+closed the till never changes (409 `TILL_ALREADY_CLOSED`): the database guard takes the shared
+side of the business-day gate, as every money write does, and refuses an insert, change or
+removal for a closed day; the close's own audit entry records the till as it stood. The daily
+close review carries `till` (the saved till and the suggested opening); saving it never makes
+the review stale. `GET /v1/reports/till?from&to` lists the days with a till, the days without
+one and the total difference. The till is typed, not worked out: there is no over/short
+against the cash the POS expected (not asked for; a later step if wanted).
+
+**Tested.** `packages/database/test/report-selbysoft.test.ts` (a day with a quantity of two and
+a coupon, a pan Large, a half topping, a regular-crust default, a sandwich with defaults, an
+extra and a removal, a 2 Liter and a bottle with their flavours, Garlic Twists in two sizes, an
+order never sent, a 1:15 AM order still on the day, a cancelled order: every figure by hand;
+the order types and sizes add up to each group, the topping groups and sizes to each topping,
+each hour to the sales report's hour and each group's hours to the summary's group),
+`packages/database/test/till.test.ts` (the suggestion, the versions, the review token
+unchanged by a save, the future day, the cashier, the typo guard, the closed day refused by
+the store and by the database, the audit entries, the report, the migration's rollback only
+while empty), `apps/api/test/report-selbysoft-pg.test.ts` (an order priced by the API: the
+engine's regular crust as a default choice, every new CSV byte for byte, the hourly routes,
+managers only, the range rules, the till route with a retried save answered as the first).

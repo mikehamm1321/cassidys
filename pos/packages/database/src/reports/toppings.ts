@@ -4,9 +4,15 @@ import type {
   MenuDocument,
   Portion,
   PricedLine,
+  SummaryChoiceRow,
   SummaryIngredientRow,
   TrendTopping,
 } from '@cassidys/contracts';
+import { GroupSizeBreakdown, groupOf, groupSizeOf, hasPanCrust } from './group-sizes';
+
+/** The menu a tally reads: categories only for the group and size breakdown (RPT-S2). */
+type TallyMenu = Pick<MenuDocument, 'items' | 'modifiers' | 'modifierGroups'> &
+  Partial<Pick<MenuDocument, 'categories'>>;
 
 /** Portion weights in twelfths, as the ProfitPlus export counts them (thirds are exact). */
 export const TWELFTHS: Record<Portion, number> = {
@@ -31,6 +37,8 @@ interface Row {
   light: number;
   removed: number;
   charged: number;
+  /** RPT-S2: the times and charge by menu group and size. */
+  breakdown: GroupSizeBreakdown;
 }
 
 /**
@@ -56,12 +64,7 @@ interface Row {
 export class ToppingTally {
   private readonly acc = new Map<string, Row>();
 
-  addOrder(
-    cart: Cart,
-    lines: readonly PricedLine[],
-    menu: Pick<MenuDocument, 'items' | 'modifiers' | 'modifierGroups'>,
-    version = 0,
-  ): void {
+  addOrder(cart: Cart, lines: readonly PricedLine[], menu: TallyMenu, version = 0): void {
     const items = new Map(menu.items.map((i) => [i.id, i]));
     const toppingIds = new Set(
       menu.modifierGroups.filter((g) => g.portionable).flatMap((g) => g.modifierIds),
@@ -72,6 +75,9 @@ export class ToppingTally {
     lines.forEach((line, index) => {
       if (items.get(line.itemId)?.kind !== 'PIZZA') return;
       const cartLine = cartLines.get(line.lineId) ?? cart.lines[index];
+      // RPT-S2: where the line is listed (its item's menu group, its size).
+      const group = groupOf({ items: menu.items, categories: menu.categories ?? [] }, line.itemId);
+      const size = groupSizeOf(menu.items, line, hasPanCrust(line.components));
       const named = line.components.filter(
         (c): c is typeof c & { modifierId: string } =>
           c.modifierId !== undefined && toppingIds.has(c.modifierId),
@@ -86,6 +92,7 @@ export class ToppingTally {
         }
         row.added += twelfths;
         row.charged += c.cents * line.quantity;
+        row.breakdown.add(group, size, version, twelfths, c.cents * line.quantity);
         if (c.action === 'EXTRA' || c.action === 'DOUBLE') row.extra += twelfths;
         if (c.action === 'LIGHT') row.light += twelfths;
       }
@@ -128,7 +135,11 @@ export class ToppingTally {
               )
                 left -= TWELFTHS[scope.portion];
           }
-          if (left > 0) this.row(id, name(id, id), version).recipe += left * line.quantity;
+          if (left > 0) {
+            const row = this.row(id, name(id, id), version);
+            row.recipe += left * line.quantity;
+            row.breakdown.add(group, size, version, left * line.quantity, 0);
+          }
         }
       }
     });
@@ -166,6 +177,8 @@ export class ToppingTally {
         extraTwelfths: r.extra,
         lightTwelfths: r.light,
         removedTwelfths: r.removed,
+        chargedCents: r.charged,
+        groups: r.breakdown.rows(),
       }))
       .sort((a, b) => b.timesTwelfths - a.timesTwelfths || a.name.localeCompare(b.name));
   }
@@ -173,13 +186,107 @@ export class ToppingTally {
   private row(id: string, name: string, version: number): Row {
     let seen = this.acc.get(id);
     if (seen === undefined) {
-      seen = { name, version, recipe: 0, added: 0, extra: 0, light: 0, removed: 0, charged: 0 };
+      seen = {
+        name,
+        version,
+        recipe: 0,
+        added: 0,
+        extra: 0,
+        light: 0,
+        removed: 0,
+        charged: 0,
+        breakdown: new GroupSizeBreakdown(),
+      };
       this.acc.set(id, seen);
     } else if (version > seen.version) {
       seen.name = name;
       seen.version = version;
     }
     return seen;
+  }
+}
+
+/**
+ * RPT-S2: every other modifier a priced line names (`SummaryChoiceRow` says what counts): on
+ * any line, a modifier that is not a pizza topping (a pizza line's toppings are the
+ * `ToppingTally`'s). At its portion in twelfths (a whole is 12) times the line's quantity,
+ * with its charge times the quantity; a group default the engine put on the line (an
+ * INCLUDED component) is also counted as "default"; a removal only as removed.
+ */
+export class ChoiceTally {
+  private readonly acc = new Map<
+    string,
+    {
+      name: string;
+      version: number;
+      times: number;
+      defaults: number;
+      removed: number;
+      charged: number;
+      breakdown: GroupSizeBreakdown;
+    }
+  >();
+
+  addOrder(lines: readonly PricedLine[], menu: TallyMenu, version = 0): void {
+    const toppingIds = new Set(
+      menu.modifierGroups.filter((g) => g.portionable).flatMap((g) => g.modifierIds),
+    );
+    for (const line of lines) {
+      const pizza = menu.items.find((i) => i.id === line.itemId)?.kind === 'PIZZA';
+      const group = groupOf({ items: menu.items, categories: menu.categories ?? [] }, line.itemId);
+      const size = groupSizeOf(menu.items, line, hasPanCrust(line.components));
+      for (const c of line.components) {
+        const id = c.modifierId;
+        if (id === undefined || (pizza && toppingIds.has(id))) continue;
+        const twelfths = TWELFTHS[c.portion ?? 'WHOLE'] * line.quantity;
+        const name = menu.modifiers.find((m) => m.id === id)?.name ?? c.label;
+        let row = this.acc.get(id);
+        if (row === undefined) {
+          row = {
+            name,
+            version,
+            times: 0,
+            defaults: 0,
+            removed: 0,
+            charged: 0,
+            breakdown: new GroupSizeBreakdown(),
+          };
+          this.acc.set(id, row);
+        } else if (version > row.version) {
+          row.name = name;
+          row.version = version;
+        }
+        if (c.action === 'REMOVE') {
+          row.removed += twelfths;
+          continue;
+        }
+        const charged = c.cents * line.quantity;
+        row.times += twelfths;
+        if (c.kind === 'INCLUDED') row.defaults += twelfths;
+        row.charged += charged;
+        row.breakdown.add(group, size, version, twelfths, charged);
+      }
+    }
+  }
+
+  /** Most times first, then most taken off, then by name. */
+  rows(): SummaryChoiceRow[] {
+    return [...this.acc.entries()]
+      .map(([modifierId, r]) => ({
+        modifierId,
+        name: r.name,
+        timesTwelfths: r.times,
+        defaultTwelfths: r.defaults,
+        removedTwelfths: r.removed,
+        chargedCents: r.charged,
+        groups: r.breakdown.rows(),
+      }))
+      .sort(
+        (a, b) =>
+          b.timesTwelfths - a.timesTwelfths ||
+          b.removedTwelfths - a.removedTwelfths ||
+          a.name.localeCompare(b.name),
+      );
   }
 }
 

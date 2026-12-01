@@ -185,9 +185,10 @@ describe.skipIf(!base)('business summary route (wave 16)', () => {
     const items = await get('/v1/reports/summary/items.csv?from=2026-11-09&to=2026-11-09');
     expect(items.body.split('\r\n')[0]).toBe('Item,Size,Units,Units %,Gross,Discounts,Net,Net %');
     const toppings = await get('/v1/reports/summary/ingredients.csv?from=2026-11-09&to=2026-11-09');
-    // Pepperoni: 2 Combinations and the Combination half, all from the recipe.
-    expect(toppings.body).toContain('Pepperoni,2.5,2.5,0,0,0,0\r\n');
-    expect(toppings.body).toContain('Ham,0.5,0.5,0,0,0,0\r\n');
+    // Pepperoni: 2 Combinations and the Combination half, all from the recipe, so nothing
+    // charged for it (RPT-S2's Charged column, added at the end).
+    expect(toppings.body).toContain('Pepperoni,2.5,2.5,0,0,0,0,0.00\r\n');
+    expect(toppings.body).toContain('Ham,0.5,0.5,0,0,0,0,0.00\r\n');
   });
 
   it('downloads the dayparts and the coupons (w53)', async () => {

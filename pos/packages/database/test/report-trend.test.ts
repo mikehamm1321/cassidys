@@ -195,7 +195,11 @@ describe('trend report: topping count', () => {
       ['onion', 50, 50],
     ]);
     // The business summary reads the same tally: the same ham, all the customer's.
-    expect(tally.rows().find((r) => r.modifierId === 'ham')).toEqual({
+    // (RPT-S2's dollars and group breakdown need a full line; report-selbysoft.test.ts.)
+    const { chargedCents, groups, ...ham } = tally.rows().find((r) => r.modifierId === 'ham') ?? {};
+    expect(chargedCents).toBe(150);
+    expect(groups?.reduce((s, g) => s + g.timesTwelfths, 0)).toBe(12);
+    expect(ham).toEqual({
       modifierId: 'ham',
       name: 'Ham',
       timesTwelfths: 12,

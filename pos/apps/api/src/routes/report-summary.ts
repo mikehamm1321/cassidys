@@ -165,7 +165,17 @@ export function summaryCsvRows(section: SummaryReportSection, r: SummaryReport):
       ];
     case 'ingredients':
       return [
-        ['Topping', 'Times', 'In a recipe', 'Added by the customer', 'Extra', 'Light', 'Removed'],
+        // RPT-S2: Charged added at the end, so every earlier column keeps its place.
+        [
+          'Topping',
+          'Times',
+          'In a recipe',
+          'Added by the customer',
+          'Extra',
+          'Light',
+          'Removed',
+          'Charged',
+        ],
         ...r.ingredients.map((i) => [
           i.name,
           quantityText(i.timesTwelfths),
@@ -174,8 +184,79 @@ export function summaryCsvRows(section: SummaryReportSection, r: SummaryReport):
           quantityText(i.extraTwelfths),
           quantityText(i.lightTwelfths),
           quantityText(i.removedTwelfths),
+          csvDollars(i.chargedCents ?? 0),
         ]),
       ];
+    // RPT-S1: SelbySoft's menu group by order type and its group sizes.
+    case 'menu-group-types':
+      return [
+        [
+          'Menu group',
+          'Order type',
+          'Units',
+          'Units % of group',
+          'Net',
+          'Net % of group',
+          'Average price',
+        ],
+        ...r.groups.flatMap((g) =>
+          (g.byType ?? []).map((t) => [
+            g.name,
+            ORDER_TYPE[t.fulfillmentType] ?? t.fulfillmentType,
+            t.units,
+            csvPercent(t.unitShareBps),
+            csvDollars(t.netCents),
+            csvPercent(t.shareBps),
+            csvDollars(t.averagePriceCents),
+          ]),
+        ),
+      ];
+    case 'menu-group-sizes':
+      return [
+        [
+          'Menu group',
+          'Size',
+          'Units',
+          'Units % of group',
+          'Net',
+          'Net % of group',
+          'Average price',
+        ],
+        ...r.groups.flatMap((g) =>
+          (g.sizes ?? []).map((s) => [
+            g.name,
+            s.name,
+            s.units,
+            csvPercent(s.unitShareBps),
+            csvDollars(s.netCents),
+            csvPercent(s.shareBps),
+            csvDollars(s.averagePriceCents),
+          ]),
+        ),
+      ];
+    // RPT-S2: SelbySoft's ingredient report: each topping, then each other choice, by group and size.
+    case 'ingredient-sizes':
+    case 'choices': {
+      const rows =
+        section === 'ingredient-sizes'
+          ? r.ingredients.map((i) => ({ kind: 'Topping', name: i.name, groups: i.groups ?? [] }))
+          : (r.choices ?? []).map((c) => ({ kind: 'Choice', name: c.name, groups: c.groups }));
+      return [
+        ['Ingredient', 'Kind', 'Menu group', 'Size', 'Times', 'Charged'],
+        ...rows.flatMap((row) =>
+          row.groups.flatMap((g) =>
+            g.sizes.map((s) => [
+              row.name,
+              row.kind,
+              g.name,
+              s.name,
+              quantityText(s.timesTwelfths),
+              csvDollars(s.chargedCents),
+            ]),
+          ),
+        ),
+      ];
+    }
     case 'items':
       return [
         ['Item', 'Size', 'Units', 'Units %', 'Gross', 'Discounts', 'Net', 'Net %'],

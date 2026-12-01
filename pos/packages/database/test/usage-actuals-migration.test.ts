@@ -19,13 +19,21 @@ describe.skipIf(!base)('the usage actuals migration (2026112901, ADR-0020)', () 
     try {
       await resetAndMigrate(db);
       expect(await table(db)).toBe('1');
+      // The migrations after this one first (empty, so they roll back), so this is the last.
+      const later = ['2026120101_business_day_tills'];
+      const toThis = async () =>
+        expect(
+          (await createMigrator(db).migrateTo('2026112901_usage_actuals')).error,
+        ).toBeUndefined();
+      await toThis();
 
       // Empty: the rollback removes the table, and it comes back on the next migration.
       const down = await createMigrator(db).migrateDown();
       expect(down.error).toBeUndefined();
       expect(down.results?.map((r) => r.migrationName)).toEqual(['2026112901_usage_actuals']);
       expect(await table(db)).toBe('0');
-      expect((await migrateToLatest(db)).applied).toEqual(['2026112901_usage_actuals']);
+      expect((await migrateToLatest(db)).applied).toEqual(['2026112901_usage_actuals', ...later]);
+      await toThis();
 
       // Holding a manager's import: the rollback refuses and the row stays.
       const location = await sql<{ id: string }>`SELECT id FROM locations LIMIT 1`.execute(db);

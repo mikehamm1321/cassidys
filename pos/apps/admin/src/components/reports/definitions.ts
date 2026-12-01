@@ -32,6 +32,8 @@ export const DEFINITIONS = {
   channels: 'Net sales and average ticket for each channel and order type together.',
   salesByDay: 'Net sales each business day, beside the same days just before in grey.',
   busyTimes: 'Orders by the weekday and hour they were sent. Darker is busier.',
+  hourByHour:
+    'Each hour with orders, by the time each order was sent, split into its two half hours: by menu group and order type, then tickets by order type. A range adds the same hours together.',
 
   // Menu
   productMix: 'Every item and size sold: quantity, gross, discounts, net and share of net sales.',
@@ -42,6 +44,8 @@ export const DEFINITIONS = {
   toppings:
     'How many times each topping went on a pizza, in whole pizzas. A half topping is 0.5. Removed is counted apart.',
   items: 'The product mix with its share of units as well as of net sales.',
+  otherChoices:
+    'Crust, sauce, cheese, drink flavour, dressing, wing style and sandwich extras. Came with it: the item’s own choice, left as it comes (part of the times). Taken off is counted apart.',
   whatSells: 'Net sales after discounts by menu category, then pizzas by size.',
   topToppings:
     'Times each topping went on a pizza, not crust, sauce or cheese choices. A half counts as half.',
@@ -111,6 +115,7 @@ export const DEFINITIONS = {
   profitPlus:
     'What sold each day by item and size, with toppings, for ProfitPlus to work out what was used.',
   journal: 'One balanced journal entry per day for the bookkeeper.',
+  till: 'The cash counted in the register: the opening till at the start of the day, the closing till left for the next day. Difference is closing minus opening. Typed on Daily close.',
 } as const;
 
 export type DefinitionKey = keyof typeof DEFINITIONS;

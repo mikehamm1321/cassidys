@@ -541,7 +541,8 @@ describe.skipIf(!base)('business summary (wave 16)', () => {
 
   it('menu mix by menu group: units and net with their shares, adding up to the product mix', async () => {
     const r = await report();
-    expect(r.groups).toEqual([
+    // RPT-S1's order-type and size split are held in report-selbysoft.test.ts.
+    expect(r.groups.map(({ averagePriceCents: _p, byType: _t, sizes: _s, ...g }) => g)).toEqual([
       // 2 Combinations, 74.78 − 3.00.
       {
         categoryId: 'specialty_pizza',
@@ -666,7 +667,8 @@ describe.skipIf(!base)('business summary (wave 16)', () => {
       lightTwelfths: more.light ?? 0,
       removedTwelfths: more.removed ?? 0,
     });
-    expect(r.ingredients).toEqual([
+    // RPT-S2's dollars and group and size breakdown are held in report-selbysoft.test.ts.
+    expect(r.ingredients.map(({ chargedCents: _c, groups: _g, ...i }) => i)).toEqual([
       // Recipe: 2 Combinations (24), the Combination half (6), the All Meat third (4).
       row('linguica', 'Linguica', 34, 0),
       // Combinations and the half; the mushroom the customer put on the cheese third.

@@ -22,6 +22,31 @@ export function CsvButton({
   from: string;
   to: string;
 }) {
+  return (
+    <HubCsvButton
+      title={title}
+      fileName={`${report}-${file}-${from}-to-${to}.csv`}
+      load={() => getReportCsv(report, file, from, to)}
+    />
+  );
+}
+
+/**
+ * RPT-S (2026-12-01): the same button for any hub-built CSV file: `load` asks the hub for it,
+ * `fileName` is what it is saved as. `label` is the button's own text when a panel has more
+ * than one file ("By size CSV"); its accessible name always says which table.
+ */
+export function HubCsvButton({
+  title,
+  fileName,
+  load,
+  label = 'Download CSV',
+}: {
+  title: string;
+  fileName: string;
+  load: () => Promise<string>;
+  label?: string;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
   return (
@@ -34,9 +59,9 @@ export function CsvButton({
         onClick={() => {
           setBusy(true);
           setError(undefined);
-          getReportCsv(report, file, from, to)
+          load()
             .then((text) => {
-              saveCsv(text, `${report}-${file}-${from}-to-${to}.csv`);
+              saveCsv(text, fileName);
             })
             .catch((cause: unknown) => {
               setError(describeError(cause));
@@ -46,7 +71,7 @@ export function CsvButton({
             });
         }}
       >
-        {busy ? 'Preparing…' : 'Download CSV'}
+        {busy ? 'Preparing…' : label}
       </button>
       {error !== undefined && (
         <span className="banner banner-error" role="alert">

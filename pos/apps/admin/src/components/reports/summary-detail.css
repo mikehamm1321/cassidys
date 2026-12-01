@@ -1,0 +1,141 @@
+/* RPT-S1/S2 (2026-12-01): a menu group, topping or choice that opens to its breakdown (by order
+   type and size, by menu group and size), and the Hour by hour and Till panels. Tokens from
+   tokens.css; only what the chart kit and the grid table do not already have. */
+
+/* The row's name is the button: the whole cell is the target, the arrow is drawn here. */
+.summary-open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: var(--target-small);
+  margin: -10px 0;
+  padding: 0 var(--s-2) 0 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  font: inherit;
+  font-weight: var(--weight-label);
+  color: var(--accent);
+  text-align: left;
+  cursor: pointer;
+}
+.summary-open::before {
+  content: '▸' / '';
+  display: inline-block;
+  width: 1em;
+  text-align: center;
+}
+.summary-open[aria-expanded='true']::before {
+  content: '▾' / '';
+}
+.summary-open:hover {
+  text-decoration: underline;
+}
+
+/* The breakdown under its row: a sunken band holding one or two small tables. */
+.grid-table tbody tr.summary-detail > td {
+  padding: var(--s-2) var(--s-3) var(--s-3) var(--s-6);
+  white-space: normal;
+  background: var(--sunken);
+}
+.grid-table tbody tr.summary-detail:hover > td {
+  background: var(--sunken);
+}
+.summary-detail-body {
+  display: grid;
+  gap: var(--s-3);
+}
+.summary-subtable caption {
+  padding: 0 0 var(--s-1);
+  text-align: left;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+  color: var(--ink-2);
+}
+/* Inside a scrolling table, only the outer head stays in view. */
+.grid-table.summary-subtable thead th {
+  position: static;
+  background: var(--panel);
+}
+.summary-subtable tbody th[scope='row'] {
+  font-weight: var(--weight-label);
+}
+/* A size sits under its menu group, indented. */
+.summary-subtable tr.summary-subsize > th[scope='row'] {
+  padding-left: var(--s-6);
+  font-weight: normal;
+  color: var(--ink-2);
+}
+
+/* ---- Hour by hour ---- */
+.hourly-hours {
+  display: grid;
+  /* A grid item is as wide as its content by default: keep each hour inside the card, so a
+     wide table scrolls in its own box instead of running past the card (screen check). */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-5);
+}
+.hourly-hour {
+  min-width: 0;
+}
+.grid-table td.hourly-half-cell {
+  white-space: nowrap;
+}
+.hourly-hour h4 {
+  margin: 0 0 var(--s-2);
+  font-size: var(--text-lg);
+}
+.hourly-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-5);
+  margin: 0 0 var(--s-3);
+}
+.hourly-figures > div {
+  display: flex;
+  gap: var(--s-2);
+  align-items: baseline;
+}
+.hourly-figures dt {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+.hourly-figures dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-label);
+}
+.hourly-hour .table-scroll + .table-scroll {
+  margin-top: var(--s-3);
+}
+.hourly-untimed {
+  margin: 0 0 var(--s-3);
+}
+
+/* ---- Till ---- */
+.till-missing {
+  margin: var(--s-3) 0 0;
+}
+
+@media print {
+  /* On paper every breakdown shows: nothing can be opened there. */
+  tr.summary-detail[hidden] {
+    display: table-row !important;
+  }
+  /* The name that opens a breakdown is a button on screen and the plain name on paper. */
+  button.summary-open {
+    display: inline !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    padding: 0 !important;
+    font: inherit !important;
+    text-decoration: none !important;
+  }
+  .summary-open::before {
+    content: none !important;
+  }
+  .grid-table tbody tr.summary-detail > td {
+    padding-left: 6mm;
+  }
+}

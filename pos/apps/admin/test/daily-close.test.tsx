@@ -367,6 +367,15 @@ it('requires a fresh review after a known stale refusal', async () => {
     false,
   );
 });
+// RPT-S4: a review from a hub built before the till has no `till`: no Till box (till-box.test).
+it('shows no Till box for a review without a till', async () => {
+  closeHub().install();
+  renderApp();
+  fireEvent.click(await navItem('Daily close'));
+  await screen.findByRole('button', { name: 'Close day' });
+  expect(screen.queryByRole('region', { name: 'Till' })).toBeNull();
+  expect(screen.queryByRole('textbox', { name: 'Opening till' })).toBeNull();
+});
 // Backlog 9: a close confirmed but not sent, or sent with no answer yet, joins the shared question.
 it('asks before leaving a ticked close; Stay keeps it; Cancel close asks nothing', async () => {
   closeHub().install();

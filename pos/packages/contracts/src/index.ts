@@ -58,6 +58,8 @@ export * from './report-labor';
 export * from './report-usage';
 export * from './report-overview';
 export * from './report-drill';
+export * from './report-hourly';
+export * from './till';
 export * from './item-availability';
 export * from './audit';
 export * from './recipe-portions';

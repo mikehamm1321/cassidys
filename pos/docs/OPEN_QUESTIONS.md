@@ -2012,3 +2012,48 @@ what is built now.
 - **Q-137, "Above usual" for someone with few orders.** The shop's usual rate counts only
   people with 20 or more orders in the dates, but anyone can be marked above it with 3 or more
   events. **Default:** marked; the row shows their order count.
+
+## Q-40 (the float), answered 2026-12-01, and Q-138 to Q-143 — SelbySoft report parity (decided by the lead; the owner may overturn)
+The owner compared the Reports with his SelbySoft "Business Summary Recap" and asked for:
+"the hourly reports, Menu group split by order type (Dine-in, Carry-out, Delivery), Ingredient
+dollars and quantity by group and size, Menu group sizes (the size rollup inside each group),
+and Opening till, closing till, difference". The last one answers the float half of **Q-40**
+("Say if you want a float and a blind count per shift"): a float per **business day** (opening
+till) and the cash left for the next day (closing till), typed by a manager on the daily close.
+Not a count per shift, and no over/short against the cash expected (not asked for). Built as
+RPT-S1 to S4 (`docs/specifications/REPORTS.md`, "SelbySoft parity"). Each default below is
+what is built now.
+
+- **Q-138, the largest till.** A till over **$5,000.00** is refused as a likely typo
+  (SelbySoft's float was $200.00). **Default:** $5,000.00.
+- **Q-139, when the till can change.** Either amount may be typed first and changed any time
+  until the day is closed; once closed it never changes, like the close. No till does not stop
+  the close. The opening is suggested from the last earlier day's closing till. Saving the till
+  does not make an open review stale, so a manager can close a day whose till another manager
+  changed after the review was opened (the close's audit entry records the till as it stood).
+  **Default:** as described; say if the person closing must confirm the till.
+- **Q-140, sizes inside a menu group.** A pizza is listed by its size, with "Pan" after it when
+  it has the pan crust ("Large Pan", as SelbySoft); anything else by its item, with the size in
+  brackets only when the item comes in more than one ("Garlic Twists (Large)", "Bread Sticks").
+  Specialty Pizzas and Build Your Own Pizza stay two groups (the menu's categories), where
+  SelbySoft had one PIZZA group. **Default:** as described.
+- **Q-141, "Other choices" in the ingredient report.** Every choice on a line that is not a
+  pizza topping: crust, sauce, cheese, soda flavour, dressing, wing style, sandwich extras and
+  what a sandwich comes with. A group's default (the regular crust, a sandwich's lettuce and
+  mayo) is counted and shown as "came with it". A specialty's own sauce in its recipe is not
+  listed. **Default:** as described.
+- **Q-142, what "Charged" means for a topping or choice.** Its price on the order line times the
+  quantity, before discounts. A recipe topping is $0.00 (the specialty's price covers it), so
+  these dollars do not add up to net sales. **Default:** as described.
+- **Q-143, which hour an order belongs to** in the hour-by-hour report. The hour it was sent to
+  the kitchen (as the sales report's hourly section and the dayparts), split into the first and
+  second half hour. An order never recorded as sent is on one "Not recorded as sent" line.
+  **Default:** as described.
+
+From the research (`Pizza_POS_Reporting_Analytics_Research.md`), considered and **not built
+now**: tax-exempt sales (the POS has no tax-exempt sale to report), sales tax by rate on the
+Reports screen (the bookkeeper journal already has it by category, and every item is 9.75%),
+over/short against a bank deposit (not asked; the till lines above are the first step), aborted
+or abandoned orders (worth adding to the exceptions report later), paid-ins, paid-outs and gift
+cards (excluded, Q-59), cost of goods and telephone analytics (ProfitPlus and the caller-ID
+provider, as before).
