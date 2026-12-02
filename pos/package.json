@@ -23,7 +23,7 @@
     "db:migrate": "pnpm --filter @cassidys/database db:migrate",
     "db:reset": "pnpm --filter @cassidys/database db:reset",
     "db:status": "pnpm --filter @cassidys/database db:status",
-    "prepare": "git config core.hooksPath scripts/hooks",
+    "prepare": "node scripts/hooks/install.mjs",
     "db:backup": "node --env-file-if-exists=.env scripts/backup/backup.mjs",
     "db:restore": "node --env-file-if-exists=.env scripts/backup/restore.mjs",
     "db:verify-backup": "node --env-file-if-exists=.env scripts/backup/verify.mjs",

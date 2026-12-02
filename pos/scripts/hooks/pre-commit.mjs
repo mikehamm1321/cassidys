@@ -48,6 +48,10 @@ if (process.argv.includes('--history')) {
       '--text',
       '--diff-merges=first-parent',
       '--format=commit %H',
+      // Only this folder's history: since Dec 2, 2026 the POS is pos/ in mikehamm1321/cassidys,
+      // beside other projects. In a repo of its own, '.' is the whole repo, as before.
+      '--',
+      '.',
     ],
     {
       maxBuffer: 512 * MAX_BYTES,
@@ -76,7 +80,7 @@ let staged;
 try {
   staged = git(
     process.argv.includes('--all')
-      ? ['ls-files', '-z']
+      ? ['ls-files', '-z', '--full-name'] // paths from the repo's top, as `git show :<path>` reads them
       : ['diff', '--cached', '--name-only', '--diff-filter=ACM', '-z'],
   )
     .toString('utf8')
