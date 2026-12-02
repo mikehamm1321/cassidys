@@ -1,13 +1,20 @@
-# Cassidy's POS continuous integration (BLUEPRINT M1-T12).
+# Cassidy's POS continuous integration (BLUEPRINT M1-T12). The POS lives in pos/ of mikehamm1321/cassidys
+# since Dec 2, 2026; every step runs inside pos/, and this runs only when pos/ or this file changes.
 # One job runs the same checks `pnpm check` runs locally, plus `format:check` and the secret
 # scan, each as its own step so a red run points at the failing stage at a glance. A second
 # job asks whether anything the shop would run has a known vulnerability (R-83).
-name: CI
+name: POS CI
 
 on:
   push:
     branches: [main]
+    paths: ["pos/**", ".github/workflows/pos-ci.yml"]
   pull_request:
+    paths: ["pos/**", ".github/workflows/pos-ci.yml"]
+
+defaults:
+  run:
+    working-directory: pos
 
 # The jobs only read the code: the run's token can change nothing in the repository
 # (security review of 2026-11-24, S-7).
@@ -16,7 +23,7 @@ permissions:
 
 # A new push to the same branch/PR cancels the run that is still going.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: pos-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -41,8 +48,10 @@ jobs:
         run: |
           code=true
           if [ -n "$BASE" ] && ! echo "$BASE" | grep -qE '^0+$' && git cat-file -e "$BASE^{commit}" 2>/dev/null \
-             && files="$(git diff --no-renames --name-only "$BASE" HEAD)"; then
+             && files="$(git diff --no-renames --relative --name-only "$BASE" HEAD -- .)"; then
             code=false
+            # This workflow itself changed: run everything.
+            git diff --quiet "$BASE" HEAD -- ../.github/workflows/pos-ci.yml || code=true
             while IFS= read -r f; do
               [ -z "$f" ] && continue
               case "$f" in
@@ -70,7 +79,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
-          node-version-file: .node-version
+          node-version-file: pos/.node-version
       - name: Secret scan
         run: |
           node scripts/hooks/pre-commit.mjs --all
@@ -112,13 +121,16 @@ jobs:
 
       # Reads the exact pnpm version from "packageManager" in package.json.
       - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: pos/package.json
 
       # Node version comes from .node-version; the pnpm store is cached
       # against pnpm-lock.yaml, so unchanged dependencies install in seconds.
       - uses: actions/setup-node@v7
         with:
-          node-version-file: .node-version
+          node-version-file: pos/.node-version
           cache: pnpm
+          cache-dependency-path: pos/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
 
@@ -181,9 +193,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: pos/package.json
       - uses: actions/setup-node@v7
         with:
-          node-version-file: .node-version
+          node-version-file: pos/.node-version
       - name: Dependency audit
         run: pnpm audit --prod --audit-level high
 
@@ -203,10 +217,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: pos/package.json
       - uses: actions/setup-node@v7
         with:
-          node-version-file: .node-version
+          node-version-file: pos/.node-version
           cache: pnpm
+          cache-dependency-path: pos/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - name: Script tests
         run: pnpm test:scripts

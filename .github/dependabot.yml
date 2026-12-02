@@ -4,7 +4,7 @@
 version: 2
 updates:
   - package-ecosystem: npm
-    directory: /
+    directory: /pos # the POS lives in pos/ since Dec 2, 2026
     schedule:
       interval: weekly
       day: monday
