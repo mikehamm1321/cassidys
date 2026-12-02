@@ -1,0 +1,52 @@
+{
+ "body": {
+  "clarifications": [
+   {
+    "ask": "We don't have \"bread sticks\". Did you mean Bread Sticks?",
+    "code": "ITEM_UNKNOWN",
+    "fix": "replace",
+    "lineId": "line-1",
+    "message": "\"bread_sticks\" is not on the menu",
+    "options": [
+     {
+      "id": "breadsticks",
+      "name": "Bread Sticks"
+     }
+    ],
+    "path": "lines.0.itemId"
+   }
+  ],
+  "errors": [
+   {
+    "code": "ITEM_UNKNOWN",
+    "lineId": "line-1",
+    "message": "\"bread_sticks\" is not on the menu",
+    "path": "lines.0.itemId",
+    "suggestions": [
+     "breadsticks",
+     "garlic_bread"
+    ]
+   }
+  ],
+  "ok": false
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "cart": {
+    "lines": [
+     {
+      "itemId": "bread_sticks",
+      "variantId": "regular"
+     }
+    ]
+   },
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "method": "POST",
+  "path": "/integrations/ai-orders/quote"
+ },
+ "status": 200
+}

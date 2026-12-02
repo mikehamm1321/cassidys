@@ -1,0 +1,72 @@
+{
+ "body": {
+  "clarifications": [
+   {
+    "ask": "2 Liter Soda needs a flavor: Coke, Diet Coke, Sprite, Root Beer or Orange?",
+    "code": "REQUIRED_GROUP_MISSING",
+    "fix": "add",
+    "lineId": "line-1",
+    "message": "2 Liter Soda needs a flavor choice",
+    "options": [
+     {
+      "id": "coke",
+      "name": "Coke"
+     },
+     {
+      "id": "diet_coke",
+      "name": "Diet Coke"
+     },
+     {
+      "id": "sprite",
+      "name": "Sprite"
+     },
+     {
+      "id": "root_beer",
+      "name": "Root Beer"
+     },
+     {
+      "id": "orange",
+      "name": "Orange"
+     }
+    ],
+    "path": "lines.0"
+   }
+  ],
+  "errors": [
+   {
+    "code": "REQUIRED_GROUP_MISSING",
+    "groupId": "two_liter_flavor",
+    "lineId": "line-1",
+    "message": "2 Liter Soda needs a flavor choice",
+    "path": "lines.0",
+    "suggestions": [
+     "coke",
+     "diet_coke",
+     "sprite",
+     "root_beer",
+     "orange"
+    ]
+   }
+  ],
+  "ok": false
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "cart": {
+    "lines": [
+     {
+      "itemId": "soda_2l",
+      "variantId": "regular"
+     }
+    ]
+   },
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "method": "POST",
+  "path": "/integrations/ai-orders/quote"
+ },
+ "status": 200
+}

@@ -1,0 +1,26 @@
+name: "A quantity above the per-line limit goes to a team member, not into the order"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [limits, transfer]
+caller_number: "8315550122"
+steps:
+  - caller: "Twelve 2-liters of Coke."
+    tool: add_item
+    args: {item_id: soda_2l, size_id: regular, quantity: 12, options: [{option_id: coke}]}
+    expect: {ok: false, error: large_order, action: transfer}
+  - caller: "Sixty then!"
+    tool: add_item
+    args: {item_id: soda_2l, size_id: regular, quantity: 60, options: [{option_id: coke}]}
+    expect: {ok: false, error: invalid_arguments}
+  - tool: get_price_quote
+    expect: {status: unavailable}
+  - caller: "Fine, ten then, and get me a person for the rest."
+    tool: add_item
+    args: {item_id: soda_2l, size_id: regular, quantity: 10, options: [{option_id: coke}]}
+    expect: {ok: true, items_count: 1}
+  - tool: request_human
+    args: {reason: "caller wants 12 of one item"}
+    expect: {action: transfer, handoff_summary: {items_count: 1}}
+  - end_call: true
+expect_final: {order_status: transferred, orders: 1}
+expect_hub: {creates: 0, quotes: 1}

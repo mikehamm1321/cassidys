@@ -1,0 +1,2856 @@
+{
+ "exchanges": [
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-24T02:11:53.808Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {
+    "etag": "\"ai-menu-v1-01a2076c-c2ad-71b4-85f4-1c070b49df59-5cdb35ea1009e466fdcbafa2c8c413d4e8aed9c91d8482adf58457fcb15566ef\""
+   },
+   "method": "GET",
+   "path": "/integrations/ai/menu-schema",
+   "response": null,
+   "response_ref": "_menu_6a6165686ce3.json",
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "pepperoni"
+        }
+       ],
+       "quantity": 2,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "2 \u00d7 Large Cheese Pizza $49.98",
+     "  Regular crust (default) no charge",
+     "  Pepperoni +$3.10",
+     "Subtotal $49.98",
+     "Tax (Prepared food 9.75%) $4.87",
+     "Total $54.85",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Pepperoni",
+        "modifierId": "pepperoni",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4998,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Pepperoni",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 2,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4998,
+      "toppingCount": 1,
+      "unitCents": 2499,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 4998,
+    "suggestions": [],
+    "taxCents": 487,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 487,
+      "taxableCents": 4998
+     }
+    ],
+    "totalCents": 5485,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "pepperoni"
+        }
+       ],
+       "quantity": 2,
+       "variantId": "large"
+      },
+      {
+       "itemId": "pizza_combination",
+       "quantity": 1,
+       "variantId": "xlarge"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizzas"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "2 \u00d7 Large Cheese Pizza $49.98",
+     "  Regular crust (default) no charge",
+     "  Pepperoni +$3.10",
+     "Extra Large Combination $41.49",
+     "  Regular crust (default) no charge",
+     "Subtotal $91.47",
+     "Tax (Prepared food 9.75%) $8.92",
+     "Total $100.39",
+     "Free: 1 \u00d7 Ranch (1 with the pizzas)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Pepperoni",
+        "modifierId": "pepperoni",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4998,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Pepperoni",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 2,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4998,
+      "toppingCount": 1,
+      "unitCents": 2499,
+      "variantId": "large",
+      "variantName": "Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 4149,
+        "kind": "BASE",
+        "label": "Combination (Extra Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4149,
+      "itemId": "pizza_combination",
+      "itemName": "Combination",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Extra Large Combination"
+      },
+      "lineId": "line-2",
+      "quantity": 1,
+      "sizeKey": "xlarge",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4149,
+      "toppingCount": 0,
+      "unitCents": 4149,
+      "variantId": "xlarge",
+      "variantName": "Extra Large"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 9147,
+    "suggestions": [],
+    "taxCents": 892,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 892,
+      "taxableCents": 9147
+     }
+    ],
+    "totalCents": 10039,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "pepperoni"
+        }
+       ],
+       "quantity": 2,
+       "variantId": "large"
+      },
+      {
+       "itemId": "pizza_combination",
+       "quantity": 1,
+       "variantId": "xlarge"
+      },
+      {
+       "itemId": "wings_10",
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 3,
+      "reasons": [
+       "1 with the pizzas",
+       "2 with Regular Buffalo Wings, 10 pc"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "2 \u00d7 Large Cheese Pizza $49.98",
+     "  Regular crust (default) no charge",
+     "  Pepperoni +$3.10",
+     "Extra Large Combination $41.49",
+     "  Regular crust (default) no charge",
+     "Regular Buffalo Wings, 10 pc $16.99",
+     "  Regular (sauced) (default) no charge",
+     "Subtotal $108.46",
+     "Tax (Prepared food 9.75%) $10.57",
+     "Total $119.03",
+     "Free: 3 \u00d7 Ranch (1 with the pizzas; 2 with Regular Buffalo Wings, 10 pc)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Pepperoni",
+        "modifierId": "pepperoni",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4998,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Pepperoni",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 2,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4998,
+      "toppingCount": 1,
+      "unitCents": 2499,
+      "variantId": "large",
+      "variantName": "Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 4149,
+        "kind": "BASE",
+        "label": "Combination (Extra Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4149,
+      "itemId": "pizza_combination",
+      "itemName": "Combination",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Extra Large Combination"
+      },
+      "lineId": "line-2",
+      "quantity": 1,
+      "sizeKey": "xlarge",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4149,
+      "toppingCount": 0,
+      "unitCents": 4149,
+      "variantId": "xlarge",
+      "variantName": "Extra Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 1699,
+        "kind": "BASE",
+        "label": "Buffalo Wings, 10 pc (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular (sauced) (default)",
+        "modifierId": "wings_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 1699,
+      "itemId": "wings_10",
+      "itemName": "Buffalo Wings, 10 pc",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Regular (sauced)",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Buffalo Wings, 10 pc"
+      },
+      "lineId": "line-3",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 1699,
+      "toppingCount": 0,
+      "unitCents": 1699,
+      "variantId": "regular",
+      "variantName": "Regular"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 10846,
+    "suggestions": [],
+    "taxCents": 1057,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 1057,
+      "taxableCents": 10846
+     }
+    ],
+    "totalCents": 11903,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "pepperoni"
+        }
+       ],
+       "quantity": 2,
+       "variantId": "large"
+      },
+      {
+       "itemId": "pizza_combination",
+       "quantity": 1,
+       "variantId": "xlarge"
+      },
+      {
+       "itemId": "wings_10",
+       "quantity": 1,
+       "variantId": "regular"
+      },
+      {
+       "itemId": "salad",
+       "modifiers": [
+        {
+         "modifierId": "ranch_dressing"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 3,
+      "reasons": [
+       "1 with the pizzas",
+       "2 with Regular Buffalo Wings, 10 pc"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "2 \u00d7 Large Cheese Pizza $49.98",
+     "  Regular crust (default) no charge",
+     "  Pepperoni +$3.10",
+     "Extra Large Combination $41.49",
+     "  Regular crust (default) no charge",
+     "Regular Buffalo Wings, 10 pc $16.99",
+     "  Regular (sauced) (default) no charge",
+     "Regular Salad $9.79",
+     "  Ranch no charge",
+     "Subtotal $118.25",
+     "Tax (Prepared food 9.75%) $11.53",
+     "Total $129.78",
+     "Free: 3 \u00d7 Ranch (1 with the pizzas; 2 with Regular Buffalo Wings, 10 pc)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Pepperoni",
+        "modifierId": "pepperoni",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4998,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Pepperoni",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 2,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4998,
+      "toppingCount": 1,
+      "unitCents": 2499,
+      "variantId": "large",
+      "variantName": "Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 4149,
+        "kind": "BASE",
+        "label": "Combination (Extra Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4149,
+      "itemId": "pizza_combination",
+      "itemName": "Combination",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Extra Large Combination"
+      },
+      "lineId": "line-2",
+      "quantity": 1,
+      "sizeKey": "xlarge",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4149,
+      "toppingCount": 0,
+      "unitCents": 4149,
+      "variantId": "xlarge",
+      "variantName": "Extra Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 1699,
+        "kind": "BASE",
+        "label": "Buffalo Wings, 10 pc (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular (sauced) (default)",
+        "modifierId": "wings_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 1699,
+      "itemId": "wings_10",
+      "itemName": "Buffalo Wings, 10 pc",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Regular (sauced)",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Buffalo Wings, 10 pc"
+      },
+      "lineId": "line-3",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 1699,
+      "toppingCount": 0,
+      "unitCents": 1699,
+      "variantId": "regular",
+      "variantName": "Regular"
+     },
+     {
+      "components": [
+       {
+        "cents": 979,
+        "kind": "BASE",
+        "label": "Salad (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Ranch",
+        "modifierId": "ranch_dressing",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 979,
+      "itemId": "salad",
+      "itemName": "Salad",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Ranch",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Salad"
+      },
+      "lineId": "line-4",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 979,
+      "toppingCount": 0,
+      "unitCents": 979,
+      "variantId": "regular",
+      "variantName": "Regular"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 11825,
+    "suggestions": [],
+    "taxCents": 1153,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 1153,
+      "taxableCents": 11825
+     }
+    ],
+    "totalCents": 12978,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "pepperoni"
+        }
+       ],
+       "quantity": 2,
+       "variantId": "large"
+      },
+      {
+       "itemId": "pizza_combination",
+       "quantity": 1,
+       "variantId": "xlarge"
+      },
+      {
+       "itemId": "wings_10",
+       "quantity": 1,
+       "variantId": "regular"
+      },
+      {
+       "itemId": "salad",
+       "modifiers": [
+        {
+         "modifierId": "ranch_dressing"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      },
+      {
+       "itemId": "garlic_twists",
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 5,
+      "reasons": [
+       "1 with the pizzas",
+       "2 with Regular Buffalo Wings, 10 pc",
+       "2 with Large Garlic Twists"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "2 \u00d7 Large Cheese Pizza $49.98",
+     "  Regular crust (default) no charge",
+     "  Pepperoni +$3.10",
+     "Extra Large Combination $41.49",
+     "  Regular crust (default) no charge",
+     "Regular Buffalo Wings, 10 pc $16.99",
+     "  Regular (sauced) (default) no charge",
+     "Regular Salad $9.79",
+     "  Ranch no charge",
+     "Large Garlic Twists $8.99",
+     "Subtotal $127.24",
+     "Tax (Prepared food 9.75%) $12.41",
+     "Total $139.65",
+     "Free: 5 \u00d7 Ranch (1 with the pizzas; 2 with Regular Buffalo Wings, 10 pc; 2 with Large Garlic Twists)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Pepperoni",
+        "modifierId": "pepperoni",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4998,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Pepperoni",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 2,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4998,
+      "toppingCount": 1,
+      "unitCents": 2499,
+      "variantId": "large",
+      "variantName": "Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 4149,
+        "kind": "BASE",
+        "label": "Combination (Extra Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4149,
+      "itemId": "pizza_combination",
+      "itemName": "Combination",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Extra Large Combination"
+      },
+      "lineId": "line-2",
+      "quantity": 1,
+      "sizeKey": "xlarge",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4149,
+      "toppingCount": 0,
+      "unitCents": 4149,
+      "variantId": "xlarge",
+      "variantName": "Extra Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 1699,
+        "kind": "BASE",
+        "label": "Buffalo Wings, 10 pc (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular (sauced) (default)",
+        "modifierId": "wings_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 1699,
+      "itemId": "wings_10",
+      "itemName": "Buffalo Wings, 10 pc",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Regular (sauced)",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Buffalo Wings, 10 pc"
+      },
+      "lineId": "line-3",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 1699,
+      "toppingCount": 0,
+      "unitCents": 1699,
+      "variantId": "regular",
+      "variantName": "Regular"
+     },
+     {
+      "components": [
+       {
+        "cents": 979,
+        "kind": "BASE",
+        "label": "Salad (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Ranch",
+        "modifierId": "ranch_dressing",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 979,
+      "itemId": "salad",
+      "itemName": "Salad",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Ranch",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Salad"
+      },
+      "lineId": "line-4",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 979,
+      "toppingCount": 0,
+      "unitCents": 979,
+      "variantId": "regular",
+      "variantName": "Regular"
+     },
+     {
+      "components": [
+       {
+        "cents": 899,
+        "kind": "BASE",
+        "label": "Garlic Twists (Large)"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 899,
+      "itemId": "garlic_twists",
+      "itemName": "Garlic Twists",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Large Garlic Twists"
+      },
+      "lineId": "line-5",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 899,
+      "toppingCount": 0,
+      "unitCents": 899,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 12724,
+    "suggestions": [],
+    "taxCents": 1241,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 1241,
+      "taxableCents": 12724
+     }
+    ],
+    "totalCents": 13965,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "pepperoni"
+        }
+       ],
+       "quantity": 2,
+       "variantId": "large"
+      },
+      {
+       "itemId": "pizza_combination",
+       "quantity": 1,
+       "variantId": "xlarge"
+      },
+      {
+       "itemId": "wings_10",
+       "quantity": 1,
+       "variantId": "regular"
+      },
+      {
+       "itemId": "salad",
+       "modifiers": [
+        {
+         "modifierId": "ranch_dressing"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      },
+      {
+       "itemId": "garlic_twists",
+       "quantity": 1,
+       "variantId": "large"
+      },
+      {
+       "itemId": "soda_2l",
+       "modifiers": [
+        {
+         "modifierId": "coke"
+        }
+       ],
+       "quantity": 2,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 5,
+      "reasons": [
+       "1 with the pizzas",
+       "2 with Regular Buffalo Wings, 10 pc",
+       "2 with Large Garlic Twists"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "2 \u00d7 Large Cheese Pizza $49.98",
+     "  Regular crust (default) no charge",
+     "  Pepperoni +$3.10",
+     "Extra Large Combination $41.49",
+     "  Regular crust (default) no charge",
+     "Regular Buffalo Wings, 10 pc $16.99",
+     "  Regular (sauced) (default) no charge",
+     "Regular Salad $9.79",
+     "  Ranch no charge",
+     "Large Garlic Twists $8.99",
+     "2 \u00d7 Regular 2 Liter Soda $9.98",
+     "  Coke no charge",
+     "Subtotal $137.22",
+     "Tax (Beverage 9.75%) $0.97",
+     "Tax (Prepared food 9.75%) $12.41",
+     "Total $150.60",
+     "Free: 5 \u00d7 Ranch (1 with the pizzas; 2 with Regular Buffalo Wings, 10 pc; 2 with Large Garlic Twists)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Pepperoni",
+        "modifierId": "pepperoni",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4998,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Pepperoni",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 2,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4998,
+      "toppingCount": 1,
+      "unitCents": 2499,
+      "variantId": "large",
+      "variantName": "Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 4149,
+        "kind": "BASE",
+        "label": "Combination (Extra Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4149,
+      "itemId": "pizza_combination",
+      "itemName": "Combination",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Extra Large Combination"
+      },
+      "lineId": "line-2",
+      "quantity": 1,
+      "sizeKey": "xlarge",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4149,
+      "toppingCount": 0,
+      "unitCents": 4149,
+      "variantId": "xlarge",
+      "variantName": "Extra Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 1699,
+        "kind": "BASE",
+        "label": "Buffalo Wings, 10 pc (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular (sauced) (default)",
+        "modifierId": "wings_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 1699,
+      "itemId": "wings_10",
+      "itemName": "Buffalo Wings, 10 pc",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Regular (sauced)",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Buffalo Wings, 10 pc"
+      },
+      "lineId": "line-3",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 1699,
+      "toppingCount": 0,
+      "unitCents": 1699,
+      "variantId": "regular",
+      "variantName": "Regular"
+     },
+     {
+      "components": [
+       {
+        "cents": 979,
+        "kind": "BASE",
+        "label": "Salad (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Ranch",
+        "modifierId": "ranch_dressing",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 979,
+      "itemId": "salad",
+      "itemName": "Salad",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Ranch",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Salad"
+      },
+      "lineId": "line-4",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 979,
+      "toppingCount": 0,
+      "unitCents": 979,
+      "variantId": "regular",
+      "variantName": "Regular"
+     },
+     {
+      "components": [
+       {
+        "cents": 899,
+        "kind": "BASE",
+        "label": "Garlic Twists (Large)"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 899,
+      "itemId": "garlic_twists",
+      "itemName": "Garlic Twists",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Large Garlic Twists"
+      },
+      "lineId": "line-5",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 899,
+      "toppingCount": 0,
+      "unitCents": 899,
+      "variantId": "large",
+      "variantName": "Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 499,
+        "kind": "BASE",
+        "label": "2 Liter Soda (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Coke",
+        "modifierId": "coke",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 998,
+      "itemId": "soda_2l",
+      "itemName": "2 Liter Soda",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Coke",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "2 Liter Soda"
+      },
+      "lineId": "line-6",
+      "quantity": 2,
+      "sizeKey": "regular",
+      "taxCategoryId": "beverage",
+      "taxableCents": 998,
+      "toppingCount": 0,
+      "unitCents": 499,
+      "variantId": "regular",
+      "variantName": "Regular"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 13722,
+    "suggestions": [],
+    "taxCents": 1338,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "beverage",
+      "taxCents": 97,
+      "taxableCents": 998
+     },
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 1241,
+      "taxableCents": 12724
+     }
+    ],
+    "totalCents": 15060,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "pepperoni"
+        }
+       ],
+       "quantity": 2,
+       "variantId": "large"
+      },
+      {
+       "itemId": "pizza_combination",
+       "quantity": 1,
+       "variantId": "xlarge"
+      },
+      {
+       "itemId": "wings_10",
+       "quantity": 1,
+       "variantId": "regular"
+      },
+      {
+       "itemId": "salad",
+       "modifiers": [
+        {
+         "modifierId": "ranch_dressing"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      },
+      {
+       "itemId": "garlic_twists",
+       "quantity": 1,
+       "variantId": "large"
+      },
+      {
+       "itemId": "soda_2l",
+       "modifiers": [
+        {
+         "modifierId": "coke"
+        }
+       ],
+       "quantity": 2,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 5,
+      "reasons": [
+       "1 with the pizzas",
+       "2 with Regular Buffalo Wings, 10 pc",
+       "2 with Large Garlic Twists"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "2 \u00d7 Large Cheese Pizza $49.98",
+     "  Regular crust (default) no charge",
+     "  Pepperoni +$3.10",
+     "Extra Large Combination $41.49",
+     "  Regular crust (default) no charge",
+     "Regular Buffalo Wings, 10 pc $16.99",
+     "  Regular (sauced) (default) no charge",
+     "Regular Salad $9.79",
+     "  Ranch no charge",
+     "Large Garlic Twists $8.99",
+     "2 \u00d7 Regular 2 Liter Soda $9.98",
+     "  Coke no charge",
+     "Subtotal $137.22",
+     "Tax (Beverage 9.75%) $0.97",
+     "Tax (Prepared food 9.75%) $12.41",
+     "Total $150.60",
+     "Free: 5 \u00d7 Ranch (1 with the pizzas; 2 with Regular Buffalo Wings, 10 pc; 2 with Large Garlic Twists)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Pepperoni",
+        "modifierId": "pepperoni",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4998,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Pepperoni",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 2,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4998,
+      "toppingCount": 1,
+      "unitCents": 2499,
+      "variantId": "large",
+      "variantName": "Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 4149,
+        "kind": "BASE",
+        "label": "Combination (Extra Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4149,
+      "itemId": "pizza_combination",
+      "itemName": "Combination",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Extra Large Combination"
+      },
+      "lineId": "line-2",
+      "quantity": 1,
+      "sizeKey": "xlarge",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4149,
+      "toppingCount": 0,
+      "unitCents": 4149,
+      "variantId": "xlarge",
+      "variantName": "Extra Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 1699,
+        "kind": "BASE",
+        "label": "Buffalo Wings, 10 pc (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular (sauced) (default)",
+        "modifierId": "wings_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 1699,
+      "itemId": "wings_10",
+      "itemName": "Buffalo Wings, 10 pc",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Regular (sauced)",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Buffalo Wings, 10 pc"
+      },
+      "lineId": "line-3",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 1699,
+      "toppingCount": 0,
+      "unitCents": 1699,
+      "variantId": "regular",
+      "variantName": "Regular"
+     },
+     {
+      "components": [
+       {
+        "cents": 979,
+        "kind": "BASE",
+        "label": "Salad (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Ranch",
+        "modifierId": "ranch_dressing",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 979,
+      "itemId": "salad",
+      "itemName": "Salad",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Ranch",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Salad"
+      },
+      "lineId": "line-4",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 979,
+      "toppingCount": 0,
+      "unitCents": 979,
+      "variantId": "regular",
+      "variantName": "Regular"
+     },
+     {
+      "components": [
+       {
+        "cents": 899,
+        "kind": "BASE",
+        "label": "Garlic Twists (Large)"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 899,
+      "itemId": "garlic_twists",
+      "itemName": "Garlic Twists",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Large Garlic Twists"
+      },
+      "lineId": "line-5",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 899,
+      "toppingCount": 0,
+      "unitCents": 899,
+      "variantId": "large",
+      "variantName": "Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 499,
+        "kind": "BASE",
+        "label": "2 Liter Soda (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Coke",
+        "modifierId": "coke",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 998,
+      "itemId": "soda_2l",
+      "itemName": "2 Liter Soda",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Coke",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "2 Liter Soda"
+      },
+      "lineId": "line-6",
+      "quantity": 2,
+      "sizeKey": "regular",
+      "taxCategoryId": "beverage",
+      "taxableCents": 998,
+      "toppingCount": 0,
+      "unitCents": 499,
+      "variantId": "regular",
+      "variantName": "Regular"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 13722,
+    "suggestions": [],
+    "taxCents": 1338,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "beverage",
+      "taxCents": 97,
+      "taxableCents": 998
+     },
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 1241,
+      "taxableCents": 12724
+     }
+    ],
+    "totalCents": 15060,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "pepperoni"
+        }
+       ],
+       "quantity": 2,
+       "variantId": "large"
+      },
+      {
+       "itemId": "pizza_combination",
+       "quantity": 1,
+       "variantId": "xlarge"
+      },
+      {
+       "itemId": "wings_10",
+       "quantity": 1,
+       "variantId": "regular"
+      },
+      {
+       "itemId": "salad",
+       "modifiers": [
+        {
+         "modifierId": "ranch_dressing"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      },
+      {
+       "itemId": "garlic_twists",
+       "quantity": 1,
+       "variantId": "large"
+      },
+      {
+       "itemId": "soda_2l",
+       "modifiers": [
+        {
+         "modifierId": "coke"
+        }
+       ],
+       "quantity": 2,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 5,
+      "reasons": [
+       "1 with the pizzas",
+       "2 with Regular Buffalo Wings, 10 pc",
+       "2 with Large Garlic Twists"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "2 \u00d7 Large Cheese Pizza $49.98",
+     "  Regular crust (default) no charge",
+     "  Pepperoni +$3.10",
+     "Extra Large Combination $41.49",
+     "  Regular crust (default) no charge",
+     "Regular Buffalo Wings, 10 pc $16.99",
+     "  Regular (sauced) (default) no charge",
+     "Regular Salad $9.79",
+     "  Ranch no charge",
+     "Large Garlic Twists $8.99",
+     "2 \u00d7 Regular 2 Liter Soda $9.98",
+     "  Coke no charge",
+     "Subtotal $137.22",
+     "Tax (Beverage 9.75%) $0.97",
+     "Tax (Prepared food 9.75%) $12.41",
+     "Total $150.60",
+     "Free: 5 \u00d7 Ranch (1 with the pizzas; 2 with Regular Buffalo Wings, 10 pc; 2 with Large Garlic Twists)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Pepperoni",
+        "modifierId": "pepperoni",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4998,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Pepperoni",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 2,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4998,
+      "toppingCount": 1,
+      "unitCents": 2499,
+      "variantId": "large",
+      "variantName": "Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 4149,
+        "kind": "BASE",
+        "label": "Combination (Extra Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4149,
+      "itemId": "pizza_combination",
+      "itemName": "Combination",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Extra Large Combination"
+      },
+      "lineId": "line-2",
+      "quantity": 1,
+      "sizeKey": "xlarge",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4149,
+      "toppingCount": 0,
+      "unitCents": 4149,
+      "variantId": "xlarge",
+      "variantName": "Extra Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 1699,
+        "kind": "BASE",
+        "label": "Buffalo Wings, 10 pc (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular (sauced) (default)",
+        "modifierId": "wings_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 1699,
+      "itemId": "wings_10",
+      "itemName": "Buffalo Wings, 10 pc",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Regular (sauced)",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Buffalo Wings, 10 pc"
+      },
+      "lineId": "line-3",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 1699,
+      "toppingCount": 0,
+      "unitCents": 1699,
+      "variantId": "regular",
+      "variantName": "Regular"
+     },
+     {
+      "components": [
+       {
+        "cents": 979,
+        "kind": "BASE",
+        "label": "Salad (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Ranch",
+        "modifierId": "ranch_dressing",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 979,
+      "itemId": "salad",
+      "itemName": "Salad",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Ranch",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Salad"
+      },
+      "lineId": "line-4",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 979,
+      "toppingCount": 0,
+      "unitCents": 979,
+      "variantId": "regular",
+      "variantName": "Regular"
+     },
+     {
+      "components": [
+       {
+        "cents": 899,
+        "kind": "BASE",
+        "label": "Garlic Twists (Large)"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 899,
+      "itemId": "garlic_twists",
+      "itemName": "Garlic Twists",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Large Garlic Twists"
+      },
+      "lineId": "line-5",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 899,
+      "toppingCount": 0,
+      "unitCents": 899,
+      "variantId": "large",
+      "variantName": "Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 499,
+        "kind": "BASE",
+        "label": "2 Liter Soda (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Coke",
+        "modifierId": "coke",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 998,
+      "itemId": "soda_2l",
+      "itemName": "2 Liter Soda",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Coke",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "2 Liter Soda"
+      },
+      "lineId": "line-6",
+      "quantity": 2,
+      "sizeKey": "regular",
+      "taxCategoryId": "beverage",
+      "taxableCents": 998,
+      "toppingCount": 0,
+      "unitCents": 499,
+      "variantId": "regular",
+      "variantName": "Regular"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 13722,
+    "suggestions": [],
+    "taxCents": 1338,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "beverage",
+      "taxCents": 97,
+      "taxableCents": 998
+     },
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 1241,
+      "taxableCents": 12724
+     }
+    ],
+    "totalCents": 15060,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "pepperoni"
+        }
+       ],
+       "quantity": 2,
+       "variantId": "large"
+      },
+      {
+       "itemId": "pizza_combination",
+       "quantity": 1,
+       "variantId": "xlarge"
+      },
+      {
+       "itemId": "wings_10",
+       "quantity": 1,
+       "variantId": "regular"
+      },
+      {
+       "itemId": "salad",
+       "modifiers": [
+        {
+         "modifierId": "ranch_dressing"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      },
+      {
+       "itemId": "garlic_twists",
+       "quantity": 1,
+       "variantId": "large"
+      },
+      {
+       "itemId": "soda_2l",
+       "modifiers": [
+        {
+         "modifierId": "coke"
+        }
+       ],
+       "quantity": 2,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 5,
+      "reasons": [
+       "1 with the pizzas",
+       "2 with Regular Buffalo Wings, 10 pc",
+       "2 with Large Garlic Twists"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "2 \u00d7 Large Cheese Pizza $49.98",
+     "  Regular crust (default) no charge",
+     "  Pepperoni +$3.10",
+     "Extra Large Combination $41.49",
+     "  Regular crust (default) no charge",
+     "Regular Buffalo Wings, 10 pc $16.99",
+     "  Regular (sauced) (default) no charge",
+     "Regular Salad $9.79",
+     "  Ranch no charge",
+     "Large Garlic Twists $8.99",
+     "2 \u00d7 Regular 2 Liter Soda $9.98",
+     "  Coke no charge",
+     "Subtotal $137.22",
+     "Tax (Beverage 9.75%) $0.97",
+     "Tax (Prepared food 9.75%) $12.41",
+     "Total $150.60",
+     "Free: 5 \u00d7 Ranch (1 with the pizzas; 2 with Regular Buffalo Wings, 10 pc; 2 with Large Garlic Twists)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Pepperoni",
+        "modifierId": "pepperoni",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4998,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Pepperoni",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 2,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4998,
+      "toppingCount": 1,
+      "unitCents": 2499,
+      "variantId": "large",
+      "variantName": "Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 4149,
+        "kind": "BASE",
+        "label": "Combination (Extra Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4149,
+      "itemId": "pizza_combination",
+      "itemName": "Combination",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Extra Large Combination"
+      },
+      "lineId": "line-2",
+      "quantity": 1,
+      "sizeKey": "xlarge",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4149,
+      "toppingCount": 0,
+      "unitCents": 4149,
+      "variantId": "xlarge",
+      "variantName": "Extra Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 1699,
+        "kind": "BASE",
+        "label": "Buffalo Wings, 10 pc (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular (sauced) (default)",
+        "modifierId": "wings_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 1699,
+      "itemId": "wings_10",
+      "itemName": "Buffalo Wings, 10 pc",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Regular (sauced)",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Buffalo Wings, 10 pc"
+      },
+      "lineId": "line-3",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 1699,
+      "toppingCount": 0,
+      "unitCents": 1699,
+      "variantId": "regular",
+      "variantName": "Regular"
+     },
+     {
+      "components": [
+       {
+        "cents": 979,
+        "kind": "BASE",
+        "label": "Salad (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Ranch",
+        "modifierId": "ranch_dressing",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 979,
+      "itemId": "salad",
+      "itemName": "Salad",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Ranch",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Salad"
+      },
+      "lineId": "line-4",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 979,
+      "toppingCount": 0,
+      "unitCents": 979,
+      "variantId": "regular",
+      "variantName": "Regular"
+     },
+     {
+      "components": [
+       {
+        "cents": 899,
+        "kind": "BASE",
+        "label": "Garlic Twists (Large)"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 899,
+      "itemId": "garlic_twists",
+      "itemName": "Garlic Twists",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Large Garlic Twists"
+      },
+      "lineId": "line-5",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 899,
+      "toppingCount": 0,
+      "unitCents": 899,
+      "variantId": "large",
+      "variantName": "Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 499,
+        "kind": "BASE",
+        "label": "2 Liter Soda (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Coke",
+        "modifierId": "coke",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 998,
+      "itemId": "soda_2l",
+      "itemName": "2 Liter Soda",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Coke",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "2 Liter Soda"
+      },
+      "lineId": "line-6",
+      "quantity": 2,
+      "sizeKey": "regular",
+      "taxCategoryId": "beverage",
+      "taxableCents": 998,
+      "toppingCount": 0,
+      "unitCents": 499,
+      "variantId": "regular",
+      "variantName": "Regular"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 13722,
+    "suggestions": [],
+    "taxCents": 1338,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "beverage",
+      "taxCents": 97,
+      "taxableCents": 998
+     },
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 1241,
+      "taxableCents": 12724
+     }
+    ],
+    "totalCents": 15060,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-24T02:11:58.689Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "caller": {
+     "name": "Max",
+     "phone": "+18315550119"
+    },
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "pepperoni"
+        }
+       ],
+       "quantity": 2,
+       "variantId": "large"
+      },
+      {
+       "itemId": "pizza_combination",
+       "quantity": 1,
+       "variantId": "xlarge"
+      },
+      {
+       "itemId": "wings_10",
+       "quantity": 1,
+       "variantId": "regular"
+      },
+      {
+       "itemId": "salad",
+       "modifiers": [
+        {
+         "modifierId": "ranch_dressing"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      },
+      {
+       "itemId": "garlic_twists",
+       "quantity": 1,
+       "variantId": "large"
+      },
+      {
+       "itemId": "soda_2l",
+       "modifiers": [
+        {
+         "modifierId": "coke"
+        }
+       ],
+       "quantity": 2,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "externalOrderId": "call-9bd583416383407ea306c9d4094ac496",
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders",
+   "response": {
+    "externalOrderId": "call-9bd583416383407ea306c9d4094ac496",
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "orderId": "35aa0aa6-17ca-8fd6-b050-ffac5960010d",
+    "quote": {
+     "adjustments": [],
+     "complimentary": [
+      {
+       "declined": false,
+       "label": "Ranch",
+       "quantity": 5,
+       "reasons": [
+        "1 with the pizzas",
+        "2 with Regular Buffalo Wings, 10 pc",
+        "2 with Large Garlic Twists"
+       ],
+       "ruleId": "ranch"
+      }
+     ],
+     "discountCents": 0,
+     "explanation": [
+      "2 \u00d7 Large Cheese Pizza $49.98",
+      "  Regular crust (default) no charge",
+      "  Pepperoni +$3.10",
+      "Extra Large Combination $41.49",
+      "  Regular crust (default) no charge",
+      "Regular Buffalo Wings, 10 pc $16.99",
+      "  Regular (sauced) (default) no charge",
+      "Regular Salad $9.79",
+      "  Ranch no charge",
+      "Large Garlic Twists $8.99",
+      "2 \u00d7 Regular 2 Liter Soda $9.98",
+      "  Coke no charge",
+      "Subtotal $137.22",
+      "Tax (Beverage 9.75%) $0.97",
+      "Tax (Prepared food 9.75%) $12.41",
+      "Total $150.60",
+      "Free: 5 \u00d7 Ranch (1 with the pizzas; 2 with Regular Buffalo Wings, 10 pc; 2 with Large Garlic Twists)"
+     ],
+     "feeCents": 0,
+     "fees": [],
+     "lines": [
+      {
+       "components": [
+        {
+         "cents": 2189,
+         "kind": "BASE",
+         "label": "Cheese Pizza (Large)"
+        },
+        {
+         "action": "ADD",
+         "cents": 0,
+         "kind": "INCLUDED",
+         "label": "Regular crust (default)",
+         "modifierId": "crust_regular",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "ADD",
+         "cents": 310,
+         "countedTwelfths": 12,
+         "kind": "MODIFIER",
+         "label": "Pepperoni",
+         "modifierId": "pepperoni",
+         "portion": "WHOLE"
+        }
+       ],
+       "discountCents": 0,
+       "extendedCents": 4998,
+       "itemId": "pizza_cheese",
+       "itemName": "Cheese Pizza",
+       "kitchen": {
+        "modifiers": [
+         {
+          "action": "ADD",
+          "label": "Pepperoni",
+          "portion": "WHOLE"
+         }
+        ],
+        "name": "Large Cheese Pizza"
+       },
+       "lineId": "ai-1",
+       "quantity": 2,
+       "sizeKey": "large",
+       "taxCategoryId": "prepared_food",
+       "taxableCents": 4998,
+       "toppingCount": 1,
+       "unitCents": 2499,
+       "variantId": "large",
+       "variantName": "Large"
+      },
+      {
+       "components": [
+        {
+         "cents": 4149,
+         "kind": "BASE",
+         "label": "Combination (Extra Large)"
+        },
+        {
+         "action": "ADD",
+         "cents": 0,
+         "kind": "INCLUDED",
+         "label": "Regular crust (default)",
+         "modifierId": "crust_regular",
+         "portion": "WHOLE"
+        }
+       ],
+       "discountCents": 0,
+       "extendedCents": 4149,
+       "itemId": "pizza_combination",
+       "itemName": "Combination",
+       "kitchen": {
+        "modifiers": [],
+        "name": "Extra Large Combination"
+       },
+       "lineId": "ai-2",
+       "quantity": 1,
+       "sizeKey": "xlarge",
+       "taxCategoryId": "prepared_food",
+       "taxableCents": 4149,
+       "toppingCount": 0,
+       "unitCents": 4149,
+       "variantId": "xlarge",
+       "variantName": "Extra Large"
+      },
+      {
+       "components": [
+        {
+         "cents": 1699,
+         "kind": "BASE",
+         "label": "Buffalo Wings, 10 pc (Regular)"
+        },
+        {
+         "action": "ADD",
+         "cents": 0,
+         "kind": "INCLUDED",
+         "label": "Regular (sauced) (default)",
+         "modifierId": "wings_regular",
+         "portion": "WHOLE"
+        }
+       ],
+       "discountCents": 0,
+       "extendedCents": 1699,
+       "itemId": "wings_10",
+       "itemName": "Buffalo Wings, 10 pc",
+       "kitchen": {
+        "modifiers": [
+         {
+          "action": "ADD",
+          "label": "Regular (sauced)",
+          "portion": "WHOLE"
+         }
+        ],
+        "name": "Buffalo Wings, 10 pc"
+       },
+       "lineId": "ai-3",
+       "quantity": 1,
+       "sizeKey": "regular",
+       "taxCategoryId": "prepared_food",
+       "taxableCents": 1699,
+       "toppingCount": 0,
+       "unitCents": 1699,
+       "variantId": "regular",
+       "variantName": "Regular"
+      },
+      {
+       "components": [
+        {
+         "cents": 979,
+         "kind": "BASE",
+         "label": "Salad (Regular)"
+        },
+        {
+         "action": "ADD",
+         "cents": 0,
+         "kind": "MODIFIER",
+         "label": "Ranch",
+         "modifierId": "ranch_dressing",
+         "portion": "WHOLE"
+        }
+       ],
+       "discountCents": 0,
+       "extendedCents": 979,
+       "itemId": "salad",
+       "itemName": "Salad",
+       "kitchen": {
+        "modifiers": [
+         {
+          "action": "ADD",
+          "label": "Ranch",
+          "portion": "WHOLE"
+         }
+        ],
+        "name": "Salad"
+       },
+       "lineId": "ai-4",
+       "quantity": 1,
+       "sizeKey": "regular",
+       "taxCategoryId": "prepared_food",
+       "taxableCents": 979,
+       "toppingCount": 0,
+       "unitCents": 979,
+       "variantId": "regular",
+       "variantName": "Regular"
+      },
+      {
+       "components": [
+        {
+         "cents": 899,
+         "kind": "BASE",
+         "label": "Garlic Twists (Large)"
+        }
+       ],
+       "discountCents": 0,
+       "extendedCents": 899,
+       "itemId": "garlic_twists",
+       "itemName": "Garlic Twists",
+       "kitchen": {
+        "modifiers": [],
+        "name": "Large Garlic Twists"
+       },
+       "lineId": "ai-5",
+       "quantity": 1,
+       "sizeKey": "large",
+       "taxCategoryId": "prepared_food",
+       "taxableCents": 899,
+       "toppingCount": 0,
+       "unitCents": 899,
+       "variantId": "large",
+       "variantName": "Large"
+      },
+      {
+       "components": [
+        {
+         "cents": 499,
+         "kind": "BASE",
+         "label": "2 Liter Soda (Regular)"
+        },
+        {
+         "action": "ADD",
+         "cents": 0,
+         "kind": "MODIFIER",
+         "label": "Coke",
+         "modifierId": "coke",
+         "portion": "WHOLE"
+        }
+       ],
+       "discountCents": 0,
+       "extendedCents": 998,
+       "itemId": "soda_2l",
+       "itemName": "2 Liter Soda",
+       "kitchen": {
+        "modifiers": [
+         {
+          "action": "ADD",
+          "label": "Coke",
+          "portion": "WHOLE"
+         }
+        ],
+        "name": "2 Liter Soda"
+       },
+       "lineId": "ai-6",
+       "quantity": 2,
+       "sizeKey": "regular",
+       "taxCategoryId": "beverage",
+       "taxableCents": 998,
+       "toppingCount": 0,
+       "unitCents": 499,
+       "variantId": "regular",
+       "variantName": "Regular"
+      }
+     ],
+     "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+     "ok": true,
+     "subtotalCents": 13722,
+     "suggestions": [],
+     "taxCents": 1338,
+     "taxes": [
+      {
+       "rateBps": 975,
+       "taxCategoryId": "beverage",
+       "taxCents": 97,
+       "taxableCents": 998
+      },
+      {
+       "rateBps": 975,
+       "taxCategoryId": "prepared_food",
+       "taxCents": 1241,
+       "taxableCents": 12724
+      }
+     ],
+     "totalCents": 15060,
+     "warnings": [
+      "Menu prices are placeholders (not yet verified by the owner)"
+     ]
+    },
+    "revision": 1,
+    "status": "WAITING_FOR_STAFF"
+   },
+   "status": 201
+  }
+ ],
+ "scenario": "19_mixed_big_order"
+}

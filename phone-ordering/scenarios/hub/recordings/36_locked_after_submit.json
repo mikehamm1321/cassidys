@@ -1,0 +1,532 @@
+{
+ "exchanges": [
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-24T02:12:39.514Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {
+    "etag": "\"ai-menu-v1-01a2076c-c2ad-71b4-85f4-1c070b49df59-5cdb35ea1009e466fdcbafa2c8c413d4e8aed9c91d8482adf58457fcb15566ef\""
+   },
+   "method": "GET",
+   "path": "/integrations/ai/menu-schema",
+   "response": null,
+   "response_ref": "_menu_6a6165686ce3.json",
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "pepperoni"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Cheese Pizza $24.99",
+     "  Regular crust (default) no charge",
+     "  Pepperoni +$3.10",
+     "Subtotal $24.99",
+     "Tax (Prepared food 9.75%) $2.44",
+     "Total $27.43",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Pepperoni",
+        "modifierId": "pepperoni",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 2499,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Pepperoni",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 2499,
+      "toppingCount": 1,
+      "unitCents": 2499,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 2499,
+    "suggestions": [],
+    "taxCents": 244,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 244,
+      "taxableCents": 2499
+     }
+    ],
+    "totalCents": 2743,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "pepperoni"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Cheese Pizza $24.99",
+     "  Regular crust (default) no charge",
+     "  Pepperoni +$3.10",
+     "Subtotal $24.99",
+     "Tax (Prepared food 9.75%) $2.44",
+     "Total $27.43",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Pepperoni",
+        "modifierId": "pepperoni",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 2499,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Pepperoni",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 2499,
+      "toppingCount": 1,
+      "unitCents": 2499,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 2499,
+    "suggestions": [],
+    "taxCents": 244,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 244,
+      "taxableCents": 2499
+     }
+    ],
+    "totalCents": 2743,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "pepperoni"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Cheese Pizza $24.99",
+     "  Regular crust (default) no charge",
+     "  Pepperoni +$3.10",
+     "Subtotal $24.99",
+     "Tax (Prepared food 9.75%) $2.44",
+     "Total $27.43",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Pepperoni",
+        "modifierId": "pepperoni",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 2499,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Pepperoni",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 2499,
+      "toppingCount": 1,
+      "unitCents": 2499,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 2499,
+    "suggestions": [],
+    "taxCents": 244,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 244,
+      "taxableCents": 2499
+     }
+    ],
+    "totalCents": 2743,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-24T02:12:41.058Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "caller": {
+     "name": "Quin",
+     "phone": "+18315550136"
+    },
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "pepperoni"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "externalOrderId": "call-1d318785a92441a68769efe739b3671f",
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders",
+   "response": {
+    "externalOrderId": "call-1d318785a92441a68769efe739b3671f",
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "orderId": "60e18f80-f11a-8c59-81f7-25de39f07302",
+    "quote": {
+     "adjustments": [],
+     "complimentary": [
+      {
+       "declined": false,
+       "label": "Ranch",
+       "quantity": 1,
+       "reasons": [
+        "1 with the pizza"
+       ],
+       "ruleId": "ranch"
+      }
+     ],
+     "discountCents": 0,
+     "explanation": [
+      "Large Cheese Pizza $24.99",
+      "  Regular crust (default) no charge",
+      "  Pepperoni +$3.10",
+      "Subtotal $24.99",
+      "Tax (Prepared food 9.75%) $2.44",
+      "Total $27.43",
+      "Free: 1 \u00d7 Ranch (1 with the pizza)"
+     ],
+     "feeCents": 0,
+     "fees": [],
+     "lines": [
+      {
+       "components": [
+        {
+         "cents": 2189,
+         "kind": "BASE",
+         "label": "Cheese Pizza (Large)"
+        },
+        {
+         "action": "ADD",
+         "cents": 0,
+         "kind": "INCLUDED",
+         "label": "Regular crust (default)",
+         "modifierId": "crust_regular",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "ADD",
+         "cents": 310,
+         "countedTwelfths": 12,
+         "kind": "MODIFIER",
+         "label": "Pepperoni",
+         "modifierId": "pepperoni",
+         "portion": "WHOLE"
+        }
+       ],
+       "discountCents": 0,
+       "extendedCents": 2499,
+       "itemId": "pizza_cheese",
+       "itemName": "Cheese Pizza",
+       "kitchen": {
+        "modifiers": [
+         {
+          "action": "ADD",
+          "label": "Pepperoni",
+          "portion": "WHOLE"
+         }
+        ],
+        "name": "Large Cheese Pizza"
+       },
+       "lineId": "ai-1",
+       "quantity": 1,
+       "sizeKey": "large",
+       "taxCategoryId": "prepared_food",
+       "taxableCents": 2499,
+       "toppingCount": 1,
+       "unitCents": 2499,
+       "variantId": "large",
+       "variantName": "Large"
+      }
+     ],
+     "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+     "ok": true,
+     "subtotalCents": 2499,
+     "suggestions": [],
+     "taxCents": 244,
+     "taxes": [
+      {
+       "rateBps": 975,
+       "taxCategoryId": "prepared_food",
+       "taxCents": 244,
+       "taxableCents": 2499
+      }
+     ],
+     "totalCents": 2743,
+     "warnings": [
+      "Menu prices are placeholders (not yet verified by the owner)"
+     ]
+    },
+    "revision": 1,
+    "status": "WAITING_FOR_STAFF"
+   },
+   "status": 201
+  }
+ ],
+ "scenario": "36_locked_after_submit"
+}

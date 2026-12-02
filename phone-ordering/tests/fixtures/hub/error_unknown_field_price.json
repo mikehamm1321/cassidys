@@ -1,0 +1,40 @@
+{
+ "body": {
+  "error": {
+   "code": "VALIDATION_FAILED",
+   "details": {
+    "issues": [
+     {
+      "code": "unrecognized_keys",
+      "message": "Unrecognized key: \"priceCents\"",
+      "path": "cart.lines.0"
+     }
+    ]
+   },
+   "message": "Invalid body",
+   "path": "body",
+   "requestId": "01a2077e-0416-77bf-99dc-262f32e4d286",
+   "retryable": false
+  }
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "cart": {
+    "lines": [
+     {
+      "itemId": "pizza_cheese",
+      "priceCents": 100,
+      "variantId": "large"
+     }
+    ]
+   },
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "method": "POST",
+  "path": "/integrations/ai-orders/quote"
+ },
+ "status": 400
+}

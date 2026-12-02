@@ -1,0 +1,25 @@
+name: "The hub refuses an order over its own size limit (30 items): transfer, and the line is not kept"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [limits, transfer]
+caller_number: "8315550150"
+steps:
+  - caller: "Thirty-one sides of ranch."   # under this repo's per-line limit, over the hub's 30 items
+    tool: add_item
+    args: {item_id: sd_ranch, size_id: regular, quantity: 10}
+    expect: {ok: true}
+  - tool: add_item
+    args: {item_id: sd_ranch, size_id: regular, quantity: 10}
+    expect: {ok: true}
+  - tool: add_item
+    args: {item_id: sd_ranch, size_id: regular, quantity: 10}
+    expect: {ok: true, items_count: 3}
+  - tool: add_item
+    args: {item_id: sd_ranch, size_id: regular, quantity: 1}
+    expect: {ok: false, error: large_order, action: transfer, absent: [line_id]}
+  - tool: request_human
+    args: {reason: "order is over the size the assistant may take"}
+    expect: {action: transfer, handoff_summary: {items_count: 3}}
+  - end_call: true
+expect_final: {order_status: transferred, orders: 1}
+expect_hub: {creates: 0, quotes: 4}

@@ -1,0 +1,43 @@
+name: "A sandwich needs a cheese and a side; a dressing only goes with the side salad"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [required-choices, sandwich]
+caller_number: "8315550115"
+steps:
+  - caller: "A turkey sandwich."
+    tool: add_item
+    args: {item_id: sandwich_turkey, size_id: regular}
+    expect: {ok: false, error: invalid_item, problem_asks_include: ["needs a cheese", "needs a side"], problems_choices_include: ["Swiss", "Chips", "Side green salad"]}
+  - caller: "Swiss, chips, Italian dressing."
+    tool: add_item
+    args: {item_id: sandwich_turkey, size_id: regular, options: [{option_id: sw_swiss}, {option_id: side_chips}, {option_id: italian_dressing}]}
+    expect: {ok: false, error: invalid_item, problems_codes_include: [GROUP_NOT_APPLICABLE], problem_asks_include: "only with Side green salad"}
+  - caller: "OK, the side salad then."
+    tool: add_item
+    args: {item_id: sandwich_turkey, size_id: regular, options: [{option_id: sw_swiss}, {option_id: side_salad}]}
+    expect: {ok: false, error: invalid_item, problem_asks_include: "needs a dressing"}
+  - caller: "Italian. And no mayo."
+    tool: add_item
+    args: {item_id: sandwich_turkey, size_id: regular, options: [{option_id: sw_swiss}, {option_id: side_salad}, {option_id: italian_dressing}, {option_id: sw_mayo, action: REMOVE}]}
+    expect: {ok: true, items_count: 1, items_include: ["Turkey Sandwich", "Swiss", "Italian", "NO MAYO"]}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Hal."
+    tool: set_customer
+    args: {first_name: Hal}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550115"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total_startswith: "$"}}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation"}
+  - end_call: true
+# A simulated call with hub_test_orders off goes through the whole flow but stops before the create.
+expect_final: {order_status: pending_review, orders: 1, hub_status: NOT_SENT_TEST_CALL}
+expect_hub: {creates: 0}

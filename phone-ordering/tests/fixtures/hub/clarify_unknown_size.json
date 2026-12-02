@@ -1,0 +1,51 @@
+{
+ "body": {
+  "clarifications": [
+   {
+    "ask": "The Strawberry Pizza only comes in Large. Would you like a Large?",
+    "code": "VARIANT_UNKNOWN",
+    "fix": "replace",
+    "lineId": "line-1",
+    "message": "Strawberry Pizza does not come in \"small\"",
+    "options": [
+     {
+      "id": "large",
+      "name": "Large"
+     }
+    ],
+    "path": "lines.0.variantId"
+   }
+  ],
+  "errors": [
+   {
+    "code": "VARIANT_UNKNOWN",
+    "lineId": "line-1",
+    "message": "Strawberry Pizza does not come in \"small\"",
+    "path": "lines.0.variantId",
+    "suggestions": [
+     "large"
+    ]
+   }
+  ],
+  "ok": false
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "cart": {
+    "lines": [
+     {
+      "itemId": "pizza_strawberry",
+      "variantId": "small"
+     }
+    ]
+   },
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "method": "POST",
+  "path": "/integrations/ai-orders/quote"
+ },
+ "status": 200
+}

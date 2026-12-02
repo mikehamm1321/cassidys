@@ -1,0 +1,404 @@
+{
+ "exchanges": [
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-24T02:11:30.162Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {
+    "etag": "\"ai-menu-v1-01a2076c-c2ad-71b4-85f4-1c070b49df59-5cdb35ea1009e466fdcbafa2c8c413d4e8aed9c91d8482adf58457fcb15566ef\""
+   },
+   "method": "GET",
+   "path": "/integrations/ai/menu-schema",
+   "response": null,
+   "response_ref": "_menu_6a6165686ce3.json",
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "quantity": 1,
+       "sections": {
+        "parts": [
+         {
+          "itemId": "pizza_combination",
+          "modifiers": [],
+          "portion": "T1"
+         },
+         {
+          "itemId": "pizza_all_meat",
+          "modifiers": [],
+          "portion": "T2"
+         },
+         {
+          "itemId": "pizza_veggie_delight",
+          "modifiers": [],
+          "portion": "T3"
+         }
+        ],
+        "style": "THIRDS"
+       },
+       "variantId": "xlarge"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Extra Large \u2153 Combination / \u2153 All Meat Combo / \u2153 Veggie Delight $41.49",
+     "  priced as the most expensive section (\u2153 Combination)",
+     "  Regular crust (default) no charge",
+     "Subtotal $41.49",
+     "Tax (Prepared food 9.75%) $4.05",
+     "Total $45.54",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "baseNote": "priced as the most expensive section (\u2153 Combination)",
+      "components": [
+       {
+        "cents": 4149,
+        "kind": "BASE",
+        "label": "\u2153 Combination / \u2153 All Meat Combo / \u2153 Veggie Delight (Extra Large, priced as the \u2153 Combination)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4149,
+      "itemId": "pizza_cheese",
+      "itemName": "\u2153 Combination / \u2153 All Meat Combo / \u2153 Veggie Delight",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Extra Large \u2153 Combination / \u2153 All Meat Combo / \u2153 Veggie Delight"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "xlarge",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4149,
+      "toppingCount": 0,
+      "unitCents": 4149,
+      "variantId": "xlarge",
+      "variantName": "Extra Large"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 4149,
+    "suggestions": [],
+    "taxCents": 405,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 405,
+      "taxableCents": 4149
+     }
+    ],
+    "totalCents": 4554,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "quantity": 1,
+       "sections": {
+        "parts": [
+         {
+          "itemId": "pizza_combination",
+          "modifiers": [],
+          "portion": "T1"
+         },
+         {
+          "itemId": "pizza_all_meat",
+          "modifiers": [],
+          "portion": "T2"
+         },
+         {
+          "itemId": "pizza_veggie_delight",
+          "modifiers": [],
+          "portion": "T3"
+         }
+        ],
+        "style": "THIRDS"
+       },
+       "variantId": "xlarge"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Extra Large \u2153 Combination / \u2153 All Meat Combo / \u2153 Veggie Delight $41.49",
+     "  priced as the most expensive section (\u2153 Combination)",
+     "  Regular crust (default) no charge",
+     "Subtotal $41.49",
+     "Tax (Prepared food 9.75%) $4.05",
+     "Total $45.54",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "baseNote": "priced as the most expensive section (\u2153 Combination)",
+      "components": [
+       {
+        "cents": 4149,
+        "kind": "BASE",
+        "label": "\u2153 Combination / \u2153 All Meat Combo / \u2153 Veggie Delight (Extra Large, priced as the \u2153 Combination)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4149,
+      "itemId": "pizza_cheese",
+      "itemName": "\u2153 Combination / \u2153 All Meat Combo / \u2153 Veggie Delight",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Extra Large \u2153 Combination / \u2153 All Meat Combo / \u2153 Veggie Delight"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "xlarge",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4149,
+      "toppingCount": 0,
+      "unitCents": 4149,
+      "variantId": "xlarge",
+      "variantName": "Extra Large"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 4149,
+    "suggestions": [],
+    "taxCents": 405,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 405,
+      "taxableCents": 4149
+     }
+    ],
+    "totalCents": 4554,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "quantity": 1,
+       "sections": {
+        "parts": [
+         {
+          "itemId": "pizza_combination",
+          "modifiers": [],
+          "portion": "T1"
+         },
+         {
+          "itemId": "pizza_all_meat",
+          "modifiers": [],
+          "portion": "T2"
+         },
+         {
+          "itemId": "pizza_veggie_delight",
+          "modifiers": [],
+          "portion": "T3"
+         }
+        ],
+        "style": "THIRDS"
+       },
+       "variantId": "xlarge"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Extra Large \u2153 Combination / \u2153 All Meat Combo / \u2153 Veggie Delight $41.49",
+     "  priced as the most expensive section (\u2153 Combination)",
+     "  Regular crust (default) no charge",
+     "Subtotal $41.49",
+     "Tax (Prepared food 9.75%) $4.05",
+     "Total $45.54",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "baseNote": "priced as the most expensive section (\u2153 Combination)",
+      "components": [
+       {
+        "cents": 4149,
+        "kind": "BASE",
+        "label": "\u2153 Combination / \u2153 All Meat Combo / \u2153 Veggie Delight (Extra Large, priced as the \u2153 Combination)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 4149,
+      "itemId": "pizza_cheese",
+      "itemName": "\u2153 Combination / \u2153 All Meat Combo / \u2153 Veggie Delight",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Extra Large \u2153 Combination / \u2153 All Meat Combo / \u2153 Veggie Delight"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "xlarge",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 4149,
+      "toppingCount": 0,
+      "unitCents": 4149,
+      "variantId": "xlarge",
+      "variantName": "Extra Large"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 4149,
+    "suggestions": [],
+    "taxCents": 405,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 405,
+      "taxableCents": 4149
+     }
+    ],
+    "totalCents": 4554,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-24T02:11:31.734Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  }
+ ],
+ "scenario": "09_thirds"
+}

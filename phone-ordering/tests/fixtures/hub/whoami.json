@@ -1,0 +1,13 @@
+{
+ "body": {
+  "keyPrefix": "cpk_REDACTED",
+  "name": "devstack ai agent",
+  "scope": "ai-orders"
+ },
+ "headers": {},
+ "request": {
+  "method": "GET",
+  "path": "/integrations/whoami"
+ },
+ "status": 200
+}

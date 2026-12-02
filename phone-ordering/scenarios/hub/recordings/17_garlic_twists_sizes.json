@@ -1,0 +1,554 @@
+{
+ "exchanges": [
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-24T02:11:47.768Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {
+    "etag": "\"ai-menu-v1-01a2076c-c2ad-71b4-85f4-1c070b49df59-5cdb35ea1009e466fdcbafa2c8c413d4e8aed9c91d8482adf58457fcb15566ef\""
+   },
+   "method": "GET",
+   "path": "/integrations/ai/menu-schema",
+   "response": null,
+   "response_ref": "_menu_6a6165686ce3.json",
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "garlic_twists",
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "clarifications": [
+     {
+      "ask": "What size Garlic Twists: Small or Large?",
+      "code": "VARIANT_UNKNOWN",
+      "fix": "replace",
+      "lineId": "line-1",
+      "message": "Garlic Twists does not come in \"regular\"",
+      "options": [
+       {
+        "id": "small",
+        "name": "Small"
+       },
+       {
+        "id": "large",
+        "name": "Large"
+       }
+      ],
+      "path": "lines.0.variantId"
+     }
+    ],
+    "errors": [
+     {
+      "code": "VARIANT_UNKNOWN",
+      "lineId": "line-1",
+      "message": "Garlic Twists does not come in \"regular\"",
+      "path": "lines.0.variantId",
+      "suggestions": [
+       "small",
+       "large"
+      ]
+     }
+    ],
+    "ok": false
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "garlic_twists",
+       "quantity": 1,
+       "variantId": "small"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with Small Garlic Twists"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Small Garlic Twists $4.99",
+     "Subtotal $4.99",
+     "Tax (Prepared food 9.75%) $0.49",
+     "Total $5.48",
+     "Free: 1 \u00d7 Ranch (1 with Small Garlic Twists)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 499,
+        "kind": "BASE",
+        "label": "Garlic Twists (Small)"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 499,
+      "itemId": "garlic_twists",
+      "itemName": "Garlic Twists",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Small Garlic Twists"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "small",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 499,
+      "toppingCount": 0,
+      "unitCents": 499,
+      "variantId": "small",
+      "variantName": "Small"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 499,
+    "suggestions": [],
+    "taxCents": 49,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 49,
+      "taxableCents": 499
+     }
+    ],
+    "totalCents": 548,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "garlic_twists",
+       "quantity": 1,
+       "variantId": "small"
+      },
+      {
+       "itemId": "garlic_twists",
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 3,
+      "reasons": [
+       "2 with Large Garlic Twists",
+       "1 with Small Garlic Twists"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Small Garlic Twists $4.99",
+     "Large Garlic Twists $8.99",
+     "Subtotal $13.98",
+     "Tax (Prepared food 9.75%) $1.36",
+     "Total $15.34",
+     "Free: 3 \u00d7 Ranch (2 with Large Garlic Twists; 1 with Small Garlic Twists)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 499,
+        "kind": "BASE",
+        "label": "Garlic Twists (Small)"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 499,
+      "itemId": "garlic_twists",
+      "itemName": "Garlic Twists",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Small Garlic Twists"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "small",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 499,
+      "toppingCount": 0,
+      "unitCents": 499,
+      "variantId": "small",
+      "variantName": "Small"
+     },
+     {
+      "components": [
+       {
+        "cents": 899,
+        "kind": "BASE",
+        "label": "Garlic Twists (Large)"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 899,
+      "itemId": "garlic_twists",
+      "itemName": "Garlic Twists",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Large Garlic Twists"
+      },
+      "lineId": "line-2",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 899,
+      "toppingCount": 0,
+      "unitCents": 899,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 1398,
+    "suggestions": [],
+    "taxCents": 136,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 136,
+      "taxableCents": 1398
+     }
+    ],
+    "totalCents": 1534,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "garlic_twists",
+       "quantity": 1,
+       "variantId": "small"
+      },
+      {
+       "itemId": "garlic_twists",
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 3,
+      "reasons": [
+       "2 with Large Garlic Twists",
+       "1 with Small Garlic Twists"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Small Garlic Twists $4.99",
+     "Large Garlic Twists $8.99",
+     "Subtotal $13.98",
+     "Tax (Prepared food 9.75%) $1.36",
+     "Total $15.34",
+     "Free: 3 \u00d7 Ranch (2 with Large Garlic Twists; 1 with Small Garlic Twists)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 499,
+        "kind": "BASE",
+        "label": "Garlic Twists (Small)"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 499,
+      "itemId": "garlic_twists",
+      "itemName": "Garlic Twists",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Small Garlic Twists"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "small",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 499,
+      "toppingCount": 0,
+      "unitCents": 499,
+      "variantId": "small",
+      "variantName": "Small"
+     },
+     {
+      "components": [
+       {
+        "cents": 899,
+        "kind": "BASE",
+        "label": "Garlic Twists (Large)"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 899,
+      "itemId": "garlic_twists",
+      "itemName": "Garlic Twists",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Large Garlic Twists"
+      },
+      "lineId": "line-2",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 899,
+      "toppingCount": 0,
+      "unitCents": 899,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 1398,
+    "suggestions": [],
+    "taxCents": 136,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 136,
+      "taxableCents": 1398
+     }
+    ],
+    "totalCents": 1534,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "garlic_twists",
+       "quantity": 1,
+       "variantId": "small"
+      },
+      {
+       "itemId": "garlic_twists",
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 3,
+      "reasons": [
+       "2 with Large Garlic Twists",
+       "1 with Small Garlic Twists"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Small Garlic Twists $4.99",
+     "Large Garlic Twists $8.99",
+     "Subtotal $13.98",
+     "Tax (Prepared food 9.75%) $1.36",
+     "Total $15.34",
+     "Free: 3 \u00d7 Ranch (2 with Large Garlic Twists; 1 with Small Garlic Twists)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 499,
+        "kind": "BASE",
+        "label": "Garlic Twists (Small)"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 499,
+      "itemId": "garlic_twists",
+      "itemName": "Garlic Twists",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Small Garlic Twists"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "small",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 499,
+      "toppingCount": 0,
+      "unitCents": 499,
+      "variantId": "small",
+      "variantName": "Small"
+     },
+     {
+      "components": [
+       {
+        "cents": 899,
+        "kind": "BASE",
+        "label": "Garlic Twists (Large)"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 899,
+      "itemId": "garlic_twists",
+      "itemName": "Garlic Twists",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Large Garlic Twists"
+      },
+      "lineId": "line-2",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 899,
+      "toppingCount": 0,
+      "unitCents": 899,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 1398,
+    "suggestions": [],
+    "taxCents": 136,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 136,
+      "taxableCents": 1398
+     }
+    ],
+    "totalCents": 1534,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-24T02:11:50.439Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  }
+ ],
+ "scenario": "17_garlic_twists_sizes"
+}

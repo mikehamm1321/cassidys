@@ -1,0 +1,40 @@
+name: "Half Hawaiian, half BBQ; a pizza split two ways at once is refused"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [halves, create]
+caller_number: "8315550107"
+setup:
+  settings: {hub_test_orders: true}   # development hub only: the order is really created
+steps:
+  - caller: "A large, half Hawaiian and half barbecue."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: large, section_items: {HALF.1: pizza_hawaiian, HALF.2: pizza_bbq}}
+    expect: {ok: true, items_count: 1, items_include: ["Large", "½ Hawaiian / ½ BBQ"]}
+  - caller: "And one with pepperoni on half and mushroom on a third."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni, portion: HALF.1}, {option_id: mushroom, portion: THIRD.2}]}
+    expect: {ok: false, error: invalid_item, problems_codes_include: [mixed_split_styles], problem_asks_include: "only one way"}
+  - caller: "Half a coke?"
+    tool: add_item
+    args: {item_id: soda_2l, size_id: regular, options: [{option_id: coke, portion: HALF.1}]}
+    expect: {ok: false, error: invalid_item, problems_codes_include: [INVALID_PORTION]}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Eli."
+    tool: set_customer
+    args: {first_name: Eli}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550107"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total_startswith: "$"}, replay_text_contains: "half Hawaiian and half BBQ"}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation"}
+  - end_call: true
+expect_final: {order_status: pending_review, orders: 1, hub_status: WAITING_FOR_STAFF, hub_order_id_known: true}
+expect_hub: {creates: 1, created: 1}

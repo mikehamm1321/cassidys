@@ -1,0 +1,44 @@
+name: "A Spanish-speaking caller orders normally: the tool calls are the same ids"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [spanish, create]
+caller_number: "8315550146"
+setup:
+  settings: {hub_test_orders: true}   # development hub only: the order is really created
+steps:
+  - caller: "Quiero una pizza grande de queso con champiñones y piña."
+    # The agent translates; the tools take the hub's ids whatever the caller's language.
+    tool: find_menu_candidates
+    args: {query: "mushroom", kind: option, item_id: pizza_cheese}
+    expect: {first_candidate: mushroom}
+  - tool: find_menu_candidates
+    args: {query: "pineapple", kind: option, item_id: pizza_cheese}
+    expect: {first_candidate: pineapple}
+  - tool: add_item
+    args: {item_id: pizza_cheese, size_id: large, options: [{option_id: mushroom}, {option_id: pineapple}]}
+    expect: {ok: true, items_include: ["Large Cheese Pizza", "Mushroom", "Pineapple"]}
+  - caller: "Y un refresco de dos litros, de naranja."
+    tool: add_item
+    args: {item_id: soda_2l, size_id: regular, options: [{option_id: orange}]}
+    expect: {ok: true, items_count: 2}
+  - caller: "Para llevar. Me llamo Rosa."
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Rosa."
+    tool: set_customer
+    args: {first_name: Rosa}
+  - caller: "Sí, ese es mi número."
+    tool: set_customer
+    args: {confirm_phone: "8315550146"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total_startswith: "$"}}
+    save: {token: replay_token}
+  - caller: "Sí, está bien."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Sí, está bien."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation"}
+  - end_call: true
+expect_final: {order_status: pending_review, orders: 1, hub_status: WAITING_FOR_STAFF, hub_order_id_known: true}
+expect_hub: {creates: 1, created: 1}

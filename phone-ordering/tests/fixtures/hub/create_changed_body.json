@@ -1,0 +1,88 @@
+{
+ "body": {
+  "error": {
+   "code": "IDEMPOTENCY_KEY_REUSED",
+   "message": "This Idempotency-Key was already used for a different request",
+   "path": "idempotency-key",
+   "requestId": "01a2077e-044d-712b-8b6e-03eff300941a",
+   "retryable": false
+  }
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "caller": {
+    "name": "Dana",
+    "phone": "+1 831 555 0100"
+   },
+   "cart": {
+    "lines": [
+     {
+      "itemId": "pizza_combination",
+      "modifiers": [
+       {
+        "action": "REMOVE",
+        "modifierId": "black_olives"
+       },
+       {
+        "action": "EXTRA",
+        "modifierId": "pepperoni",
+        "portion": "RIGHT"
+       },
+       {
+        "modifierId": "crust_pan"
+       }
+      ],
+      "note": "well done",
+      "quantity": 1,
+      "variantId": "large"
+     },
+     {
+      "itemId": "pizza_cheese",
+      "sections": {
+       "parts": [
+        {
+         "itemId": "pizza_hawaiian",
+         "modifiers": [],
+         "portion": "LEFT"
+        },
+        {
+         "itemId": "pizza_bbq",
+         "modifiers": [
+          {
+           "modifierId": "mushroom"
+          }
+         ],
+         "portion": "RIGHT"
+        }
+       ],
+       "style": "HALVES"
+      },
+      "variantId": "large"
+     },
+     {
+      "itemId": "wings_10",
+      "variantId": "regular"
+     },
+     {
+      "itemId": "soda_2l",
+      "modifiers": [
+       {
+        "modifierId": "root_beer"
+       }
+      ],
+      "variantId": "regular"
+     }
+    ]
+   },
+   "externalOrderId": "fixture-bde45f08-a",
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "idempotency_key": "fixture-bde45f08-a",
+  "method": "POST",
+  "path": "/integrations/ai-orders"
+ },
+ "status": 422
+}

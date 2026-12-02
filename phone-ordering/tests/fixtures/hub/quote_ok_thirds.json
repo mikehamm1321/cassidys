@@ -1,0 +1,177 @@
+{
+ "body": {
+  "adjustments": [],
+  "complimentary": [
+   {
+    "declined": false,
+    "label": "Ranch",
+    "quantity": 1,
+    "reasons": [
+     "1 with the pizza"
+    ],
+    "ruleId": "ranch"
+   }
+  ],
+  "discountCents": 0,
+  "explanation": [
+   "Large ⅓ Cheese Pizza / ⅓ Cheese Pizza / ⅓ Cheese Pizza $23.44",
+   "  Regular crust (default) no charge",
+   "  Pepperoni (third 1) +$1.55",
+   "  Mushroom (third 2) (covered by the split price) no charge",
+   "  Black Olives (third 3) (covered by the split price) no charge",
+   "Subtotal $23.44",
+   "Tax (Prepared food 9.75%) $2.29",
+   "Total $25.73",
+   "Free: 1 × Ranch (1 with the pizza)"
+  ],
+  "feeCents": 0,
+  "fees": [],
+  "lines": [
+   {
+    "components": [
+     {
+      "cents": 2189,
+      "kind": "BASE",
+      "label": "⅓ Cheese Pizza / ⅓ Cheese Pizza / ⅓ Cheese Pizza (Large)"
+     },
+     {
+      "action": "ADD",
+      "cents": 0,
+      "kind": "INCLUDED",
+      "label": "Regular crust (default)",
+      "modifierId": "crust_regular",
+      "portion": "WHOLE"
+     },
+     {
+      "action": "ADD",
+      "cents": 155,
+      "countedTwelfths": 4,
+      "kind": "MODIFIER",
+      "label": "Pepperoni (third 1)",
+      "modifierId": "pepperoni",
+      "portion": "T1"
+     },
+     {
+      "action": "ADD",
+      "cents": 0,
+      "countedTwelfths": 4,
+      "kind": "MODIFIER",
+      "label": "Mushroom (third 2) (covered by the split price)",
+      "modifierId": "mushroom",
+      "portion": "T2"
+     },
+     {
+      "action": "ADD",
+      "cents": 0,
+      "countedTwelfths": 4,
+      "kind": "MODIFIER",
+      "label": "Black Olives (third 3) (covered by the split price)",
+      "modifierId": "black_olives",
+      "portion": "T3"
+     }
+    ],
+    "discountCents": 0,
+    "extendedCents": 2344,
+    "itemId": "pizza_cheese",
+    "itemName": "⅓ Cheese Pizza / ⅓ Cheese Pizza / ⅓ Cheese Pizza",
+    "kitchen": {
+     "modifiers": [
+      {
+       "action": "ADD",
+       "label": "Pepperoni",
+       "portion": "T1"
+      },
+      {
+       "action": "ADD",
+       "label": "Mushroom",
+       "portion": "T2"
+      },
+      {
+       "action": "ADD",
+       "label": "Black Olives",
+       "portion": "T3"
+      }
+     ],
+     "name": "Large ⅓ Cheese Pizza / ⅓ Cheese Pizza / ⅓ Cheese Pizza"
+    },
+    "lineId": "line-1",
+    "quantity": 1,
+    "sizeKey": "large",
+    "taxCategoryId": "prepared_food",
+    "taxableCents": 2344,
+    "toppingCount": 1,
+    "unitCents": 2344,
+    "variantId": "large",
+    "variantName": "Large"
+   }
+  ],
+  "menuVersionId": "01a2077d-0b31-75f2-93bc-a0854ebcd05c",
+  "ok": true,
+  "subtotalCents": 2344,
+  "suggestions": [],
+  "taxCents": 229,
+  "taxes": [
+   {
+    "rateBps": 975,
+    "taxCategoryId": "prepared_food",
+    "taxCents": 229,
+    "taxableCents": 2344
+   }
+  ],
+  "totalCents": 2573,
+  "warnings": [
+   "Menu prices are placeholders (not yet verified by the owner)"
+  ]
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "cart": {
+    "lines": [
+     {
+      "itemId": "pizza_cheese",
+      "sections": {
+       "parts": [
+        {
+         "itemId": "pizza_cheese",
+         "modifiers": [
+          {
+           "modifierId": "pepperoni"
+          }
+         ],
+         "portion": "T1"
+        },
+        {
+         "itemId": "pizza_cheese",
+         "modifiers": [
+          {
+           "modifierId": "mushroom"
+          }
+         ],
+         "portion": "T2"
+        },
+        {
+         "itemId": "pizza_cheese",
+         "modifiers": [
+          {
+           "modifierId": "black_olives"
+          }
+         ],
+         "portion": "T3"
+        }
+       ],
+       "style": "THIRDS"
+      },
+      "variantId": "large"
+     }
+    ]
+   },
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "method": "POST",
+  "path": "/integrations/ai-orders/quote"
+ },
+ "status": 200
+}

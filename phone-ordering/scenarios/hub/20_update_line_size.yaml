@@ -1,0 +1,42 @@
+name: "Changing a line: size and quantity; a bad change is refused and the line stays as it was"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [update]
+caller_number: "8315550120"
+steps:
+  - caller: "A large cheese."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: large}
+    expect: {ok: true, items_include: ["1x Large Cheese Pizza"]}
+    save: {pizza: line_id}
+  - caller: "Make that an extra large. Two of them."
+    tool: update_item
+    args: {line_id: $pizza, size_id: xlarge, quantity: 2}
+    expect: {ok: true, line_id: $pizza, items_count: 1, items_include: ["2x Extra Large Cheese Pizza"], items_exclude: ["1x Large"]}
+  - tool: update_item
+    args: {line_id: $pizza, size_id: jumbo}
+    expect: {ok: false, error: invalid_item, message_contains: "change not applied", problems_codes_include: [VARIANT_UNKNOWN], problems_choices_include: ["Extra Large"]}
+  - tool: update_item
+    args: {line_id: nosuchline, quantity: 2}
+    expect: {ok: false, error: unknown_line}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Wes."
+    tool: set_customer
+    args: {first_name: Wes}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550120"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total_startswith: "$"}, replay_text_contains: "2 Extra Large Cheese Pizza"}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation"}
+  - end_call: true
+# A simulated call with hub_test_orders off goes through the whole flow but stops before the create.
+expect_final: {order_status: pending_review, orders: 1, hub_status: NOT_SENT_TEST_CALL}
+expect_hub: {creates: 0}

@@ -1,0 +1,63 @@
+{
+ "body": {
+  "clarifications": [
+   {
+    "ask": "2 Liter Soda takes one flavor: Coke or Sprite?",
+    "code": "MAX_SELECTIONS_EXCEEDED",
+    "fix": "keep",
+    "keep": 1,
+    "lineId": "line-1",
+    "message": "Flavor allows at most 1 for 2 Liter Soda",
+    "options": [
+     {
+      "id": "coke",
+      "name": "Coke"
+     },
+     {
+      "id": "sprite",
+      "name": "Sprite"
+     }
+    ],
+    "path": "lines.0"
+   }
+  ],
+  "errors": [
+   {
+    "code": "MAX_SELECTIONS_EXCEEDED",
+    "groupId": "two_liter_flavor",
+    "lineId": "line-1",
+    "message": "Flavor allows at most 1 for 2 Liter Soda",
+    "path": "lines.0",
+    "suggestions": []
+   }
+  ],
+  "ok": false
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "cart": {
+    "lines": [
+     {
+      "itemId": "soda_2l",
+      "modifiers": [
+       {
+        "modifierId": "coke"
+       },
+       {
+        "modifierId": "sprite"
+       }
+      ],
+      "variantId": "regular"
+     }
+    ]
+   },
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "method": "POST",
+  "path": "/integrations/ai-orders/quote"
+ },
+ "status": 200
+}

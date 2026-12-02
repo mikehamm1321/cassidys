@@ -1,0 +1,15 @@
+# Never upload secrets, private data, local environments or build caches.
+.env
+.env.*
+!.env.example
+.venv*
+data/private/
+data/*.db
+logs/
+dashboard/node_modules/
+docs/
+scenarios/
+deploy/
+*.egg-info/
+.pytest_cache/
+__pycache__/

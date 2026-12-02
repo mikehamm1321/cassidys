@@ -1,0 +1,46 @@
+name: "Free ranch is the hub's count (a pizza and ten wings: 3); no_ranch declines it"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [ranch, complimentary]
+caller_number: "8315550118"
+steps:
+  - caller: "A large pepperoni and ten wings."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}]}
+    expect: {ok: true, free: ["1 Ranch"]}
+  - tool: add_item
+    args: {item_id: wings_10, size_id: regular}
+    expect: {ok: true, free: ["3 Ranch"]}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Dot."
+    tool: set_customer
+    args: {first_name: Dot}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550118"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, free: ["3 Ranch"], replay_text_contains: "comes with 3 free Ranch"}
+    save: {with_ranch: replay_token, total_with: price.total}
+  - caller: "No ranch, thanks."
+    tool: set_fulfillment
+    args: {no_ranch: true}
+    expect: {ok: true}
+  - caller: "Yes (to the read-back that still had ranch)."
+    tool: submit_for_review
+    args: {replay_token: $with_ranch, consent_utterance: "yes"}
+    expect: {ok: false, error: replay_mismatch}
+  - tool: validate_order
+    # Declining a free item does not change the price: the hub's total is the same.
+    expect: {ready: true, free: [], replay_text_lacks: "free Ranch", price: {total: $total_with}}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation"}
+  - end_call: true
+# A simulated call with hub_test_orders off goes through the whole flow but stops before the create.
+expect_final: {order_status: pending_review, orders: 1, hub_status: NOT_SENT_TEST_CALL}
+expect_hub: {creates: 0}

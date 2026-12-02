@@ -1,0 +1,512 @@
+{
+ "exchanges": [
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-24T02:17:49.365Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {
+    "etag": "\"ai-menu-v1-01a2077d-0170-70a7-8f14-6cd5ad0ea8ea-0b3ea23e7bbdf3eeee14bbae01f52d61327628be31ba4009810079d929e2a67c\""
+   },
+   "method": "GET",
+   "path": "/integrations/ai/menu-schema",
+   "response": null,
+   "response_ref": "_menu_43a704435300.json",
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_combination",
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Combination $34.29",
+     "  Regular crust (default) no charge",
+     "  No Mushroom (sold out) no charge",
+     "Subtotal $34.29",
+     "Tax (Prepared food 9.75%) $3.34",
+     "Total $37.63",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 3429,
+        "kind": "BASE",
+        "label": "Combination (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "REMOVE",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "No Mushroom (sold out)",
+        "modifierId": "mushroom",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 3429,
+      "itemId": "pizza_combination",
+      "itemName": "Combination",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "REMOVE",
+         "label": "NO MUSHROOM",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Combination"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 3429,
+      "toppingCount": 0,
+      "unitCents": 3429,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a2077d-0170-70a7-8f14-6cd5ad0ea8ea",
+    "ok": true,
+    "subtotalCents": 3429,
+    "suggestions": [],
+    "taxCents": 334,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 334,
+      "taxableCents": 3429
+     }
+    ],
+    "totalCents": 3763,
+    "warnings": [
+     "No Mushroom today: it is sold out, so it is left off the Large Combination",
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_combination",
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Combination $34.29",
+     "  Regular crust (default) no charge",
+     "  No Mushroom (sold out) no charge",
+     "Subtotal $34.29",
+     "Tax (Prepared food 9.75%) $3.34",
+     "Total $37.63",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 3429,
+        "kind": "BASE",
+        "label": "Combination (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "REMOVE",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "No Mushroom (sold out)",
+        "modifierId": "mushroom",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 3429,
+      "itemId": "pizza_combination",
+      "itemName": "Combination",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "REMOVE",
+         "label": "NO MUSHROOM",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Combination"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 3429,
+      "toppingCount": 0,
+      "unitCents": 3429,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a2077d-0170-70a7-8f14-6cd5ad0ea8ea",
+    "ok": true,
+    "subtotalCents": 3429,
+    "suggestions": [],
+    "taxCents": 334,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 334,
+      "taxableCents": 3429
+     }
+    ],
+    "totalCents": 3763,
+    "warnings": [
+     "No Mushroom today: it is sold out, so it is left off the Large Combination",
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_combination",
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Combination $34.29",
+     "  Regular crust (default) no charge",
+     "  No Mushroom (sold out) no charge",
+     "Subtotal $34.29",
+     "Tax (Prepared food 9.75%) $3.34",
+     "Total $37.63",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 3429,
+        "kind": "BASE",
+        "label": "Combination (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "REMOVE",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "No Mushroom (sold out)",
+        "modifierId": "mushroom",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 3429,
+      "itemId": "pizza_combination",
+      "itemName": "Combination",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "REMOVE",
+         "label": "NO MUSHROOM",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Combination"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 3429,
+      "toppingCount": 0,
+      "unitCents": 3429,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a2077d-0170-70a7-8f14-6cd5ad0ea8ea",
+    "ok": true,
+    "subtotalCents": 3429,
+    "suggestions": [],
+    "taxCents": 334,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 334,
+      "taxableCents": 3429
+     }
+    ],
+    "totalCents": 3763,
+    "warnings": [
+     "No Mushroom today: it is sold out, so it is left off the Large Combination",
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-24T02:17:50.530Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "caller": {
+     "name": "Robin",
+     "phone": "+18315550152"
+    },
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_combination",
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "externalOrderId": "call-adb851138f614b159bbdfbc3bb81dfcd",
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders",
+   "response": {
+    "externalOrderId": "call-adb851138f614b159bbdfbc3bb81dfcd",
+    "menuVersionId": "01a2077d-0170-70a7-8f14-6cd5ad0ea8ea",
+    "orderId": "72f75943-480e-8328-9739-2c399facf5a9",
+    "quote": {
+     "adjustments": [],
+     "complimentary": [
+      {
+       "declined": false,
+       "label": "Ranch",
+       "quantity": 1,
+       "reasons": [
+        "1 with the pizza"
+       ],
+       "ruleId": "ranch"
+      }
+     ],
+     "discountCents": 0,
+     "explanation": [
+      "Large Combination $34.29",
+      "  Regular crust (default) no charge",
+      "  No Mushroom (sold out) no charge",
+      "Subtotal $34.29",
+      "Tax (Prepared food 9.75%) $3.34",
+      "Total $37.63",
+      "Free: 1 \u00d7 Ranch (1 with the pizza)"
+     ],
+     "feeCents": 0,
+     "fees": [],
+     "lines": [
+      {
+       "components": [
+        {
+         "cents": 3429,
+         "kind": "BASE",
+         "label": "Combination (Large)"
+        },
+        {
+         "action": "ADD",
+         "cents": 0,
+         "kind": "INCLUDED",
+         "label": "Regular crust (default)",
+         "modifierId": "crust_regular",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "REMOVE",
+         "cents": 0,
+         "kind": "MODIFIER",
+         "label": "No Mushroom (sold out)",
+         "modifierId": "mushroom",
+         "portion": "WHOLE"
+        }
+       ],
+       "discountCents": 0,
+       "extendedCents": 3429,
+       "itemId": "pizza_combination",
+       "itemName": "Combination",
+       "kitchen": {
+        "modifiers": [
+         {
+          "action": "REMOVE",
+          "label": "NO MUSHROOM",
+          "portion": "WHOLE"
+         }
+        ],
+        "name": "Large Combination"
+       },
+       "lineId": "ai-1",
+       "quantity": 1,
+       "sizeKey": "large",
+       "taxCategoryId": "prepared_food",
+       "taxableCents": 3429,
+       "toppingCount": 0,
+       "unitCents": 3429,
+       "variantId": "large",
+       "variantName": "Large"
+      }
+     ],
+     "menuVersionId": "01a2077d-0170-70a7-8f14-6cd5ad0ea8ea",
+     "ok": true,
+     "subtotalCents": 3429,
+     "suggestions": [],
+     "taxCents": 334,
+     "taxes": [
+      {
+       "rateBps": 975,
+       "taxCategoryId": "prepared_food",
+       "taxCents": 334,
+       "taxableCents": 3429
+      }
+     ],
+     "totalCents": 3763,
+     "warnings": [
+      "No Mushroom today: it is sold out, so it is left off the Large Combination",
+      "Menu prices are placeholders (not yet verified by the owner)"
+     ]
+    },
+    "revision": 1,
+    "status": "WAITING_FOR_STAFF"
+   },
+   "status": 201
+  }
+ ],
+ "scenario": "52_sold_out_topping_left_off"
+}

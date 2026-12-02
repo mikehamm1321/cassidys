@@ -1,0 +1,51 @@
+name: "Mixed big order: pizzas, wings, salad, twists and drinks; the quoted total is the read-back total"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [multi-item, create, pricing]
+caller_number: "8315550119"
+setup:
+  settings: {hub_test_orders: true}   # development hub only: the order is really created
+steps:
+  - caller: "Two large pepperoni, an extra large combination, ten wings, a salad with ranch, large garlic twists and two 2-liters of Coke."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: large, quantity: 2, options: [{option_id: pepperoni}]}
+    expect: {ok: true, items_include: ["2x Large Cheese Pizza: Pepperoni"]}
+  - tool: add_item
+    args: {item_id: pizza_combination, size_id: xlarge}
+    expect: {ok: true}
+  - tool: add_item
+    args: {item_id: wings_10, size_id: regular}
+    expect: {ok: true}
+  - tool: add_item
+    args: {item_id: salad, size_id: regular, options: [{option_id: ranch_dressing}]}
+    expect: {ok: true}
+  - tool: add_item
+    args: {item_id: garlic_twists, size_id: large}
+    expect: {ok: true}
+  - tool: add_item
+    args: {item_id: soda_2l, size_id: regular, quantity: 2, options: [{option_id: coke}]}
+    expect: {ok: true, items_count: 6, items_include: ["2x 2 Liter Soda"]}
+  - caller: "What's that come to?"
+    tool: get_price_quote
+    expect: {status: estimate, total_startswith: "$", say_contains: "estimated total"}
+    save: {quoted: total}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Max."
+    tool: set_customer
+    args: {first_name: Max}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550119"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total: $quoted}, replay_text_contains: ["2 Large Cheese Pizza with Pepperoni", "1 Extra Large Combination", "2 2 Liter Soda", "The estimated total is"]}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation"}
+  - end_call: true
+expect_final: {order_status: pending_review, orders: 1, hub_status: WAITING_FOR_STAFF, hub_order_id_known: true}
+expect_hub: {creates: 1, created: 1}

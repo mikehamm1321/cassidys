@@ -1,0 +1,26 @@
+name: "Staff switch AI answering off mid-call: every next tool call says transfer"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [kill-switch, transfer]
+caller_number: "8315550139"
+setup:
+  settings: {hub_test_orders: true}   # development hub only: the order is really created
+steps:
+  - caller: "Large cheese."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: large}
+    expect: {ok: true}
+  - set_ai_mode: disabled
+  - caller: "And an extra large combination."
+    tool: add_item
+    args: {item_id: pizza_combination, size_id: xlarge}
+    expect: {ok: false, error: ai_disabled, action: transfer}
+  - tool: validate_order
+    expect: {ok: false, error: ai_disabled, action: transfer}
+  - tool: submit_for_review
+    args: {replay_token: cccccccccccc, consent_utterance: "yes"}
+    expect: {ok: false, error: ai_disabled, action: transfer}
+  - end_call: true
+    expect: {order_status: abandoned}
+expect_final: {order_status: abandoned}
+expect_hub: {creates: 0, quotes: 1}
