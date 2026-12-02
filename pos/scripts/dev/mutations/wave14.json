@@ -1,0 +1,146 @@
+[
+  {
+    "label": "N1 a switched-off no-delivery shape is still drawn",
+    "dir": "apps/pos",
+    "file": "src/maps/geometry.ts",
+    "from": "    .filter((area) => area.active)\n",
+    "to": "",
+    "test": "test/maps-geometry.test.ts",
+    "pattern": "only the active no-delivery shapes"
+  },
+  {
+    "label": "N2 an open no-delivery polygon is left open",
+    "dir": "apps/pos",
+    "file": "src/maps/geometry.ts",
+    "from": "ring: closedRing(area.points) }",
+    "to": "ring: area.points.map(([lon, lat]): LngLat => [lon, lat]) }",
+    "test": "test/maps-geometry.test.ts",
+    "pattern": "only the active no-delivery shapes"
+  },
+  {
+    "label": "N3 the panel never hands the no-delivery shapes to the map",
+    "dir": "apps/pos",
+    "file": "src/maps/MapPanel.tsx",
+    "from": "    map.setNoDelivery(cutOuts);\n",
+    "to": "",
+    "test": "test/maps-panel.test.tsx",
+    "pattern": "as their own kind"
+  },
+  {
+    "label": "N4 no-delivery shapes are mixed into the delivery zones",
+    "dir": "apps/pos",
+    "file": "src/maps/MapPanel.tsx",
+    "from": "    map.setZones(shapes);\n    map.setNoDelivery(cutOuts);",
+    "to": "    map.setZones([...shapes, ...cutOuts]);\n    map.setNoDelivery(cutOuts);",
+    "test": "test/maps-panel.test.tsx",
+    "pattern": "as their own kind"
+  },
+  {
+    "label": "N5 no-delivery shapes are drawn in the zones' colour",
+    "dir": "apps/pos",
+    "file": "src/maps/MapPanel.tsx",
+    "from": "noDelivery: tokenColor(element, '--ui-danger', '#b00020'),",
+    "to": "noDelivery: tokenColor(element, '--ui-info', '#1f5fbf'),",
+    "test": "test/maps-panel.test.tsx",
+    "pattern": "as their own kind"
+  },
+  {
+    "label": "N6 switching a no-delivery shape off does not redraw the map",
+    "dir": "apps/pos",
+    "file": "src/maps/MapPanel.tsx",
+    "from": "JSON.stringify([shop, shapes, cutOuts, placed, [...stops]])",
+    "to": "JSON.stringify([shop, shapes, placed, [...stops]])",
+    "test": "test/maps-panel.test.tsx",
+    "pattern": "redraws when a no-delivery shape is switched off"
+  },
+  {
+    "label": "N7 the key shows on every map, with or without no-delivery shapes",
+    "dir": "apps/pos",
+    "file": "src/maps/MapPanel.tsx",
+    "from": "const keyed = status === 'ready' && cutOuts.length > 0;",
+    "to": "const keyed = status === 'ready';",
+    "test": "test/maps-panel.test.tsx",
+    "pattern": "exactly as before"
+  },
+  {
+    "label": "N8 the key shows in the map-off fallback",
+    "dir": "apps/pos",
+    "file": "src/maps/MapPanel.tsx",
+    "from": "const keyed = status === 'ready' && cutOuts.length > 0;",
+    "to": "const keyed = cutOuts.length > 0;",
+    "test": "test/maps-panel.test.tsx",
+    "pattern": "map-off fallback unchanged"
+  },
+  {
+    "label": "N9 the key does not name the no-delivery shapes (colour is the only signal)",
+    "dir": "apps/pos",
+    "file": "src/maps/MapPanel.tsx",
+    "from": "            No delivery: {cutOuts.map((shape) => shape.name).join(', ')}",
+    "to": "            No delivery",
+    "test": "test/maps-panel.test.tsx",
+    "pattern": "as their own kind"
+  },
+  {
+    "label": "N10 the view is stretched to fit the no-delivery shapes",
+    "dir": "apps/pos",
+    "file": "src/maps/MapPanel.tsx",
+    "from": "      ...shapes.flatMap((shape) => shape.ring),",
+    "to": "      ...[...shapes, ...cutOuts].flatMap((shape) => shape.ring),",
+    "test": "test/maps-panel.test.tsx",
+    "pattern": "does not move the view"
+  },
+  {
+    "label": "N11 the published menu's no-delivery shapes are dropped on the way to the map",
+    "dir": "apps/pos",
+    "file": "src/api/maps.ts",
+    "from": "noDeliveryAreas: menu.document.delivery.noDeliveryAreas ?? [],",
+    "to": "noDeliveryAreas: [],",
+    "test": "test/maps-delivery.test.tsx",
+    "pattern": "published no-delivery shapes"
+  },
+  {
+    "label": "N12 the same drop is caught on the dispatch board",
+    "dir": "apps/pos",
+    "file": "src/api/maps.ts",
+    "from": "noDeliveryAreas: menu.document.delivery.noDeliveryAreas ?? [],",
+    "to": "noDeliveryAreas: [],",
+    "test": "test/maps-dispatch.test.tsx",
+    "pattern": "published no-delivery shapes"
+  },
+  {
+    "label": "N13 the delivery sheet ignores the published no-delivery shapes",
+    "dir": "apps/pos",
+    "file": "src/order/DeliverySheet.tsx",
+    "from": "noDeliveryAreas={noDeliveryAreas ?? published.noDeliveryAreas}",
+    "to": "noDeliveryAreas={noDeliveryAreas}",
+    "test": "test/maps-delivery.test.tsx",
+    "pattern": "published no-delivery shapes"
+  },
+  {
+    "label": "N14 the delivery sheet ignores the no-delivery shapes it was handed",
+    "dir": "apps/pos",
+    "file": "src/order/DeliverySheet.tsx",
+    "from": "noDeliveryAreas={noDeliveryAreas ?? published.noDeliveryAreas}",
+    "to": "noDeliveryAreas={published.noDeliveryAreas}",
+    "test": "test/maps-delivery.test.tsx",
+    "pattern": "the sheet was handed"
+  },
+  {
+    "label": "N15 the dispatch board ignores the published no-delivery shapes",
+    "dir": "apps/pos",
+    "file": "src/dispatch/DispatchBoard.tsx",
+    "from": "noDeliveryAreas={noDeliveryAreas ?? published.noDeliveryAreas}",
+    "to": "noDeliveryAreas={noDeliveryAreas}",
+    "test": "test/maps-dispatch.test.tsx",
+    "pattern": "published no-delivery shapes"
+  },
+  {
+    "label": "N16 the dispatch board ignores the no-delivery shapes it was handed",
+    "dir": "apps/pos",
+    "file": "src/dispatch/DispatchBoard.tsx",
+    "from": "noDeliveryAreas={noDeliveryAreas ?? published.noDeliveryAreas}",
+    "to": "noDeliveryAreas={published.noDeliveryAreas}",
+    "test": "test/maps-dispatch.test.tsx",
+    "pattern": "it was handed"
+  }
+]

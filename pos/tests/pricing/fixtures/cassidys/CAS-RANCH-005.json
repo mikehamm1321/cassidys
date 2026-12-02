@@ -1,0 +1,46 @@
+{
+  "id": "CAS-RANCH-005",
+  "description": "Customers can decline it (\"no ranch\", §5)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["complimentary:order", "complimentary:declined"],
+  "notes": [
+    "Large pizza would earn 1; the cart declines the ranch rule → quantity 0, flagged declined",
+    "Subtotal 2189",
+    "Tax 9.75%: 2189 × 0.0975 = 213.4275 → 213; total 2402",
+    "By line: declined, so no line is named"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ],
+    "declinedComplimentary": ["ranch"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2189,
+    "taxCents": 213,
+    "totalCents": 2402,
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 0,
+        "declined": true,
+        "sources": []
+      }
+    ]
+  }
+}

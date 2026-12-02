@@ -1,0 +1,344 @@
+[
+  {
+    "label": "D1 an address inside a no-delivery shape is still delivered to",
+    "dir": "packages/domain",
+    "file": "src/delivery/zones.ts",
+    "from": "else if (polygonContains(ring, point)) cutOut = true;",
+    "to": "else if (polygonContains(ring, point)) cutOut = false;",
+    "test": "test/delivery-area-shapes.test.ts",
+    "pattern": "refuses inside a cut-out"
+  },
+  {
+    "label": "D2 a switched-off no-delivery shape still cuts",
+    "dir": "packages/domain",
+    "file": "src/delivery/zones.ts",
+    "from": "(parsed.data.noDeliveryAreas ?? []).filter((area) => area.active)",
+    "to": "(parsed.data.noDeliveryAreas ?? [])",
+    "test": "test/delivery-area-shapes.test.ts",
+    "pattern": "switched off"
+  },
+  {
+    "label": "D3 a no-delivery shape whose lines cross is skipped instead of blocking",
+    "dir": "packages/domain",
+    "file": "src/delivery/zones.ts",
+    "from": "    const ring = simpleRing(area.points);\n    if (!ring) missingConfiguration = true;",
+    "to": "    const ring = simpleRing(area.points);\n    if (!ring) continue;",
+    "test": "test/delivery-area-shapes.test.ts",
+    "pattern": "does not guess"
+  },
+  {
+    "label": "D4 an address with no position is accepted by ZIP although a no-delivery shape is active",
+    "dir": "packages/domain",
+    "file": "src/delivery/zones.ts",
+    "from": "    else if (!point) missingAddress = true;\n    else if (polygonContains(ring, point)) cutOut = true;",
+    "to": "    else if (!point) continue;\n    else if (polygonContains(ring, point)) cutOut = true;",
+    "test": "test/delivery-area-shapes.test.ts",
+    "pattern": "does not guess"
+  },
+  {
+    "label": "D5 the edge of a no-delivery shape is delivered to (cut-out checked with a strict inside)",
+    "dir": "packages/domain",
+    "file": "src/delivery/zones.ts",
+    "from": "else if (polygonContains(ring, point)) cutOut = true;",
+    "to": "else if (polygonContains(ring, point) && !ring.some((a, i) => onSegment(a, ring[(i + 1) % ring.length] ?? a, point))) cutOut = true;",
+    "test": "test/delivery-area-shapes.test.ts",
+    "pattern": "refuses inside a cut-out"
+  },
+  {
+    "label": "D6 overlaps are settled by list order in a menu that never chose a rule",
+    "dir": "packages/domain",
+    "file": "src/delivery/zones.ts",
+    "from": "if (matches.length > 1 && parsed.data.overlap !== 'FIRST_LISTED')",
+    "to": "if (matches.length > 99)",
+    "test": "test/delivery-area-shapes.test.ts",
+    "pattern": "stays AMBIGUOUS"
+  },
+  {
+    "label": "D7 FIRST_LISTED is ignored (overlaps stay AMBIGUOUS)",
+    "dir": "packages/domain",
+    "file": "src/delivery/zones.ts",
+    "from": "if (matches.length > 1 && parsed.data.overlap !== 'FIRST_LISTED')",
+    "to": "if (matches.length > 1)",
+    "test": "test/delivery-area-shapes.test.ts",
+    "pattern": "uses the shape listed first"
+  },
+  {
+    "label": "D8 the last listed zone wins an overlap",
+    "dir": "packages/domain",
+    "file": "src/delivery/zones.ts",
+    "from": "  const zoneId = matches[0];",
+    "to": "  const zoneId = matches.at(-1);",
+    "test": "test/delivery-area-shapes.test.ts",
+    "pattern": "uses the shape listed first"
+  },
+  {
+    "label": "D9 FIRST_LISTED picks a fee past a zone the hub cannot read",
+    "dir": "packages/domain",
+    "file": "src/delivery/zones.ts",
+    "from": "  if (missingConfiguration) return { status: 'UNRESOLVED', reason: 'CONFIGURATION' };",
+    "to": "  if (missingConfiguration && parsed.data.overlap !== 'FIRST_LISTED')\n    return { status: 'UNRESOLVED', reason: 'CONFIGURATION' };",
+    "test": "test/delivery-area-shapes.test.ts",
+    "pattern": "still refuses a cut-out"
+  },
+  {
+    "label": "D10 a no-delivery shape wins only without an overlap rule (checked after the overlap)",
+    "dir": "packages/domain",
+    "file": "src/delivery/zones.ts",
+    "from": "  if (cutOut) return { status: 'OUTSIDE' };",
+    "to": "  if (cutOut && parsed.data.overlap !== 'FIRST_LISTED') return { status: 'OUTSIDE' };",
+    "test": "test/delivery-area-shapes.test.ts",
+    "pattern": "still refuses a cut-out"
+  },
+  {
+    "label": "D11 the circle turned into a shape is 1% too wide",
+    "dir": "packages/domain",
+    "file": "src/delivery/shapes.ts",
+    "from": "const d = miles / EARTH_MILES;",
+    "to": "const d = (miles * 1.01) / EARTH_MILES;",
+    "test": "test/delivery-area-shapes.test.ts",
+    "pattern": "turns a circle"
+  },
+  {
+    "label": "D12 crossing lines pass the editor's shape check",
+    "dir": "packages/domain",
+    "file": "src/delivery/zones.ts",
+    "from": "  return simpleRing(points) !== undefined;",
+    "to": "  return points.length >= 3;",
+    "test": "test/delivery-area-shapes.test.ts",
+    "pattern": "tells a simple shape"
+  },
+  {
+    "label": "C1 every stored menu gains an empty noDeliveryAreas list (the document changes on parse)",
+    "dir": "packages/domain",
+    "file": "../contracts/src/menu.ts",
+    "from": "noDeliveryAreas: z.array(NoDeliveryAreaSchema).max(50).optional(),",
+    "to": "noDeliveryAreas: z.array(NoDeliveryAreaSchema).max(50).default([]),",
+    "test": "test/delivery-area-shapes.test.ts",
+    "pattern": "adds nothing to a menu"
+  },
+  {
+    "label": "A1 the hub does not look a position up for a ZIP zone with a no-delivery shape",
+    "dir": "apps/api",
+    "file": "src/orders/delivery.ts",
+    "from": ") || (menu.document.delivery.noDeliveryAreas ?? []).some((area) => area.active);",
+    "to": ") || false;",
+    "test": "test/delivery-preview-pg.test.ts",
+    "pattern": "no-delivery shape"
+  },
+  {
+    "label": "A2 the kitchen page may reach Mapbox too",
+    "dir": "apps/api",
+    "file": "src/routes/apps.ts",
+    "from": "['pos', 'admin'];",
+    "to": "['pos', 'admin', 'kds'];",
+    "test": "test/static-apps.test.ts",
+    "pattern": "only the POS and back office"
+  },
+  {
+    "label": "A3 the back office page may not reach Mapbox (the editor's map never draws)",
+    "dir": "apps/api",
+    "file": "src/routes/apps.ts",
+    "from": "['pos', 'admin'];",
+    "to": "['pos'];",
+    "test": "test/static-apps.test.ts",
+    "pattern": "only the POS and back office"
+  },
+  {
+    "label": "E1 a drawn shape does not set the overlap rule",
+    "dir": "apps/admin",
+    "file": "src/model/deliveryArea.ts",
+    "from": "return drawnOnly ? { ...rest, overlap: 'FIRST_LISTED' } : rest;",
+    "to": "return rest;",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "turns the circle into a shape"
+  },
+  {
+    "label": "E2 turning the circle into a shape leaves the circle on",
+    "dir": "apps/admin",
+    "file": "src/model/deliveryArea.ts",
+    "from": "zone.id === circle.zone.id ? { ...zone, active: false } : zone,",
+    "to": "zone,",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "turns the circle into a shape"
+  },
+  {
+    "label": "E3 a shape whose lines cross is saved in the draft",
+    "dir": "apps/admin",
+    "file": "src/components/sections/DeliveryShapesEditor.tsx",
+    "from": "    if (problem !== undefined) {\n      refuse(problem);",
+    "to": "    if (problem === 'never') {\n      refuse(problem);",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "cross"
+  },
+  {
+    "label": "E4 deleting below three corners is not refused",
+    "dir": "apps/admin",
+    "file": "src/components/sections/DeliveryShapesEditor.tsx",
+    "from": "      if (saved.some((s) => s.key === previousKey)) {",
+    "to": "      if (saved.length < 0) {",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "never below three"
+  },
+  {
+    "label": "E5 a tap adds a corner although the owner is not adding corners",
+    "dir": "apps/admin",
+    "file": "src/maps/AreaMap.tsx",
+    "from": "if (adding.current) handlers.current.onTap(at);",
+    "to": "handlers.current.onTap(at);",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "draws a shape by tapping"
+  },
+  {
+    "label": "E6 corners are saved with every digit the map reports",
+    "dir": "apps/admin",
+    "file": "src/model/deliveryArea.ts",
+    "from": "  Number(lon.toFixed(6)),",
+    "to": "  lon,",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "draws a shape by tapping"
+  },
+  {
+    "label": "E7 a refused drag leaves the handle where it was dropped",
+    "dir": "apps/admin",
+    "file": "src/components/sections/DeliveryShapesEditor.tsx",
+    "from": "    setRedraw((n) => n + 1);",
+    "to": "",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "puts it back"
+  },
+  {
+    "label": "E8 a new delivery shape starts with a zero fee instead of today's",
+    "dir": "apps/admin",
+    "file": "src/model/deliveryArea.ts",
+    "from": "feeCents: from?.feeCents ?? 0,",
+    "to": "feeCents: 0,",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "draws a shape by tapping"
+  },
+  {
+    "label": "E9 changing a shape to no-delivery keeps the delivery zone as well",
+    "dir": "apps/admin",
+    "file": "src/components/sections/DeliveryShapesEditor.tsx",
+    "from": "const base = previousKey === shape.key ? delivery : removeShape(delivery, previousKey);",
+    "to": "const base = delivery;",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "no-delivery shape and back"
+  },
+  {
+    "label": "E10 Delete shape deletes without asking",
+    "dir": "apps/admin",
+    "file": "src/components/sections/DeliveryShapesEditor.tsx",
+    "from": "                        setConfirmDelete(true);",
+    "to": "                        deleteShape(shape);",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "only after asking"
+  },
+  {
+    "label": "E11 a map error leaves a dead map instead of the lists",
+    "dir": "apps/admin",
+    "file": "src/maps/AreaMap.tsx",
+    "from": "          if (!cancelled && !failed.current) fail();",
+    "to": "          if (cancelled && !failed.current) fail();",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "reports an error"
+  },
+  {
+    "label": "E12 a map that never draws is waited for ten times as long",
+    "dir": "apps/admin",
+    "file": "src/maps/AreaMap.tsx",
+    "from": "    let timer = window.setTimeout(waited, MAP_TIMEOUT_MS);",
+    "to": "    let timer = window.setTimeout(waited, MAP_TIMEOUT_MS * 10);",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "after 8 seconds"
+  },
+  {
+    "label": "E13 an offline browser still tries to load the map",
+    "dir": "apps/admin",
+    "file": "src/maps/AreaMap.tsx",
+    "from": "if (token === null || !navigator.onLine) {",
+    "to": "if (token === null) {",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "after 8 seconds"
+  },
+  {
+    "label": "E14 Move up moves the shape down",
+    "dir": "apps/admin",
+    "file": "src/model/deliveryArea.ts",
+    "from": "const to = drawn[at + by];",
+    "to": "const to = drawn[at - by];",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "which shape wins"
+  },
+  {
+    "label": "E15 a corner added on a side lands at the end of the shape",
+    "dir": "apps/admin",
+    "file": "src/components/sections/DeliveryShapesEditor.tsx",
+    "from": "const at = after === undefined ? shape.points.length : after + 1;",
+    "to": "const at = shape.points.length;",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "middle of a side"
+  },
+  {
+    "label": "E16 a hub that cannot give map settings leaves the section waiting with no lists line",
+    "dir": "apps/admin",
+    "file": "src/api/map-config.ts",
+    "from": "        if (!cancelled) setConfig(NO_MAP);",
+    "to": "",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "asks the hub"
+  },
+  {
+    "label": "E17 a no-delivery shape is written as a delivery zone",
+    "dir": "apps/admin",
+    "file": "src/model/deliveryArea.ts",
+    "from": "      shape.kind === 'DELIVERY'\n        ? { ...cleared, zones: [...cleared.zones, zone] }",
+    "to": "      shape.kind !== 'never'\n        ? { ...cleared, zones: [...cleared.zones, zone] }",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "cuts a"
+  },
+  {
+    "label": "E18 the overlap rule is set although the circle is still in use beside a shape",
+    "dir": "apps/admin",
+    "file": "src/model/deliveryArea.ts",
+    "from": "return drawnOnly ? { ...rest, overlap: 'FIRST_LISTED' } : rest;",
+    "to": "return { ...rest, overlap: 'FIRST_LISTED' };",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "builds a whole shape"
+  },
+  {
+    "label": "E19 deleting the last shape leaves the overlap rule behind",
+    "dir": "apps/admin",
+    "file": "src/model/deliveryArea.ts",
+    "from": "  return withOverlapRule(withoutShape(delivery, key));",
+    "to": "  return withoutShape(delivery, key);",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "using the simple circle"
+  },
+  {
+    "label": "E20 the circle form leaves the overlap rule as it was",
+    "dir": "apps/admin",
+    "file": "src/components/sections/DeliveryAreaSection.tsx",
+    "from": "delivery: withOverlapRule({ ...doc.delivery, zones: next })",
+    "to": "delivery: { ...doc.delivery, zones: next }",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "using the simple circle"
+  },
+  {
+    "label": "D13 FIRST_LISTED returns the ZIP zone before the missing position is noticed",
+    "dir": "packages/domain",
+    "file": "src/delivery/zones.ts",
+    "from": "  if (missingAddress) return { status: 'UNRESOLVED', reason: 'ADDRESS' };",
+    "to": "  if (missingAddress && !(parsed.data.overlap === 'FIRST_LISTED' && matches.length > 0))\n    return { status: 'UNRESOLVED', reason: 'ADDRESS' };",
+    "test": "test/delivery-area-shapes.test.ts",
+    "pattern": "has no position"
+  },
+  {
+    "label": "C2 two no-delivery shapes may share an id",
+    "dir": "apps/admin",
+    "file": "../../packages/contracts/src/menu.ts",
+    "from": "    uniq(doc.delivery.noDeliveryAreas ?? [], 'delivery.noDeliveryAreas');\n",
+    "to": "",
+    "test": "test/delivery-shapes.test.tsx",
+    "pattern": "with one id"
+  }
+]

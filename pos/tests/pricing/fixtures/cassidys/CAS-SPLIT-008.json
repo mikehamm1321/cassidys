@@ -1,0 +1,73 @@
+{
+  "id": "CAS-SPLIT-008",
+  "description": "Thirds: pepperoni / mushroom / olives = 23.44 (§3.6 example 8)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["section:max", "section:thirds", "portion:third"],
+  "notes": [
+    "Each third: 2189 + half add-on 155 = 2344 (a topping on a third still costs half, §3.6 rule 2); max = 2344",
+    "Tax 9.75%: 2344 × 0.0975 = 228.5400 → 229; total 2573"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "sections": {
+          "style": "THIRDS",
+          "parts": [
+            {
+              "portion": "T1",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni"
+                }
+              ]
+            },
+            {
+              "portion": "T2",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "mushroom"
+                }
+              ]
+            },
+            {
+              "portion": "T3",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "black_olives"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2344,
+    "taxCents": 229,
+    "totalCents": 2573,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 2344
+      }
+    ]
+  }
+}

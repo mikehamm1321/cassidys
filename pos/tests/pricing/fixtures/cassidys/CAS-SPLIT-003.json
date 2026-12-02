@@ -1,0 +1,62 @@
+{
+  "id": "CAS-SPLIT-003",
+  "description": "Half pepperoni + mushroom / half cheese = 24.99 (§3.6 example 3)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["section:max", "portion:half"],
+  "notes": [
+    "Section 1: 2189 + 155 + 155 = 2499; section 2: 2189; max = 2499 (21.89 + 1.55 + 1.55)",
+    "Tax 9.75%: 2499 × 0.0975 = 243.6525 → 244; total 2743"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni"
+                },
+                {
+                  "modifierId": "mushroom"
+                }
+              ]
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2499,
+    "taxCents": 244,
+    "totalCents": 2743,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 2499
+      }
+    ]
+  }
+}

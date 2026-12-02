@@ -1,0 +1,38 @@
+{
+  "id": "CORE-REQ-003",
+  "description": "Removing the default dressing from a salad leaves the required group empty",
+  "status": "placeholder",
+  "tags": ["error:required-group", "action:remove-default"],
+  "notes": [
+    "Placeholder salad_garden: dressing minSelect 1, default dressing_ranch",
+    "REMOVE dressing_ranch and choose nothing else → REQUIRED_GROUP_MISSING"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "s",
+        "itemId": "salad_garden",
+        "variantId": "small",
+        "modifiers": [
+          {
+            "modifierId": "dressing_ranch",
+            "action": "REMOVE"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["REQUIRED_GROUP_MISSING"],
+    "messageIncludes": ["Garden Salad needs a dressing choice"]
+  }
+}

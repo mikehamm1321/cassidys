@@ -1,0 +1,54 @@
+{
+  "id": "CAS-RANCH-003",
+  "description": "1 Large + two orders of 10 wings = 5 free ranch (§5 example)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["complimentary:order", "complimentary:per-unit"],
+  "notes": [
+    "1 with the pizza + 2 × 2 for two orders of 10 wings = 5",
+    "Subtotal 2189 + 2 × 1699 = 5587",
+    "Tax 9.75%: 5587 × 0.0975 = 544.7325 → 545; total 6132",
+    "By line: 1 on a (the order's one, the pizza line); 2 x 2 = 4 on w (two orders of 10 wings)"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "w",
+        "itemId": "wings_10",
+        "variantId": "regular",
+        "quantity": 2
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 5587,
+    "taxCents": 545,
+    "totalCents": 6132,
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 5,
+        "declined": false,
+        "sources": [
+          { "lineId": "a", "quantity": 1 },
+          { "lineId": "w", "quantity": 4 }
+        ]
+      }
+    ]
+  }
+}

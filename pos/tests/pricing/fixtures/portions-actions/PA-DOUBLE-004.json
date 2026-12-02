@@ -1,0 +1,34 @@
+{
+  "id": "PA-DOUBLE-004",
+  "description": "DOUBLE tier-B topping on an x-large, line quantity 2",
+  "status": "placeholder",
+  "tags": ["action:double", "base:quantity"],
+  "notes": [
+    "xlarge feta (tier B) 325; DOUBLE = 2 × 325 = 650",
+    "unit 1899 + 650 = 2549",
+    "quantity 2 → 2549 × 2 = 5098; tax 0 → total 5098"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "d",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge",
+        "quantity": 2,
+        "modifiers": [{ "modifierId": "feta", "action": "DOUBLE" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 5098,
+    "totalCents": 5098,
+    "lines": [{ "lineId": "d", "unitCents": 2549, "extendedCents": 5098, "toppingCount": 2 }]
+  }
+}

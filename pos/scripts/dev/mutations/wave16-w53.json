@@ -1,0 +1,191 @@
+[
+  {
+    "label": "W1 a whole-pizza topping on a split pizza counts the half recipe again (1.5 pizzas)",
+    "dir": "packages/database",
+    "file": "src/reports/toppings.ts",
+    "from": "((c.portion ?? 'WHOLE') === 'WHOLE' || c.portion === scope.portion)",
+    "to": "c.portion === scope.portion",
+    "test": "test/report-trend.test.ts",
+    "pattern": "a topping on the whole of a split pizza"
+  },
+  {
+    "label": "W2 an order at the very minute a daypart starts falls in the part before",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "if (i > 0 && fromCutoff(p.start, cutoff) <= at) index = i;",
+    "to": "if (i > 0 && fromCutoff(p.start, cutoff) < at) index = i;",
+    "test": "test/report-summary-w53.test.ts",
+    "pattern": "puts a minute in the last part"
+  },
+  {
+    "label": "W3 daypart settings with two parts starting at the same time are accepted",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "m > (shifted[i - 1] ?? 0)",
+    "to": "m >= (shifted[i - 1] ?? 0)",
+    "test": "test/report-summary-w53.test.ts",
+    "pattern": "falls back to 11, 2, 5 and 9"
+  },
+  {
+    "label": "W4 the average without a coupon divides by zero orders when every order used it",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "otherOrders <= 0 ? null",
+    "to": "otherOrders < 0 ? null",
+    "test": "test/report-summary-w53.test.ts",
+    "pattern": "has no average without a discount"
+  },
+  {
+    "label": "W5 a CSV of one table still rebuilds the period before",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "    if (want.has('figures')) {",
+    "to": "    if (want.size > 0) {",
+    "test": "test/report-summary-w53.test.ts",
+    "pattern": "builds only the part a CSV asks for"
+  },
+  {
+    "label": "W6 the pizzas' size split is keyed by the size name again (a renamed size splits)",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "let size = seen.sizes.get(line.variantId);",
+    "to": "let size = seen.sizes.get(line.variantName);",
+    "test": "test/report-summary.test.ts",
+    "pattern": "keeps a renamed size"
+  },
+  {
+    "label": "W7 a delivery made exactly at the promised minute counts as late",
+    "dir": "packages/database",
+    "file": "src/reports/delivery.ts",
+    "from": "    if (past <= 0) this.onTime += 1;",
+    "to": "    if (past < 0) this.onTime += 1;",
+    "test": "test/report-delivery.test.ts",
+    "pattern": "promised against delivered"
+  },
+  {
+    "label": "W8 minutes late round down (12.5 minutes late shows 12)",
+    "dir": "packages/database",
+    "file": "src/reports/delivery.ts",
+    "from": "minutesLate: Math.ceil(past / MINUTE_MS),",
+    "to": "minutesLate: Math.floor(past / MINUTE_MS),",
+    "test": "test/report-delivery.test.ts",
+    "pattern": "promised against delivered"
+  },
+  {
+    "label": "W9 a mile is taken as 1600 m (distance bands shift)",
+    "dir": "packages/database",
+    "file": "src/reports/delivery.ts",
+    "from": "const MILE_METERS = 1609.344;",
+    "to": "const MILE_METERS = 1600;",
+    "test": "test/report-delivery.test.ts",
+    "pattern": "under 1 mile, 1 to under 2"
+  },
+  {
+    "label": "W10 a driver's trips are counted per order, not per run",
+    "dir": "packages/database",
+    "file": "src/reports/delivery.ts",
+    "from": "if (d.runId !== null) seen.runs.add(d.runId);",
+    "to": "seen.runs.add(d.id);",
+    "test": "test/report-delivery.test.ts",
+    "pattern": "by driver: deliveries, trips"
+  },
+  {
+    "label": "W11 a failed trip's stop is taken as the delivery (retried order not delivered)",
+    "dir": "packages/database",
+    "file": "src/reports/delivery.ts",
+    "from": "            AND s.delivered_at IS NOT NULL\n",
+    "to": "",
+    "test": "test/report-delivery.test.ts",
+    "pattern": "promised against delivered"
+  },
+  {
+    "label": "W12 the zone is read from evidence that did not match a zone",
+    "dir": "packages/database",
+    "file": "src/reports/delivery.ts",
+    "from": "evidence.success && evidence.data.eligibility.status === 'MATCH'",
+    "to": "evidence.success && evidence.data.eligibility.status !== 'MATCH'",
+    "test": "test/report-delivery.test.ts",
+    "pattern": "by zone, the zone recorded"
+  },
+  {
+    "label": "W13 the CSV guard lets -1+1 through without its apostrophe",
+    "dir": "packages/domain",
+    "file": "src/reports/csv.ts",
+    "from": "FORMULA_START.test(value) || (value.startsWith('-') && !NEGATIVE_NUMBER.test(value));",
+    "to": "FORMULA_START.test(value) || /^-(?![\\d.])/.test(value);",
+    "test": "test/report-csv.test.ts",
+    "pattern": "guards a text cell that starts with a minus"
+  },
+  {
+    "label": "W14 the summary CSV route builds the whole report for one table",
+    "dir": "apps/api",
+    "file": "src/routes/report-summary.ts",
+    "from": "await load(request.query, [SUMMARY_SECTION_PART[section.data]]);",
+    "to": "await load(request.query);",
+    "test": "test/report-summary-pg.test.ts",
+    "pattern": "builds only the part a CSV is made from"
+  },
+  {
+    "label": "W15 the customers CSV skips the CUSTOMER_VIEW check",
+    "dir": "apps/api",
+    "file": "src/routes/report-customers.ts",
+    "from": "    if (!requireStaff(request).permissions.includes('CUSTOMER_VIEW'))",
+    "to": "    if (requireStaff(request).permissions.includes('NO_SUCH_PERMISSION'))",
+    "test": "test/report-customers-pg.test.ts",
+    "pattern": "downloads the best customers as CSV"
+  },
+  {
+    "label": "W16 the period before ends on the first day instead of the day before it",
+    "dir": "packages/database",
+    "file": "src/reports/compare.ts",
+    "from": "to: shift(range.from, -1)",
+    "to": "to: shift(range.from, 0)",
+    "test": "test/report-service.test.ts",
+    "pattern": "compares the headline times"
+  },
+  {
+    "label": "W17 the operations comparison compares net sales as orders",
+    "dir": "packages/database",
+    "file": "src/reports/compare.ts",
+    "from": "orders: f((r) => r.employeeTotals.orders),",
+    "to": "orders: f((r) => r.employeeTotals.netCents),",
+    "test": "test/report-operations.test.ts",
+    "pattern": "keeps to the business days asked for"
+  },
+  {
+    "label": "W18 the delivery route measures no distances (shop position not passed)",
+    "dir": "apps/api",
+    "file": "src/routes/report-delivery.ts",
+    "from": "      await shopPosition(app),",
+    "to": "      undefined,",
+    "test": "test/report-delivery-pg.test.ts",
+    "pattern": "serves the report"
+  },
+  {
+    "label": "W19 a longer kitchen time shows as good news",
+    "dir": "apps/admin",
+    "file": "src/components/reports/ServiceSection.tsx",
+    "from": "{ key: 'kitchenMedianSeconds', label: 'Kitchen time', goodWhenUp: false },",
+    "to": "{ key: 'kitchenMedianSeconds', label: 'Kitchen time' },",
+    "test": "test/report-service.test.tsx",
+    "pattern": "compares the times with the day before"
+  },
+  {
+    "label": "W20 no table says its shares are rounded",
+    "dir": "apps/admin",
+    "file": "src/components/reports/SummarySection.tsx",
+    "from": "  shares = true,",
+    "to": "  shares = false,",
+    "test": "test/report-summary.test.tsx",
+    "pattern": "says under each share column"
+  },
+  {
+    "label": "W21 an empty before-lunch row is shown",
+    "dir": "apps/admin",
+    "file": "src/components/reports/SummarySection.tsx",
+    "from": "r.dayparts.filter((d) => d.daypart !== 'EARLY' || d.orders > 0)",
+    "to": "r.dayparts",
+    "test": "test/report-summary.test.tsx",
+    "pattern": "shows the parts of the day"
+  }
+]

@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "outDir": "dist/.tsconfig-node",
+    "types": ["node"]
+  },
+  "include": ["vite.config.ts"]
+}

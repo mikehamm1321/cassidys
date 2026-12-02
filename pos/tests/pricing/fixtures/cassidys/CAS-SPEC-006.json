@@ -1,0 +1,47 @@
+{
+  "id": "CAS-SPEC-006",
+  "description": "Adding a topping to a specialty costs the regular add-on (§3.5)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:specialty", "action:add"],
+  "notes": [
+    "Hawaiian large 2809 + jalapeño add-on 310 = 3119",
+    "Tax 9.75%: 3119 × 0.0975 = 304.1025 → 304; total 3423"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_hawaiian",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "jalapeno"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3119,
+    "taxCents": 304,
+    "totalCents": 3423,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 3119,
+        "toppingCount": 1
+      }
+    ]
+  }
+}

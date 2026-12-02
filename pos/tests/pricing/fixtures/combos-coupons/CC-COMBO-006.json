@@ -1,0 +1,82 @@
+{
+  "id": "CC-COMBO-006",
+  "description": "Lunch Special (placeholder, no window): half-covered whole topping credited half-up on an odd price",
+  "status": "placeholder",
+  "tags": ["combo:coverage", "portion:half"],
+  "notes": [
+    "Small cheese 1099; mushroom LEFT small (tier A 125) = 125 × 1/2 = 62.5 → 63; then pepperoni WHOLE 125; pizza unit 1099 + 63 + 125 = 1287; topping count 1.5",
+    "Allowance 1 unit: mushroom half uses ½ (63 covered); pepperoni gets the remaining ½ → 125 × 1/2 = 62.5 → 63 covered (half-up), 62 charged",
+    "Covered: pizza 1099 + 63 + 63 = 1225; can of soda 149; total 1374; combo 899; saving 475",
+    "Split: pizza 475 × 1225 / 1374 = 423.49 → 423; can 475 × 149 / 1374 = 51.51 → 52; 423 + 52 = 475",
+    "Taxable: pizza 1287 − 423 = 864; can 149 − 52 = 97",
+    "Subtotal 1287 + 149 = 1436; discount 475 → total 961 (= 899 + 62 uncovered)"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "modifiers": [
+          {
+            "modifierId": "mushroom",
+            "portion": "LEFT"
+          },
+          {
+            "modifierId": "pepperoni"
+          }
+        ],
+        "combo": {
+          "comboId": "lunch_special",
+          "instance": "1",
+          "slotId": "pizza"
+        }
+      },
+      {
+        "lineId": "d",
+        "itemId": "soda_can",
+        "variantId": "regular",
+        "combo": {
+          "comboId": "lunch_special",
+          "instance": "1",
+          "slotId": "drink"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1436,
+    "discountCents": 475,
+    "totalCents": 961,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 1287,
+        "discountCents": 423,
+        "taxableCents": 864,
+        "toppingCount": 1.5
+      },
+      {
+        "lineId": "d",
+        "unitCents": 149,
+        "discountCents": 52,
+        "taxableCents": 97
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "combo:lunch_special:1",
+        "cents": -475
+      }
+    ]
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "id": "HH-HIGHER-001",
+  "description": "BLUEPRINT §21.4: large half Combination / half custom pepperoni, extra cheese whole",
+  "status": "placeholder",
+  "tags": ["half:higher-half", "half:included-one-side", "portion:half"],
+  "notes": [
+    "Higher-half policy: Combination large base 2149 vs cheese large base 1599 → 2149",
+    "Pepperoni is in the Combination recipe, so it is charged only on the cheese half: large pepperoni (tier A 200) × 1/2 = 100",
+    "Extra cheese is in neither recipe: charged on both halves, 2 × (large extra_cheese 200 × 1/2) = 200",
+    "Subtotal 2149 + 100 + 200 = 2449; placeholder tax 0 → total 2449",
+    "toppingCount: pepperoni half 0.5 + extra cheese 2 halves 1.0 = 1.5"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "extra_cheese"
+          }
+        ],
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2449,
+    "totalCents": 2449,
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 2449,
+        "toppingCount": 1.5
+      }
+    ],
+    "explanationIncludes": ["½ Combination / ½"]
+  }
+}

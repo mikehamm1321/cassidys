@@ -1,0 +1,45 @@
+.ui-numpad {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-md);
+  width: min(100%, 360px);
+  font-family: var(--ui-font-sans);
+  color: var(--ui-text);
+  outline: none;
+}
+.ui-numpad:focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 4px;
+  border-radius: var(--ui-radius-md);
+}
+
+.ui-numpad-display {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: var(--ui-target-lg);
+  padding: 0 var(--ui-space-md);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-sunken);
+  border: 2px solid var(--ui-line);
+  font-family: var(--ui-font-mono);
+  font-size: var(--ui-text-xxl);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ui-numpad-display-empty {
+  color: var(--ui-text-muted);
+}
+
+.ui-numpad-quick {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--ui-gap);
+}
+
+.ui-numpad-disabled {
+  opacity: 0.7;
+}

@@ -1,0 +1,110 @@
+[
+  {
+    "label": "Q1 a manager on a kitchen screen stays signed in for the shift",
+    "dir": "apps/api",
+    "file": "src/auth/service.ts",
+    "from": "  if (deviceKind === 'KDS' && roleId === 'COOK')",
+    "to": "  if (deviceKind === 'KDS')",
+    "test": "test/kitchen-screen-session-pg.test.ts",
+    "pattern": "who signs in on the kitchen screen"
+  },
+  {
+    "label": "Q2 a cook on a shop terminal stays signed in for the shift",
+    "dir": "apps/api",
+    "file": "src/auth/service.ts",
+    "from": "  if (deviceKind === 'KDS' && roleId === 'COOK')",
+    "to": "  if (roleId === 'COOK')",
+    "test": "test/kitchen-screen-session-pg.test.ts",
+    "pattern": "cook on a shop terminal"
+  },
+  {
+    "label": "Q3 the kitchen screen still locks after two minutes",
+    "dir": "apps/api",
+    "file": "src/auth/service.ts",
+    "from": "    return Math.max(policy.idleSeconds, policy.kitchenScreenIdleSeconds);",
+    "to": "    return policy.idleSeconds;",
+    "test": "test/kitchen-screen-session-pg.test.ts",
+    "pattern": "through hours without a touch"
+  },
+  {
+    "label": "Q4 a kitchen screen can be set shorter than a terminal",
+    "dir": "apps/api",
+    "file": "src/auth/service.ts",
+    "from": "    return Math.max(policy.idleSeconds, policy.kitchenScreenIdleSeconds);",
+    "to": "    return policy.kitchenScreenIdleSeconds;",
+    "test": "test/driver-phone-session-pg.test.ts",
+    "pattern": "never makes a kitchen screen shorter"
+  },
+  {
+    "label": "Q5 the crash screen shows the error text",
+    "dir": "packages/ui",
+    "file": "src/error/ErrorBoundary.tsx",
+    "from": "  static getDerivedStateFromError(): Partial<State> {\n    return { failed: true };",
+    "to": "  static getDerivedStateFromError(): Partial<State> {\n    return { failed: false };",
+    "test": "test/error-boundary.test.tsx",
+    "pattern": "replaces a crashed screen"
+  },
+  {
+    "label": "Q6 Try again is offered forever",
+    "dir": "packages/ui",
+    "file": "src/error/ErrorBoundary.tsx",
+    "from": "const canRetry = this.state.retries < 1;",
+    "to": "const canRetry = this.state.retries < 99;",
+    "test": "test/error-boundary.test.tsx",
+    "pattern": "offers Try again once only"
+  },
+  {
+    "label": "Q7 a failing reporter hides the crash screen",
+    "dir": "packages/ui",
+    "file": "src/error/ErrorBoundary.tsx",
+    "from": "    try {\n      this.props.onError?.(error, info.componentStack ?? '');\n    } catch {",
+    "to": "    try {\n      this.props.onError?.(error, info.componentStack ?? '');\n    } finally {",
+    "test": "test/error-boundary.test.tsx",
+    "pattern": "reporter itself throws"
+  },
+  {
+    "label": "Q8 a phone number loses its last digit on screen",
+    "dir": "packages/domain",
+    "file": "src/customers/phone-display.ts",
+    "from": "/^\\+1(\\d{3})(\\d{3})(\\d{4})$/",
+    "to": "/^\\+1(\\d{3})(\\d{3})(\\d{3})/",
+    "test": "test/phone-display.test.ts",
+    "pattern": "phone numbers as staff read them"
+  },
+  {
+    "label": "Q9 a foreign number is cut into US shape",
+    "dir": "packages/domain",
+    "file": "src/customers/phone-display.ts",
+    "from": "/^\\+1(\\d{3})(\\d{3})(\\d{4})$/",
+    "to": "/^\\+\\d(\\d{3})(\\d{3})(\\d{4})/",
+    "test": "test/phone-display.test.ts",
+    "pattern": "leaves anything that is not"
+  },
+  {
+    "label": "Q10 a day-old ticket age reads in minutes",
+    "dir": "apps/kds",
+    "file": "src/wording.ts",
+    "from": "  if (whole < 120) return",
+    "to": "  if (whole < 120000) return",
+    "test": "test/wording.test.ts",
+    "pattern": "ticket age"
+  },
+  {
+    "label": "Q11 the kitchen screen locks without saying why",
+    "dir": "apps/kds",
+    "file": "src/App.tsx",
+    "from": "        setError(IDLE_LOCK_MESSAGE);",
+    "to": "        setError('');",
+    "test": "test/auth.test.tsx",
+    "pattern": "locks on the hub-provided idle interval"
+  },
+  {
+    "label": "Q12 an order in the oven is named 'no driver' on one pass and 'not ready' on the next",
+    "dir": "packages/domain",
+    "file": "src/delivery/plan-dispatch.ts",
+    "from": "reason: notReady.has(order.id) || !order.ready ? 'NOT_READY' : 'NO_DRIVER',",
+    "to": "reason: notReady.has(order.id) ? 'NOT_READY' : 'NO_DRIVER',",
+    "test": "test/plan-dispatch.test.ts",
+    "pattern": "25: an order still being made"
+  }
+]

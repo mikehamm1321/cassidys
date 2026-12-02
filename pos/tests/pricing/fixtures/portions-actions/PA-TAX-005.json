@@ -1,0 +1,43 @@
+{
+  "id": "PA-TAX-005",
+  "description": "Half-up at the category level with two categories at 5%",
+  "status": "placeholder",
+  "tags": ["tax:half-up", "tax:per-category"],
+  "notes": [
+    "small cheese 1099 + jalapeno left 63 + sausage right 63 + pepperoni whole 125 = 1350",
+    "prepared_food: 1350 × 0.05 = 67.5 → 68",
+    "soda_2l 349; beverage: 349 × 0.05 = 17.45 → 17",
+    "tax 68 + 17 = 85; subtotal 1350 + 349 = 1699; total 1699 + 85 = 1784"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": { "taxRatesBps": { "prepared_food": 500, "beverage": 500 } }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "modifiers": [
+          { "modifierId": "jalapeno", "portion": "LEFT" },
+          { "modifierId": "sausage", "portion": "RIGHT" },
+          { "modifierId": "pepperoni" }
+        ]
+      },
+      { "lineId": "d", "itemId": "soda_2l", "variantId": "regular" }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1699,
+    "totalCents": 1784,
+    "lines": [{ "lineId": "p", "unitCents": 1350, "toppingCount": 2 }],
+    "taxCents": 85
+  }
+}

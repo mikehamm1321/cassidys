@@ -1,0 +1,64 @@
+{
+  "id": "CM-ERR-001",
+  "description": "Personal Pan pizza split in quarters is refused (§3.6: Personal and Personal Pan are one kind of pizza only)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["section:personal-refused", "error:half-and-half"],
+  "notes": [
+    "Pan crust does not change the rule; variant.allowsSections is false for Personal → SECTIONS_INVALID"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "personal",
+        "modifiers": [
+          {
+            "modifierId": "crust_pan"
+          }
+        ],
+        "sections": {
+          "style": "QUARTERS",
+          "parts": [
+            {
+              "portion": "Q1",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni"
+                }
+              ]
+            },
+            {
+              "portion": "Q2",
+              "itemId": "pizza_cheese"
+            },
+            {
+              "portion": "Q3",
+              "itemId": "pizza_cheese"
+            },
+            {
+              "portion": "Q4",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["SECTIONS_INVALID"],
+    "messageIncludes": ["sold whole only"]
+  }
+}

@@ -1,0 +1,27 @@
+/* Q-78: what the cashier bags (salads, sides, drinks, free items), under the order's row. */
+.pos-board-counter {
+  grid-column: 1 / -1;
+  white-space: normal;
+  padding: 0 0 10px;
+  border-top: 1px dashed var(--ui-line);
+  padding-top: 6px;
+}
+.pos-board-counter strong,
+.pos-board-counter-sheet h3 {
+  color: var(--ui-warning, #9a5b00);
+}
+.pos-board-counter-sheet {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 2px solid var(--ui-warning, #9a5b00);
+  border-radius: 8px;
+}
+.pos-board-counter-sheet h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+.pos-board-counter-sheet ul {
+  margin: 0;
+  padding-left: 1.2rem;
+  font-weight: 600;
+}

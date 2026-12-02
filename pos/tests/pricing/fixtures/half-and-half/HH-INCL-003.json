@@ -1,0 +1,67 @@
+{
+  "id": "HH-INCL-003",
+  "description": "X-Large half Combination / half Hawaiian with bacon and mushroom on the whole: each topping is free on one side and paid on the other",
+  "status": "placeholder",
+  "tags": ["half:included-one-side", "half:higher-half"],
+  "notes": [
+    "HIGHER_HALF: Combination xlarge 2499 vs Hawaiian xlarge 2349 → 2499",
+    "Whole bacon: Combination half → 250 × 1/2 = 125; Hawaiian half has bacon → 0",
+    "Whole mushroom: Combination half has mushroom → 0; Hawaiian half → 250 × 1/2 = 125",
+    "toppingCount: 0.5 + 0.5 = 1",
+    "Subtotal 2499 + 125 + 125 = 2749; placeholder tax 0 → total 2749"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge",
+        "modifiers": [
+          {
+            "modifierId": "bacon"
+          },
+          {
+            "modifierId": "mushroom"
+          }
+        ],
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_hawaiian"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2749,
+    "taxCents": 0,
+    "totalCents": 2749,
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 2749,
+        "toppingCount": 1
+      }
+    ]
+  }
+}

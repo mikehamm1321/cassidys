@@ -1,0 +1,462 @@
+{
+  "id": "CC-SET-004",
+  "description": "Inline TWOFOR25 with a single pizza → COUPON_NOT_ELIGIBLE",
+  "status": "placeholder",
+  "tags": ["coupon:fixed-price-set"],
+  "notes": ["One large cheese cannot form a set of 2"],
+  "menu": {
+    "kind": "inline",
+    "document": {
+      "schemaVersion": 1,
+      "locationId": "loc_cc_inline",
+      "currency": "USD",
+      "status": "placeholder",
+      "name": "CC inline menu (fake prices)",
+      "taxCategories": [
+        {
+          "id": "prepared_food",
+          "name": "Prepared food",
+          "rateBps": 0
+        },
+        {
+          "id": "beverage",
+          "name": "Beverage",
+          "rateBps": 0
+        }
+      ],
+      "categories": [
+        {
+          "id": "pizza",
+          "name": "Pizza",
+          "sortOrder": 1
+        },
+        {
+          "id": "specialty_pizza",
+          "name": "Specialty Pizzas",
+          "sortOrder": 2
+        },
+        {
+          "id": "sides",
+          "name": "Sides",
+          "sortOrder": 3
+        },
+        {
+          "id": "drinks",
+          "name": "Drinks",
+          "sortOrder": 4
+        }
+      ],
+      "items": [
+        {
+          "id": "pizza_cheese",
+          "categoryId": "pizza",
+          "name": "Cheese Pizza",
+          "kind": "PIZZA",
+          "taxCategoryId": "prepared_food",
+          "variants": [
+            {
+              "id": "small",
+              "sizeKey": "small",
+              "name": "Small",
+              "priceCents": 1000,
+              "sortOrder": 1
+            },
+            {
+              "id": "medium",
+              "sizeKey": "medium",
+              "name": "Medium",
+              "priceCents": 1200,
+              "sortOrder": 2
+            },
+            {
+              "id": "large",
+              "sizeKey": "large",
+              "name": "Large",
+              "priceCents": 1500,
+              "sortOrder": 3
+            },
+            {
+              "id": "xlarge",
+              "sizeKey": "xlarge",
+              "name": "X-Large",
+              "priceCents": 1800,
+              "sortOrder": 4
+            }
+          ],
+          "modifierGroupIds": ["toppings"]
+        },
+        {
+          "id": "pizza_combination",
+          "categoryId": "specialty_pizza",
+          "name": "Combination",
+          "kind": "PIZZA",
+          "taxCategoryId": "prepared_food",
+          "variants": [
+            {
+              "id": "large",
+              "sizeKey": "large",
+              "name": "Large",
+              "priceCents": 2000
+            }
+          ],
+          "modifierGroupIds": ["toppings"],
+          "recipe": {
+            "includedModifierIds": ["pepperoni", "mushroom"]
+          }
+        },
+        {
+          "id": "pizza_meat_lovers",
+          "categoryId": "specialty_pizza",
+          "name": "Meat Lover's",
+          "kind": "PIZZA",
+          "taxCategoryId": "prepared_food",
+          "variants": [
+            {
+              "id": "large",
+              "sizeKey": "large",
+              "name": "Large",
+              "priceCents": 2200
+            }
+          ],
+          "modifierGroupIds": ["toppings"],
+          "recipe": {
+            "includedModifierIds": ["pepperoni", "sausage"]
+          }
+        },
+        {
+          "id": "garlic_knots",
+          "categoryId": "sides",
+          "name": "Garlic Knots",
+          "kind": "STANDARD",
+          "taxCategoryId": "prepared_food",
+          "variants": [
+            {
+              "id": "regular",
+              "sizeKey": "regular",
+              "name": "Regular",
+              "priceCents": 500
+            }
+          ]
+        },
+        {
+          "id": "soda_can",
+          "categoryId": "drinks",
+          "name": "Can of Soda",
+          "kind": "STANDARD",
+          "taxCategoryId": "beverage",
+          "variants": [
+            {
+              "id": "regular",
+              "sizeKey": "regular",
+              "name": "Regular",
+              "priceCents": 150
+            }
+          ]
+        },
+        {
+          "id": "soda_2l",
+          "categoryId": "drinks",
+          "name": "2-Liter Soda",
+          "kind": "STANDARD",
+          "taxCategoryId": "beverage",
+          "variants": [
+            {
+              "id": "regular",
+              "sizeKey": "regular",
+              "name": "Regular",
+              "priceCents": 300
+            }
+          ]
+        }
+      ],
+      "modifierGroups": [
+        {
+          "id": "toppings",
+          "name": "Toppings",
+          "minSelect": 0,
+          "maxSelect": null,
+          "modifierIds": ["pepperoni", "mushroom", "sausage", "chicken"],
+          "portionable": true
+        }
+      ],
+      "modifiers": [
+        {
+          "id": "pepperoni",
+          "name": "Pepperoni",
+          "pricesBySize": {
+            "small": 100,
+            "medium": 150,
+            "large": 200,
+            "xlarge": 250
+          },
+          "allowsPortions": true,
+          "allowsExtra": true,
+          "countsAsTopping": true,
+          "tier": "A"
+        },
+        {
+          "id": "mushroom",
+          "name": "Mushroom",
+          "pricesBySize": {
+            "small": 100,
+            "medium": 150,
+            "large": 200,
+            "xlarge": 250
+          },
+          "allowsPortions": true,
+          "allowsExtra": true,
+          "countsAsTopping": true,
+          "tier": "A"
+        },
+        {
+          "id": "sausage",
+          "name": "Sausage",
+          "pricesBySize": {
+            "small": 100,
+            "medium": 150,
+            "large": 200,
+            "xlarge": 250
+          },
+          "allowsPortions": true,
+          "allowsExtra": true,
+          "countsAsTopping": true,
+          "tier": "A"
+        },
+        {
+          "id": "chicken",
+          "name": "Grilled Chicken",
+          "pricesBySize": {
+            "small": 200,
+            "medium": 250,
+            "large": 300,
+            "xlarge": 350
+          },
+          "allowsPortions": true,
+          "allowsExtra": true,
+          "countsAsTopping": true,
+          "tier": "B"
+        }
+      ],
+      "combos": [
+        {
+          "id": "lunch_special",
+          "name": "Lunch Special",
+          "priceCents": 899,
+          "days": ["MON", "TUE", "WED", "THU", "FRI"],
+          "startTime": "11:00",
+          "endTime": "14:00",
+          "slots": [
+            {
+              "id": "pizza",
+              "name": "Small 1-topping pizza",
+              "eligibleItemIds": ["pizza_cheese"],
+              "sizeKeys": ["small"],
+              "includedToppingCount": 1
+            },
+            {
+              "id": "drink",
+              "name": "Can of soda",
+              "eligibleItemIds": ["soda_can"]
+            }
+          ]
+        },
+        {
+          "id": "family_deal",
+          "name": "Family Deal",
+          "priceCents": 1700,
+          "slots": [
+            {
+              "id": "pizza",
+              "name": "Large or X-Large 1-topping pizza",
+              "eligibleItemIds": ["pizza_cheese"],
+              "eligibleCategoryIds": ["specialty_pizza"],
+              "sizeKeys": ["large", "xlarge"],
+              "includedToppingCount": 1,
+              "upgrades": [
+                {
+                  "itemId": "pizza_meat_lovers",
+                  "extraCents": 400
+                },
+                {
+                  "categoryId": "specialty_pizza",
+                  "extraCents": 300
+                },
+                {
+                  "sizeKey": "xlarge",
+                  "extraCents": 200
+                }
+              ]
+            },
+            {
+              "id": "drink",
+              "name": "2-Liter",
+              "eligibleItemIds": ["soda_2l"]
+            }
+          ]
+        }
+      ],
+      "coupons": [
+        {
+          "id": "twofor25",
+          "code": "TWOFOR25",
+          "description": "Any two build-your-own pizzas for $25",
+          "type": "FIXED_PRICE_SET",
+          "setSize": 2,
+          "setPriceCents": 2500,
+          "appliesTo": {
+            "categoryIds": ["pizza"]
+          }
+        },
+        {
+          "id": "october",
+          "code": "OCTOBER",
+          "description": "$3 off, October only",
+          "type": "FIXED",
+          "amountCents": 300,
+          "startDate": "2026-10-01",
+          "endDate": "2026-10-31"
+        },
+        {
+          "id": "december",
+          "code": "DECEMBER",
+          "description": "$3 off, December only",
+          "type": "FIXED",
+          "amountCents": 300,
+          "startDate": "2026-12-01",
+          "endDate": "2026-12-31"
+        },
+        {
+          "id": "webonly",
+          "code": "WEBONLY",
+          "description": "$2 off online orders",
+          "type": "FIXED",
+          "amountCents": 200,
+          "channels": ["WEB"]
+        },
+        {
+          "id": "first",
+          "code": "FIRST",
+          "description": "$5 off your first order",
+          "type": "FIXED",
+          "amountCents": 500,
+          "firstOrderOnly": true
+        },
+        {
+          "id": "medonly",
+          "code": "MEDONLY",
+          "description": "20% off medium build-your-own pizzas",
+          "type": "PERCENT",
+          "percentBps": 2000,
+          "appliesTo": {
+            "itemIds": ["pizza_cheese"],
+            "sizeKeys": ["medium"]
+          }
+        },
+        {
+          "id": "pizza10",
+          "code": "PIZZA10",
+          "description": "10% off pizzas except the Combination",
+          "type": "PERCENT",
+          "percentBps": 1000,
+          "appliesTo": {
+            "categoryIds": ["pizza", "specialty_pizza"]
+          },
+          "excludes": {
+            "itemIds": ["pizza_combination"]
+          }
+        },
+        {
+          "id": "stacka",
+          "code": "STACKA",
+          "description": "$1 off drinks (stackable)",
+          "type": "FIXED",
+          "amountCents": 100,
+          "appliesTo": {
+            "categoryIds": ["drinks"]
+          },
+          "stackable": true
+        },
+        {
+          "id": "stackb",
+          "code": "STACKB",
+          "description": "10% off build-your-own pizzas (stackable)",
+          "type": "PERCENT",
+          "percentBps": 1000,
+          "appliesTo": {
+            "categoryIds": ["pizza"]
+          },
+          "stackable": true
+        }
+      ],
+      "priceRules": [],
+      "hours": {
+        "MON": [
+          {
+            "open": "10:00",
+            "close": "22:00"
+          }
+        ],
+        "TUE": [
+          {
+            "open": "10:00",
+            "close": "22:00"
+          }
+        ],
+        "WED": [
+          {
+            "open": "10:00",
+            "close": "22:00"
+          }
+        ],
+        "THU": [
+          {
+            "open": "10:00",
+            "close": "22:00"
+          }
+        ],
+        "FRI": [
+          {
+            "open": "10:00",
+            "close": "22:00"
+          }
+        ],
+        "SAT": [
+          {
+            "open": "10:00",
+            "close": "22:00"
+          }
+        ],
+        "SUN": [
+          {
+            "open": "10:00",
+            "close": "22:00"
+          }
+        ]
+      },
+      "delivery": {
+        "zones": [],
+        "feeTaxable": false
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ],
+    "couponCodes": ["TWOFOR25"]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COUPON_NOT_ELIGIBLE"],
+    "messageIncludes": ["TWOFOR25"]
+  }
+}

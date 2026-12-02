@@ -1,0 +1,57 @@
+{
+  "id": "HH-HIGHER-005",
+  "description": "X-Large half Veggie / half Veggie: the same specialty on both sides costs exactly that specialty",
+  "status": "placeholder",
+  "tags": ["half:higher-half"],
+  "notes": [
+    "HIGHER_HALF: Garden Veggie xlarge 2399 on both sides → 2399",
+    "toppingCount 0",
+    "Subtotal 2399; placeholder tax 0 → total 2399"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_veggie"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_veggie"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2399,
+    "taxCents": 0,
+    "totalCents": 2399,
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 2399,
+        "toppingCount": 0
+      }
+    ]
+  }
+}

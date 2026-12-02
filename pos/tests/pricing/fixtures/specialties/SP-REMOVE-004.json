@@ -1,0 +1,37 @@
+{
+  "id": "SP-REMOVE-004",
+  "description": "Medium Garden Veggie, no tomato (50¢ credit) plus pepperoni: a credit and a charge on the same line",
+  "status": "placeholder",
+  "tags": ["specialty:remove-credit", "action:add"],
+  "notes": [
+    "Policy override: removalCreditCents = 50",
+    "Garden Veggie medium base 1749 (recipe: mushroom, onion, green pepper, black olive, tomato)",
+    "REMOVE tomato (recipe topping) → credit 50",
+    "ADD pepperoni: not in the recipe → tier A medium 150",
+    "toppingCount: pepperoni → 1 (the removal does not reduce the count below the recipe)",
+    "Subtotal 1749 − 50 + 150 = 1849; placeholder tax 0 → total 1849"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "removalCreditCents": 50 } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_veggie",
+        "variantId": "medium",
+        "modifiers": [{ "modifierId": "tomato", "action": "REMOVE" }, { "modifierId": "pepperoni" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1849,
+    "taxCents": 0,
+    "totalCents": 1849,
+    "lines": [{ "lineId": "a", "unitCents": 1849, "toppingCount": 1 }]
+  }
+}

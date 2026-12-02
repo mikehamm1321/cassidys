@@ -1,0 +1,7 @@
+coupon_code,description,type,value,applies_to,excludes,min_subtotal,channels,days,start_time,end_time,start_date,end_date,stackable,active
+SAVE5,$5 off any order of $25 or more,FIXED,5.00,,,25.00,COUNTER;PHONE;WEB;AI_PHONE,ALL,,,,,N,Y
+PIZZA10,10% off pizzas,PERCENT,10,pizzas;specialty_pizzas,,,COUNTER;PHONE;WEB;AI_PHONE,ALL,,,,,N,Y
+BOGO50,Buy one pizza get the second (cheaper) one 50% off,BOGO,50,pizzas,specialty_pizzas,,COUNTER;PHONE,MON;TUE;WED;THU,,,,,N,Y
+LUNCH999,Small 1-topping + garden salad for $9.99,FIXED_PRICE_SET,9.99,pizza_cheese;salad_garden,,,COUNTER;PHONE;AI_PHONE,MON;TUE;WED;THU;FRI,11:00,14:00,,,Y,Y
+FREEDEL30,Free delivery on orders over $30,FREE_DELIVERY,,,,30.00,WEB;AI_PHONE,ALL,,,2026-01-01,2026-12-31,N,Y
+FREEBREAD,Free breadsticks with any X-Large pizza,FREE_ITEM,,breadsticks,,,COUNTER;PHONE;WEB;AI_PHONE,FRI;SAT;SUN,,,,,N,Y

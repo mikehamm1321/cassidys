@@ -1,0 +1,66 @@
+{
+  "id": "HH-INCL-005",
+  "description": "Large half Combination / half cheese, no onion on the whole, $1.00 credit: only the Combination half had onion, so half a credit",
+  "status": "placeholder",
+  "tags": ["half:included-one-side", "specialty:remove-credit"],
+  "notes": [
+    "Policy override: removalCreditCents = 100",
+    "HIGHER_HALF: Combination large 2149 vs cheese large 1599 → 2149",
+    "Whole REMOVE onion: Combination half has onion → credit is a half portion, 100 × 1/2 = 50; cheese half never had onion → nothing to credit (the ticket still says NO ONION)",
+    "toppingCount 0",
+    "Subtotal 2149 − 50 = 2099; placeholder tax 0 → total 2099"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "removalCreditCents": 100,
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "onion",
+            "action": "REMOVE"
+          }
+        ],
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2099,
+    "taxCents": 0,
+    "totalCents": 2099,
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 2099,
+        "toppingCount": 0
+      }
+    ]
+  }
+}

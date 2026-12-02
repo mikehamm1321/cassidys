@@ -1,0 +1,59 @@
+{
+  "id": "PA-THIRD-005",
+  "description": "Pepperoni on all three thirds costs one cent more than a whole pepperoni",
+  "status": "placeholder",
+  "tags": ["portion:third"],
+  "notes": [
+    "Each portion is rounded on its own (§9.3): 200 / 3 = 66.666… → 67",
+    "T1 + T2 + T3 = 67 + 67 + 67 = 201 (a whole pepperoni would be 200)",
+    "1599 + 201 = 1800; tax 0 → total 1800",
+    "toppingCount 3 × 4/12 = 1"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "portionModes": ["WHOLE", "LEFT", "RIGHT", "T1", "T2", "T3"],
+      "partialToppingPricing": "BY_FRACTION"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "t",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni",
+            "portion": "T1"
+          },
+          {
+            "modifierId": "pepperoni",
+            "portion": "T2"
+          },
+          {
+            "modifierId": "pepperoni",
+            "portion": "T3"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1800,
+    "totalCents": 1800,
+    "lines": [
+      {
+        "lineId": "t",
+        "unitCents": 1800,
+        "toppingCount": 1
+      }
+    ]
+  }
+}

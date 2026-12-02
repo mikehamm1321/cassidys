@@ -1,0 +1,37 @@
+{
+  "id": "PA-FULLP-004",
+  "description": "halfPortionFactor 1/1: EXTRA on a half is two full-price portions",
+  "status": "placeholder",
+  "tags": ["portion:full-price-policy", "action:extra", "portion:half"],
+  "notes": [
+    "half portion under the 1/1 policy = large pepperoni 200 × 1/2 × 2 = 200",
+    "EXTRA = presence (1) + extraCountsAsToppings (1) = 2 portions: 2 × 200 = 400",
+    "1599 + 400 = 1999; tax 0 → total 1999",
+    "toppingCount 2 portions × 6/12 = 1"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": { "halfPortionFactor": { "numerator": 1, "denominator": 1 } }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "pepperoni", "action": "EXTRA", "portion": "LEFT" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1999,
+    "totalCents": 1999,
+    "lines": [{ "lineId": "h", "unitCents": 1999, "toppingCount": 1 }]
+  }
+}

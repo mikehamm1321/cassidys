@@ -1,0 +1,76 @@
+{
+  "id": "CC-BOGO-004",
+  "description": "BOGO50 with quantity lines: four units form two buy+get groups",
+  "status": "placeholder",
+  "tags": ["coupon:bogo", "base:quantity"],
+  "notes": [
+    "Line a: large cheese + chicken (large tier B 275) = 1874, quantity 2 → units 1874, 1874",
+    "Line b: small cheese + pepperoni = 1224, quantity 2 → units 1224, 1224",
+    "Sorted: 1874, 1874, 1224, 1224 → group 1 gets 1874 × 50% = 937; group 2 gets 1224 × 50% = 612; discount 1549",
+    "Line a discount 937 (taxable 3748 − 937 = 2811); line b discount 612 (taxable 2448 − 612 = 1836)",
+    "Subtotal 3748 + 2448 = 6196; discount 1549 → total 4647"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "quantity": 2,
+        "modifiers": [
+          {
+            "modifierId": "chicken"
+          }
+        ]
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "quantity": 2,
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ]
+      }
+    ],
+    "couponCodes": ["BOGO50"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 6196,
+    "discountCents": 1549,
+    "totalCents": 4647,
+    "lines": [
+      {
+        "lineId": "a",
+        "unitCents": 1874,
+        "extendedCents": 3748,
+        "discountCents": 937,
+        "taxableCents": 2811
+      },
+      {
+        "lineId": "b",
+        "unitCents": 1224,
+        "extendedCents": 2448,
+        "discountCents": 612,
+        "taxableCents": 1836
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "coupon:bogo50",
+        "cents": -1549
+      }
+    ]
+  }
+}

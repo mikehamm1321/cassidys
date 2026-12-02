@@ -1,0 +1,41 @@
+{
+  "id": "PA-COUNT-001",
+  "description": "Both counting policies changed: EXTRA = 3 portions, DOUBLE = 1 portion",
+  "status": "placeholder",
+  "tags": ["action:counting-policy", "action:extra", "action:double"],
+  "notes": [
+    "policies: extraCountsAsToppings 2, doubleCountsAsToppings 1",
+    "EXTRA pepperoni large: (1 + 2) × 200 = 600",
+    "DOUBLE mushroom large: 1 × 200 = 200",
+    "1599 + 600 + 200 = 2399; tax 0 → total 2399",
+    "toppingCount 3 + 1 = 4"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": { "extraCountsAsToppings": 2, "doubleCountsAsToppings": 1 }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "c",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          { "modifierId": "pepperoni", "action": "EXTRA" },
+          { "modifierId": "mushroom", "action": "DOUBLE" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2399,
+    "totalCents": 2399,
+    "lines": [{ "lineId": "c", "unitCents": 2399, "toppingCount": 4 }]
+  }
+}

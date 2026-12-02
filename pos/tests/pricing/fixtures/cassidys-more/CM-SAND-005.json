@@ -1,0 +1,56 @@
+{
+  "id": "CM-SAND-005",
+  "description": "Combo Sandwich, chips, extra cheese and onion (§7): 9.89",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:sandwich", "base:variant", "tax:half-up"],
+  "notes": [
+    "All sandwiches 989 (§7); chips or side green salad is included; cheese and extras carry no upcharge yet (Q-28)",
+    "Tax 9.75%: 989 × 0.0975 = 96.4275 → 96; total 1085",
+    "Owner, 2026-11-09: chips or side salad and American, Swiss or no cheese are forced choices (no default); the price is unchanged; the cheese choice was added to the cart"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "s",
+        "itemId": "sandwich_combo",
+        "variantId": "regular",
+        "modifiers": [
+          {
+            "modifierId": "side_chips"
+          },
+          {
+            "modifierId": "sw_extra_cheese"
+          },
+          {
+            "modifierId": "sw_onion"
+          },
+          {
+            "modifierId": "sw_swiss"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 989,
+    "taxCents": 96,
+    "totalCents": 1085,
+    "lines": [
+      {
+        "lineId": "s",
+        "unitCents": 989
+      }
+    ]
+  }
+}

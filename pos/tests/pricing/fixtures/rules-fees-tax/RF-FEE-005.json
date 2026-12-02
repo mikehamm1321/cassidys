@@ -1,0 +1,33 @@
+{
+  "id": "RF-FEE-005",
+  "description": "The minimum is per zone: $15.99 passes zone A but not zone B",
+  "status": "placeholder",
+  "tags": ["fee:below-minimum"],
+  "notes": [
+    "Saturday 19:00 PST, DELIVERY, zone_b minimum 2000",
+    "Large cheese 1599 < 2000 → BELOW_DELIVERY_MINIMUM (the same cart is fine in zone_a, RF-FEE-001)"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "zone_b"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["BELOW_DELIVERY_MINIMUM"],
+    "messageIncludes": ["needs at least $20.00 of food (currently $15.99)"]
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "id": "CC-STACK-007",
+  "description": "Stacking ANY: two codes on different lines (TENOFF + FREEKNOTS)",
+  "status": "placeholder",
+  "tags": ["coupon:stacking-any", "coupon:percent", "coupon:free-item"],
+  "notes": [
+    "Large cheese × 2 = 3198; garlic knots 549; gross 3747 (≥ 3500 for FREEKNOTS)",
+    "TENOFF: 3198 × 10% = 319.8 → 320 on the pizza line; FREEKNOTS: knots free −549",
+    "Subtotal 3747; discount 869 → total 2878"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "couponStacking": "ANY"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "quantity": 2
+      },
+      {
+        "lineId": "k",
+        "itemId": "garlic_knots",
+        "variantId": "regular"
+      }
+    ],
+    "couponCodes": ["TENOFF", "FREEKNOTS"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3747,
+    "discountCents": 869,
+    "totalCents": 2878,
+    "lines": [
+      {
+        "lineId": "p",
+        "discountCents": 320,
+        "taxableCents": 2878
+      },
+      {
+        "lineId": "k",
+        "discountCents": 549,
+        "taxableCents": 0
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "coupon:tenoff",
+        "cents": -320
+      },
+      {
+        "id": "coupon:freeknots",
+        "cents": -549
+      }
+    ]
+  }
+}

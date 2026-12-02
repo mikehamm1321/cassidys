@@ -1,0 +1,64 @@
+{
+  "id": "CM-RANCH-008",
+  "description": "Delivery with large garlic twists and no pizza: 2 free ranch",
+  "status": "placeholder",
+  "tags": [
+    "complimentary:order-type",
+    "complimentary:per-unit",
+    "fee:delivery-taxable",
+    "tax:half-up"
+  ],
+  "notes": [
+    "Owner, 2026-11-23: no free ranch with pizza on a delivery; wings and twists keep theirs",
+    "Each large garlic twist 2; bread sticks earn none (§5) → 2, on a delivery as on any order",
+    "Subtotal: Large Garlic Twists 899 + 2 × Bread Sticks 849 = 899 + 1698 = 2597 (over the 2500 delivery minimum)",
+    "Delivery fee 700, taxed with the food: 2597 + 700 = 3297",
+    "Tax 9.75%: 3297 × 0.0975 = 321.4575 → 321; total 2597 + 700 + 321 = 3618",
+    "By line: 2 on t (large twists); none on b (bread sticks earn none)"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-23T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "delivery_radius"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "t",
+        "itemId": "garlic_twists",
+        "variantId": "large"
+      },
+      {
+        "lineId": "b",
+        "itemId": "breadsticks",
+        "variantId": "regular",
+        "quantity": 2
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2597,
+    "feeCents": 700,
+    "taxCents": 321,
+    "totalCents": 3618,
+    "fees": [
+      {
+        "kind": "DELIVERY",
+        "cents": 700
+      }
+    ],
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 2,
+        "declined": false,
+        "sources": [{ "lineId": "t", "quantity": 2 }]
+      }
+    ]
+  }
+}

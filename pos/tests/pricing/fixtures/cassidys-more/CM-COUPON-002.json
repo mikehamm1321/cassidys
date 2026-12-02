@@ -1,0 +1,63 @@
+{
+  "id": "CM-COUPON-002",
+  "description": "XL3OFF on an XL + a Medium: only the XL line is eligible (§12)",
+  "status": "placeholder",
+  "tags": ["cassidys:coupon", "coupon:fixed", "coupon:size-selector", "tax:half-up"],
+  "notes": [
+    "PLACEHOLDER: coupon conditions (per pizza vs per order, stacking) are TO CONFIRM (§12, Q-05); this pins the engine's current reading.",
+    "XL cheese 2669 + Medium cheese 1679 = 4348",
+    "XL3OFF is FIXED 300 with sizeKeys [xlarge]: the eligible set is the XL line alone, so the whole 300 lands on it (coupons.ts FIXED: weights = eligible taxable; the Medium is not eligible and gets 0)",
+    "Taxable: XL 2669 − 300 = 2369; Medium 1679; sum 4048",
+    "Tax 9.75%: 4048 × 0.0975 = 394.6800 → 395; total 4048 + 395 = 4443"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "m",
+        "itemId": "pizza_cheese",
+        "variantId": "medium"
+      },
+      {
+        "lineId": "xl",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge"
+      }
+    ],
+    "couponCodes": ["XL3OFF"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 4348,
+    "discountCents": 300,
+    "taxCents": 395,
+    "totalCents": 4443,
+    "lines": [
+      {
+        "lineId": "xl",
+        "unitCents": 2669,
+        "discountCents": 300,
+        "taxableCents": 2369
+      },
+      {
+        "lineId": "m",
+        "unitCents": 1679,
+        "discountCents": 0,
+        "taxableCents": 1679
+      }
+    ],
+    "adjustments": [
+      {
+        "code": "XL3OFF",
+        "cents": -300
+      }
+    ]
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "id": "CC-COMBO-011",
+  "description": "Family Deal with a large BBQ Chicken (+$3 upgrade) and a tier-C topping fully covered",
+  "status": "placeholder",
+  "tags": ["combo:upgrade", "combo:coverage"],
+  "notes": [
+    "BBQ Chicken large 2199; artichoke (tier C, large 325) is not in the recipe → charged, and covered by the 1 included topping",
+    "Covered: pizza 2199 + 325 = 2524; breadsticks 599; 2-liter 349; total 3472",
+    "Upgrade +300 for pizza_bbq_chicken → 2999 + 300 = 3299; saving 3472 − 3299 = 173",
+    "Split: pizza 173 × 2524 / 3472 = 125.76 → 126; breadsticks 173 × 599 / 3472 = 29.85 → 30; 2-liter 173 × 349 / 3472 = 17.39 → 17; 126 + 30 + 17 = 173",
+    "Taxable: 2524 − 126 = 2398; 599 − 30 = 569; 349 − 17 = 332",
+    "Subtotal 3472; discount 173 → total 3299"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_bbq_chicken",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "artichoke"
+          }
+        ],
+        "combo": {
+          "comboId": "family_deal",
+          "instance": "1",
+          "slotId": "pizza"
+        }
+      },
+      {
+        "lineId": "s",
+        "itemId": "breadsticks",
+        "variantId": "regular",
+        "combo": {
+          "comboId": "family_deal",
+          "instance": "1",
+          "slotId": "side"
+        }
+      },
+      {
+        "lineId": "d",
+        "itemId": "soda_2l",
+        "variantId": "regular",
+        "combo": {
+          "comboId": "family_deal",
+          "instance": "1",
+          "slotId": "drink"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3472,
+    "discountCents": 173,
+    "totalCents": 3299,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 2524,
+        "discountCents": 126,
+        "taxableCents": 2398
+      },
+      {
+        "lineId": "s",
+        "unitCents": 599,
+        "discountCents": 30,
+        "taxableCents": 569
+      },
+      {
+        "lineId": "d",
+        "unitCents": 349,
+        "discountCents": 17,
+        "taxableCents": 332
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "combo:family_deal:1",
+        "cents": -173
+      }
+    ]
+  }
+}

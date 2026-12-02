@@ -1,0 +1,69 @@
+{
+  "id": "CM-SPLIT-009",
+  "description": "Large thirds: pepperoni / Hawaiian / cheese, black olives on the whole pizza = 31.19",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["section:max", "section:thirds", "section:whole-topping", "portion:third"],
+  "notes": [
+    "T1: cheese 2189 + pepperoni at half add-on 155 = 2344; T2: Hawaiian 2809; T3: cheese 2189; max = 2809",
+    "Whole-pizza black olives add the full add-on 310 (§3.6 rule 4): 2809 + 310 = 3119 (28.09 + 3.10)",
+    "Tax 9.75%: 3119 × 0.0975 = 304.1025 → 304; total 3423"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "sections": {
+          "style": "THIRDS",
+          "parts": [
+            {
+              "portion": "T1",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni"
+                }
+              ]
+            },
+            {
+              "portion": "T2",
+              "itemId": "pizza_hawaiian"
+            },
+            {
+              "portion": "T3",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        },
+        "modifiers": [
+          {
+            "modifierId": "black_olives"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3119,
+    "taxCents": 304,
+    "totalCents": 3423,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 3119
+      }
+    ]
+  }
+}

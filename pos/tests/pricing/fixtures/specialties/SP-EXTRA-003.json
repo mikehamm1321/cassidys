@@ -1,0 +1,35 @@
+{
+  "id": "SP-EXTRA-003",
+  "description": "X-Large Margherita, extra cheese on top of the recipe's extra mozzarella: one more portion at xlarge price",
+  "status": "placeholder",
+  "tags": ["specialty:extra-included", "action:extra"],
+  "notes": [
+    "Margherita xlarge base 2299 (recipe: tomato, garlic, extra cheese)",
+    "EXTRA extra_cheese: included, so 0 + 1 portion × tier A xlarge 250 = 250",
+    "toppingCount 1",
+    "Subtotal 2299 + 250 = 2549; placeholder tax 0 → total 2549"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_margherita",
+        "variantId": "xlarge",
+        "modifiers": [{ "modifierId": "extra_cheese", "action": "EXTRA" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2549,
+    "taxCents": 0,
+    "totalCents": 2549,
+    "lines": [{ "lineId": "a", "unitCents": 2549, "toppingCount": 1 }]
+  }
+}

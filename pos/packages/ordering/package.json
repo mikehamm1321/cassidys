@@ -1,0 +1,29 @@
+{
+  "name": "@cassidys/ordering",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Online ordering service core: menu, quotes, guest orders and the hub hand-off (M8, ADR-0015)",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@cassidys/contracts": "workspace:*",
+    "@cassidys/domain": "workspace:*",
+    "@cassidys/pricing": "workspace:*",
+    "fastify": "^5.12.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cassidys/testing": "workspace:*"
+  }
+}

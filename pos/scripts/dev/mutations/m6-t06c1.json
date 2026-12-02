@@ -1,0 +1,101 @@
+[
+  {
+    "label": "Refund authority",
+    "dir": "packages/database",
+    "file": "src/accounting/tender-refund.ts",
+    "from": "if (!context.canRefund) throw new TenderRefundError('FORBIDDEN');",
+    "to": "if (false) throw new TenderRefundError('FORBIDDEN');",
+    "test": "test/tender-refund.test.ts",
+    "pattern": "refuses unauthorized"
+  },
+  {
+    "label": "Exact refund replay identity",
+    "dir": "packages/database",
+    "file": "src/accounting/tender-refund.ts",
+    "from": "if (saved.command_hash !== hash) throw new TenderRefundError('KEY_REUSED');",
+    "to": "if (false) throw new TenderRefundError('KEY_REUSED');",
+    "test": "test/tender-refund.test.ts",
+    "pattern": "refuses unauthorized"
+  },
+  {
+    "label": "Refund revision",
+    "dir": "packages/database",
+    "file": "src/accounting/tender-refund.ts",
+    "from": "if (locked.revision !== request.expectedRevision) throw new TenderRefundError('CONFLICT');",
+    "to": "if (false) throw new TenderRefundError('CONFLICT');",
+    "test": "test/tender-refund.test.ts",
+    "pattern": "refuses unauthorized"
+  },
+  {
+    "label": "Saved refund reply",
+    "dir": "packages/database",
+    "file": "src/accounting/tender-refund.ts",
+    "from": "return RefundedTenderResultSchema.parse(saved.result);",
+    "to": "throw new TenderRefundError('CONFLICT');",
+    "test": "test/tender-refund.test.ts",
+    "pattern": "records partial then full"
+  },
+  {
+    "label": "Effective tender after correction",
+    "dir": "packages/database",
+    "file": "src/accounting/tender-refund.ts",
+    "from": "const from = latest?.to_tender ?? (payment.tender_type === 'CASH' ? 'CASH' : 'CREDIT');",
+    "to": "const from = payment.tender_type === 'CASH' ? 'CASH' : 'CREDIT';",
+    "test": "test/tender-refund.test.ts",
+    "pattern": "corrected effective tender"
+  },
+  {
+    "label": "Database order projection",
+    "dir": "packages/database",
+    "file": "migrations/2026111006_tender_refunds.ts",
+    "from": "IF current_order.revision IS DISTINCT FROM NEW.order_revision\n        OR current_order.fulfillment_status IS DISTINCT FROM 'COMPLETED'\n        OR current_order.payment_status IS DISTINCT FROM status",
+    "to": "IF false",
+    "test": "test/tender-refund.test.ts",
+    "pattern": "tampered projection"
+  },
+  {
+    "label": "Database missing command field",
+    "dir": "packages/database",
+    "file": "migrations/2026111006_tender_refunds.ts",
+    "from": "OR c.request->>'orderId' IS DISTINCT FROM NEW.order_id::text",
+    "to": "OR c.request->>'orderId'<>NEW.order_id::text",
+    "test": "test/tender-refund.test.ts",
+    "pattern": "command missing orderId"
+  },
+  {
+    "label": "Database refund companion transaction",
+    "dir": "packages/database",
+    "file": "migrations/2026111006_tender_refunds.ts",
+    "from": "AND r.created_txid=txid_current()",
+    "to": "AND true",
+    "test": "test/tender-refund.test.ts",
+    "pattern": "second refund event"
+  },
+  {
+    "label": "Daily returned cents",
+    "dir": "packages/database",
+    "file": "src/reports/daily-close.ts",
+    "from": "tender: r.tender === 'CASH' ? 'cash' : 'credit',",
+    "to": "tender: 'cash',",
+    "test": "test/tender-refund.test.ts",
+    "pattern": "corrected effective tender"
+  },
+  {
+    "label": "Refund journal classification",
+    "dir": "packages/database",
+    "file": "src/reports/journal.ts",
+    "from": "if (p.source === 'CARD_REFUNDED' || p.source === 'TENDER_REFUNDED')",
+    "to": "if (p.source === 'CARD_REFUNDED')",
+    "test": "test/tender-refund.test.ts",
+    "pattern": "closed day rejects"
+  },
+  {
+    "label": "No kitchen production for refund",
+    "dir": "packages/database",
+    "file": "src/production/routing.ts",
+    "from": "  'OrderTenderRefunded',",
+    "to": "",
+    "test": "test/tender-refund.test.ts",
+    "pattern": "externally paid delivery"
+  }
+]

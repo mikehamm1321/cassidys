@@ -1,0 +1,33 @@
+{
+  "id": "CC-DELIV-003",
+  "description": "FREEDELIV on a pickup order → COUPON_NOT_ELIGIBLE (delivery only)",
+  "status": "placeholder",
+  "tags": ["coupon:free-delivery"],
+  "notes": [
+    "The coupon lists fulfillmentTypes [DELIVERY]; this order is PICKUP even though 3198 clears the minimum"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "quantity": 2
+      }
+    ],
+    "couponCodes": ["FREEDELIV"]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COUPON_NOT_ELIGIBLE"],
+    "messageIncludes": ["FREEDELIV"]
+  }
+}

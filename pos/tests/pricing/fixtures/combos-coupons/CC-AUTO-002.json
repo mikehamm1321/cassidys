@@ -1,0 +1,33 @@
+{
+  "id": "CC-AUTO-002",
+  "description": "MONDAYMED does not apply on a Saturday",
+  "status": "placeholder",
+  "tags": ["coupon:automatic"],
+  "notes": [
+    "Saturday 19:00 is outside the deal’s days [MON]; medium cheese stays 1399 with no adjustments"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "m",
+        "itemId": "pizza_cheese",
+        "variantId": "medium"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1399,
+    "discountCents": 0,
+    "totalCents": 1399,
+    "adjustments": []
+  }
+}

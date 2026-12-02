@@ -1,0 +1,38 @@
+{
+  "id": "PA-ERR-006",
+  "description": "Modifiers that exist on the menu but not for that item",
+  "status": "placeholder",
+  "tags": ["error:modifier-not-allowed", "error:multiple-collected"],
+  "notes": [
+    "Line 1: side_ranch belongs to wing_extras, which pizza_cheese does not have → MODIFIER_NOT_ALLOWED",
+    "Line 2: pizza_cheese_gf has no crust group, so crust_deep_dish → MODIFIER_NOT_ALLOWED",
+    "Both errors are reported, in line order"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "side_ranch" }]
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese_gf",
+        "variantId": "medium",
+        "modifiers": [{ "modifierId": "crust_deep_dish" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["MODIFIER_NOT_ALLOWED", "MODIFIER_NOT_ALLOWED"],
+    "messageIncludes": ["is not an option for"]
+  }
+}

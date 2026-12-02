@@ -1,0 +1,56 @@
+[
+  {
+    "label": "O1 any non-empty key is the hub",
+    "dir": "packages/ordering",
+    "file": "src/app.ts",
+    "from": "if (presented === '' || !timingSafeEqual(hash, keyHash))",
+    "to": "if (presented === '')",
+    "test": "test/ordering-api.test.ts",
+    "pattern": "only the hub"
+  },
+  {
+    "label": "O2 a silent hub still takes orders",
+    "dir": "packages/ordering",
+    "file": "src/app.ts",
+    "from": "clock.nowMs() - beat.at.getTime() > silentAfter)",
+    "to": "clock.nowMs() - beat.at.getTime() > silentAfter * 100)",
+    "test": "test/ordering-api.test.ts",
+    "pattern": "pauses by itself"
+  },
+  {
+    "label": "O3 an older menu replaces a newer one",
+    "dir": "packages/ordering",
+    "file": "src/store.ts",
+    "from": "if (menu !== undefined && next.version < menu.version) return Promise.resolve(false);",
+    "to": "",
+    "test": "test/ordering-api.test.ts",
+    "pattern": "older menu"
+  },
+  {
+    "label": "O4 the customer can add their own pricing context",
+    "dir": "packages/ordering",
+    "file": "src/app.ts",
+    "from": "    deliveryZoneId: MenuIdSchema.optional(),\n  })\n  .strict();",
+    "to": "    deliveryZoneId: MenuIdSchema.optional(),\n  });",
+    "test": "test/ordering-api.test.ts",
+    "pattern": "prices a cart"
+  },
+  {
+    "label": "O5 a paused shop still takes orders",
+    "dir": "packages/ordering",
+    "file": "src/app.ts",
+    "from": "reason: beat.accepting ? 'OK' : 'PAUSED'",
+    "to": "reason: 'OK'",
+    "test": "test/ordering-api.test.ts",
+    "pattern": "can pause online ordering"
+  },
+  {
+    "label": "O6 a menu alone opens the shop",
+    "dir": "packages/ordering",
+    "file": "src/app.ts",
+    "from": "if (beat === undefined || clock.nowMs()",
+    "to": "if (clock.nowMs()",
+    "test": "test/ordering-api.test.ts",
+    "pattern": "with a menu and a fresh heartbeat"
+  }
+]

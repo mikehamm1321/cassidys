@@ -1,0 +1,37 @@
+{
+  "id": "CC-PCT-004",
+  "description": "TENOFF with no pizza in the cart → COUPON_NOT_ELIGIBLE",
+  "status": "placeholder",
+  "tags": ["coupon:percent"],
+  "notes": [
+    "12 wings 1599 + breadsticks 599: neither is in pizza or specialty_pizza, so the coupon applies to nothing"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "w",
+        "itemId": "wings",
+        "variantId": "twelve"
+      },
+      {
+        "lineId": "s",
+        "itemId": "breadsticks",
+        "variantId": "regular"
+      }
+    ],
+    "couponCodes": ["TENOFF"]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COUPON_NOT_ELIGIBLE"],
+    "messageIncludes": ["TENOFF"]
+  }
+}

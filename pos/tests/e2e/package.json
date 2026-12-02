@@ -1,0 +1,36 @@
+{
+  "name": "@cassidys/test-e2e",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Playwright end-to-end flows",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --passWithNoTests",
+    "smoke:customers": "node --env-file-if-exists=../../.env src/customer-live.mjs --dev",
+    "smoke:dispatch": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev",
+    "smoke:driver": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev --driver",
+    "smoke:delivery-failures": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev --failures",
+    "smoke:cash": "node --env-file-if-exists=../../.env src/dispatch-live.mjs --dev --cash",
+    "cashier": "node --import tsx src/cashier/run.ts",
+    "capture": "node src/ui-capture.mjs",
+    "load": "node --import tsx src/load/run.ts",
+    "load:peak": "node --import tsx src/load/peak.ts",
+    "options-fit": "node src/options-fit.mjs"
+  },
+  "devDependencies": {
+    "@cassidys/contracts": "workspace:*",
+    "@cassidys/database": "workspace:*",
+    "@cassidys/testing": "workspace:*",
+    "playwright-core": "1.65.0",
+    "tsx": "^4.23.15"
+  }
+}

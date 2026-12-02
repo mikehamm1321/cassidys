@@ -1,0 +1,34 @@
+{
+  "id": "CORE-BASE-001",
+  "description": "Two large cheese pizzas and a 2-liter: base prices × quantity, defaults, zero tax",
+  "status": "placeholder",
+  "tags": ["base:variant", "base:quantity", "default:group", "tax:zero-rate"],
+  "notes": [
+    "pizza_cheese large base 1599; default crust (original) and sauce (red) are free",
+    "2 × 1599 = 3198",
+    "soda_2l regular 349",
+    "Subtotal 3198 + 349 = 3547; placeholder tax rates are 0 → total 3547"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      { "lineId": "p", "itemId": "pizza_cheese", "variantId": "large", "quantity": 2 },
+      { "lineId": "d", "itemId": "soda_2l", "variantId": "regular" }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3547,
+    "taxCents": 0,
+    "totalCents": 3547,
+    "lines": [
+      { "lineId": "p", "unitCents": 1599, "extendedCents": 3198, "toppingCount": 0 },
+      { "lineId": "d", "unitCents": 349, "extendedCents": 349 }
+    ]
+  }
+}

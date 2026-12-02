@@ -1,0 +1,36 @@
+{
+  "id": "RF-FEE-004",
+  "description": "A coupon can pull the food total under the delivery minimum",
+  "status": "placeholder",
+  "tags": ["fee:below-minimum", "coupon:percent"],
+  "notes": [
+    "Saturday 19:00 PST, DELIVERY, zone_a minimum 1500",
+    "Large cheese 1599 is over the minimum before discounts",
+    "TENOFF = 10% off pizzas: 1599 × 10% = 159.9 → 160; net food 1599 − 160 = 1439",
+    "The minimum is checked on the post-discount food total: 1439 < 1500 → BELOW_DELIVERY_MINIMUM"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "zone_a"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ],
+    "couponCodes": ["TENOFF"]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["BELOW_DELIVERY_MINIMUM"],
+    "messageIncludes": ["(currently $14.39)"]
+  }
+}

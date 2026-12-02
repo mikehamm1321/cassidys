@@ -1,0 +1,83 @@
+{
+  "id": "CC-MAN-005",
+  "description": "Manual 10% skips combo lines and discounts only the à la carte 2-liter",
+  "status": "placeholder",
+  "tags": ["manual:percent", "combo:coverage"],
+  "notes": [
+    "Two Mediums (pepperoni on pizza 1): covered 2948, saving 649",
+    "2-liter 349 outside the combo",
+    "Manual 10% applies to non-combo lines only: 349 × 10% = 34.9 → 35",
+    "Subtotal 2948 + 349 = 3297; discount 649 + 35 = 684 → total 2613"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ],
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_1"
+        }
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [],
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_2"
+        }
+      },
+      {
+        "lineId": "d",
+        "itemId": "soda_2l",
+        "variantId": "regular"
+      }
+    ],
+    "manualDiscount": {
+      "kind": "PERCENT",
+      "bps": 1000,
+      "reason": "Neighbour"
+    }
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3297,
+    "discountCents": 684,
+    "totalCents": 2613,
+    "lines": [
+      {
+        "lineId": "d",
+        "discountCents": 35,
+        "taxableCents": 314
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "combo:two_mediums:1",
+        "cents": -649
+      },
+      {
+        "id": "manual",
+        "cents": -35
+      }
+    ]
+  }
+}

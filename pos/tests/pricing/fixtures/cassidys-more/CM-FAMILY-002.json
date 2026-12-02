@@ -1,0 +1,115 @@
+{
+  "id": "CM-FAMILY-002",
+  "description": "Family order: XL Hawaiian, Medium pepperoni, 2 × 5 wings, large twists, 3 × bottled Sprite; 5 free ranch",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": [
+    "cassidys:family",
+    "base:quantity",
+    "action:add",
+    "complimentary:order",
+    "complimentary:per-unit",
+    "tax:half-up"
+  ],
+  "notes": [
+    "XL Hawaiian 3409; Medium cheese 1679 + pepperoni 250 = 1929; 5 wings 899 × 2 = 1798; large twists 899; 16 oz Sprite 269 × 3 = 807",
+    "Subtotal 3409 + 1929 + 1798 + 899 + 807 = 8842",
+    "Free ranch: 1 for the pizzas + 2 × 1 for two orders of 5 wings + 2 for the large twists = 5",
+    "Tax 9.75% once on the order: 8842 × 0.0975 = 862.0950 → 862; total 9704",
+    "Per tax category would give the same: food 8035 → 783.4125 → 783, beverage 807 → 78.6825 → 79, sum 862.",
+    "Free ranch by line: 1 on a (the order's one, the first pizza line; none on b); 2 x 1 = 2 on w (two orders of 5 wings); 2 on t (large twists)"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_hawaiian",
+        "variantId": "xlarge"
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ]
+      },
+      {
+        "lineId": "w",
+        "itemId": "wings_5",
+        "variantId": "regular",
+        "quantity": 2
+      },
+      {
+        "lineId": "t",
+        "itemId": "garlic_twists",
+        "variantId": "large"
+      },
+      {
+        "lineId": "d",
+        "itemId": "soda_16oz",
+        "variantId": "regular",
+        "quantity": 3,
+        "modifiers": [
+          {
+            "modifierId": "sprite"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 8842,
+    "taxCents": 862,
+    "totalCents": 9704,
+    "lines": [
+      {
+        "lineId": "a",
+        "unitCents": 3409
+      },
+      {
+        "lineId": "b",
+        "unitCents": 1929,
+        "toppingCount": 1
+      },
+      {
+        "lineId": "w",
+        "unitCents": 899,
+        "extendedCents": 1798
+      },
+      {
+        "lineId": "t",
+        "unitCents": 899
+      },
+      {
+        "lineId": "d",
+        "unitCents": 269,
+        "extendedCents": 807
+      }
+    ],
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 5,
+        "declined": false,
+        "sources": [
+          { "lineId": "a", "quantity": 1 },
+          { "lineId": "w", "quantity": 2 },
+          { "lineId": "t", "quantity": 2 }
+        ]
+      }
+    ]
+  }
+}

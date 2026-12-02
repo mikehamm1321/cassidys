@@ -1,0 +1,62 @@
+{
+  "id": "CM-SPLIT-010",
+  "description": "Two Large half Combination / half pepperoni pizzas = 2 × 34.29 (§3.6 example 1 with quantity 2)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["section:max", "half:higher-half", "base:quantity"],
+  "notes": [
+    "Unit: Combination section 3429 vs pepperoni section 2189 + 155 = 2344 → 3429",
+    "Quantity 2: 3429 × 2 = 6858",
+    "Tax 9.75%: 6858 × 0.0975 = 668.6550 → 669; total 7527"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "quantity": 2,
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 6858,
+    "taxCents": 669,
+    "totalCents": 7527,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 3429,
+        "extendedCents": 6858
+      }
+    ]
+  }
+}

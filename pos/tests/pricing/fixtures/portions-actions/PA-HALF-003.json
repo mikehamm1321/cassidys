@@ -1,0 +1,43 @@
+{
+  "id": "PA-HALF-003",
+  "description": "Tier B half toppings on medium and large: 112.5 → 113 and 137.5 → 138",
+  "status": "placeholder",
+  "tags": ["portion:half"],
+  "notes": [
+    "chicken is tier B: medium 225, large 275",
+    "medium half = 225 / 2 = 112.5 → 113; line 1399 + 113 = 1512",
+    "large half = 275 / 2 = 137.5 → 138; line 1599 + 138 = 1737",
+    "1512 + 1737 = 3249; tax 0 → total 3249"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "m",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [{ "modifierId": "chicken", "portion": "LEFT" }]
+      },
+      {
+        "lineId": "l",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "chicken", "portion": "RIGHT" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3249,
+    "totalCents": 3249,
+    "lines": [
+      { "lineId": "m", "unitCents": 1512, "toppingCount": 0.5 },
+      { "lineId": "l", "unitCents": 1737, "toppingCount": 0.5 }
+    ]
+  }
+}

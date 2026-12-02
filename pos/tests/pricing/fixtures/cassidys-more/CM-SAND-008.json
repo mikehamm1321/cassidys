@@ -1,0 +1,39 @@
+{
+  "id": "CM-SAND-008",
+  "description": "Combo Sandwich, Swiss, chips and Italian dressing: refused, the dressing goes with the side salad only (owner, 2026-11-13)",
+  "status": "verified",
+  "verifiedBy": "owner request 2026-11-13 (sandwich: cheese, then chips or salad, then the salad's dressing)",
+  "verifiedOn": "2026-11-13",
+  "tags": ["cassidys:sandwich", "group:conditional", "error:group-not-applicable"],
+  "notes": [
+    "sandwich_salad_dressing requires side_salad; the side is chips, so the group is not asked",
+    "A pick from a group that is not asked is refused: italian_dressing → GROUP_NOT_APPLICABLE (the group is not required, so no REQUIRED_GROUP_MISSING)"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-13T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "s",
+        "itemId": "sandwich_combo",
+        "variantId": "regular",
+        "modifiers": [
+          { "modifierId": "sw_swiss" },
+          { "modifierId": "side_chips" },
+          { "modifierId": "italian_dressing" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["GROUP_NOT_APPLICABLE"],
+    "messageIncludes": ["Italian goes with Side green salad only"]
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "id": "CAS-SPLIT-012",
+  "description": "Half Chicken Delight / half Hawaiian with bacon added to the Hawaiian half = 35.84 (owner's note 8, 2026-11-25)",
+  "status": "verified",
+  "verifiedBy": "owner's note 8 (2026-11-25) and lead decision D-8; worked by hand from docs/discovery/CASSIDYS_MENU_AND_PRICING.md §3 and §3.6",
+  "verifiedOn": "2026-11-25",
+  "tags": ["section:max", "specialty:extra-on-cheaper-section"],
+  "notes": [
+    "Chicken Delight section: Large specialty row 3429; bacon is not in its recipe and nothing is added: 3429",
+    "Hawaiian section: Large 2809 + bacon on a half at half the Large add-on 310 x 1/2 = 155: 2964",
+    "Dearest section = Chicken Delight 3429; the bacon was added to a specialty section, so it still costs 155 (note 8): 3429 + 155 = 3584",
+    "Tax 9.75%: 3584 x 0.0975 = 349.4400 -> 349; total 3933"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_chicken_delight"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_hawaiian",
+              "modifiers": [
+                {
+                  "modifierId": "bacon"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3584,
+    "taxCents": 349,
+    "totalCents": 3933,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 3584
+      }
+    ]
+  }
+}

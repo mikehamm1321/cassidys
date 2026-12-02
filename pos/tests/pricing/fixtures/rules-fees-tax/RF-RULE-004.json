@@ -1,0 +1,33 @@
+{
+  "id": "RF-RULE-004",
+  "description": "Lunch rule in its last minute on a Friday (13:59)",
+  "status": "placeholder",
+  "tags": ["rule:lunch"],
+  "notes": [
+    "2026-11-13T13:59-08:00 is Friday 13:59 PST; FRI is in the rule days",
+    "13:59 < 14:00 → still inside → small cheese 799",
+    "Subtotal 799; tax 0 → total 799"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-13T13:59:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "small"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 799,
+    "totalCents": 799
+  }
+}

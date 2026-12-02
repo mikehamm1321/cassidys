@@ -1,0 +1,36 @@
+{
+  "id": "SP-EXTRA-007",
+  "description": "Medium Combination, extra sausage on the left half only: one extra half-portion",
+  "status": "placeholder",
+  "tags": ["specialty:extra-included", "portion:half"],
+  "notes": [
+    "Combination medium base 1849 (sausage included)",
+    "EXTRA sausage LEFT: included → 0 + 1 portion; a half portion is tier A medium 150 × 1/2 = 75",
+    "toppingCount: one extra half-portion → 0.5",
+    "Subtotal 1849 + 75 = 1924; placeholder tax 0 → total 1924"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_combination",
+        "variantId": "medium",
+        "modifiers": [{ "modifierId": "sausage", "action": "EXTRA", "portion": "LEFT" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1924,
+    "taxCents": 0,
+    "totalCents": 1924,
+    "lines": [{ "lineId": "a", "unitCents": 1924, "toppingCount": 0.5 }],
+    "explanationIncludes": ["Extra Italian Sausage (left half)"]
+  }
+}

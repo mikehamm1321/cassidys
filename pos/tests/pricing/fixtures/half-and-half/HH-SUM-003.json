@@ -1,0 +1,64 @@
+{
+  "id": "HH-SUM-003",
+  "description": "Small cheese / cheese under SUM_OF_HALVES with sausage on the right half: equals a whole small cheese plus the half topping",
+  "status": "placeholder",
+  "tags": ["half:sum-of-halves", "half:in-half-changes"],
+  "notes": [
+    "Policy override: halfAndHalfPricing = SUM_OF_HALVES",
+    "Left: cheese small 1099; right: the same; pair 2198 × 1/2 = 1099 (the same as a whole small cheese; M2-T14 finding F1)",
+    "RIGHT half ADD sausage: tier A small 125 × 1/2 = 62.5 → 63",
+    "toppingCount 0.5",
+    "Subtotal 1099 + 63 = 1162; placeholder tax 0 → total 1162"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "SUM_OF_HALVES"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_cheese"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "sausage"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1162,
+    "taxCents": 0,
+    "totalCents": 1162,
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 1162,
+        "toppingCount": 0.5
+      }
+    ]
+  }
+}

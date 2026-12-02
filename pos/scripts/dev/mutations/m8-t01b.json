@@ -1,0 +1,65 @@
+[
+  {
+    "label": "S1 an older menu replaces a newer one",
+    "dir": "apps/cloud-api",
+    "file": "src/pg-store.ts",
+    "from": "         WHERE EXCLUDED.version >= ordering_menu.version\n",
+    "to": "",
+    "test": "test/pg-store.test.ts",
+    "pattern": "newest menu"
+  },
+  {
+    "label": "S2 a late heartbeat overwrites a newer one",
+    "dir": "apps/cloud-api",
+    "file": "src/pg-store.ts",
+    "from": "         WHERE EXCLUDED.at >= ordering_heartbeat.at`,",
+    "to": "`,",
+    "test": "test/pg-store.test.ts",
+    "pattern": "newest menu"
+  },
+  {
+    "label": "S3 two copies of a press are two orders",
+    "dir": "apps/cloud-api",
+    "file": "src/pg-store.ts",
+    "from": "         ON CONFLICT (key_hash) DO NOTHING\n",
+    "to": "",
+    "test": "test/pg-store.test.ts",
+    "pattern": "once per key"
+  },
+  {
+    "label": "S4 an answer is taken on an unclaimed order",
+    "dir": "apps/cloud-api",
+    "file": "src/pg-store.ts",
+    "from": "         WHERE id = $1 AND status = 'CLAIMED'",
+    "to": "         WHERE id = $1 AND status IN ('CLAIMED','RECEIVED')",
+    "test": "test/pg-store.test.ts",
+    "pattern": "one answer"
+  },
+  {
+    "label": "S5 open orders are forgotten",
+    "dir": "apps/cloud-api",
+    "file": "src/pg-store.ts",
+    "from": "'DELETE FROM ordering_orders WHERE closed_at IS NOT NULL AND closed_at <= $1'",
+    "to": "'DELETE FROM ordering_orders WHERE received_at <= $1'",
+    "test": "test/pg-store.test.ts",
+    "pattern": "forgets closed orders"
+  },
+  {
+    "label": "S6 expired orders still count as waiting",
+    "dir": "apps/cloud-api",
+    "file": "src/pg-store.ts",
+    "from": "WHERE status = 'RECEIVED' AND received_at > $1`,",
+    "to": "WHERE status = 'RECEIVED'`,",
+    "test": "test/pg-store.test.ts",
+    "pattern": "inside the time limit"
+  },
+  {
+    "label": "S7 a late claim succeeds",
+    "dir": "apps/cloud-api",
+    "file": "src/pg-store.ts",
+    "from": "WHERE id = $1 AND status = 'RECEIVED'\n         RETURNING *`,\n        [id, cutoff, now],",
+    "to": "WHERE id = $1 AND status = 'RECEIVED'\n         RETURNING *`,\n        [id, new Date(0), now],",
+    "test": "test/pg-store.test.ts",
+    "pattern": "inside the time limit"
+  }
+]

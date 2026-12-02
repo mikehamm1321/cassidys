@@ -1,0 +1,45 @@
+{
+  "id": "RF-FEE-012",
+  "description": "FREEDELIV waives the zone fee: the fee line shows $0.00",
+  "status": "placeholder",
+  "tags": ["fee:delivery", "coupon:free-delivery"],
+  "notes": [
+    "Saturday 19:00 PST, DELIVERY, zone_a",
+    "2 × large cheese = 3198 ≥ 3000 so FREEDELIV is eligible (and ≥ 1500 zone minimum)",
+    "Delivery fee 300 is waived → fee 0; no other discount",
+    "Total 3198 + 0 = 3198"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "zone_a"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "quantity": 2
+      }
+    ],
+    "couponCodes": ["FREEDELIV"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3198,
+    "discountCents": 0,
+    "feeCents": 0,
+    "totalCents": 3198,
+    "fees": [
+      {
+        "kind": "DELIVERY",
+        "cents": 0
+      }
+    ]
+  }
+}

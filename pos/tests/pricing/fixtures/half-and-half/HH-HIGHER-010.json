@@ -1,0 +1,64 @@
+{
+  "id": "HH-HIGHER-010",
+  "description": "X-Large half Meat Lover's / half cheese with bacon on the whole: bacon is only charged on the cheese half",
+  "status": "placeholder",
+  "tags": ["half:higher-half", "half:included-one-side"],
+  "notes": [
+    "HIGHER_HALF: Meat Lover's xlarge 2599 vs cheese xlarge 1899 → 2599",
+    "Whole bacon: Meat Lover's half already has bacon → 0; cheese half → tier A xlarge 250 × 1/2 = 125",
+    "toppingCount: only the cheese half counts → 0.5",
+    "Subtotal 2599 + 125 = 2724; placeholder tax 0 → total 2724"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge",
+        "modifiers": [
+          {
+            "modifierId": "bacon"
+          }
+        ],
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_meat_lovers"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2724,
+    "taxCents": 0,
+    "totalCents": 2724,
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 2724,
+        "toppingCount": 0.5
+      }
+    ],
+    "explanationIncludes": ["Bacon (right half)"]
+  }
+}

@@ -1,0 +1,65 @@
+[
+  {
+    "label": "D1 Start says the food is in the bag without asking",
+    "dir": "apps/driver",
+    "file": "src/MyRun.tsx",
+    "from": "    else begin(next, false);",
+    "to": "    else begin(next, true);",
+    "test": "test/next-run.test.tsx",
+    "pattern": "every stop ready without asking"
+  },
+  {
+    "label": "D2 a stop not marked ready starts without the question",
+    "dir": "apps/driver",
+    "file": "src/MyRun.tsx",
+    "from": "    if (notReady(next).length > 0) setAskFood(true);",
+    "to": "    if (notReady(next).length > 5) setAskFood(true);",
+    "test": "test/next-run.test.tsx",
+    "pattern": "asks about the bag"
+  },
+  {
+    "label": "D3 a retry after a lost reply makes a new start",
+    "dir": "apps/driver",
+    "file": "src/MyRun.tsx",
+    "from": "    if (pendingStart) {\n      void transmitStart(pendingStart);\n      return;\n    }",
+    "to": "",
+    "test": "test/next-run.test.tsx",
+    "pattern": "lost reply"
+  },
+  {
+    "label": "D4 another driver's planned run is shown",
+    "dir": "apps/driver",
+    "file": "src/MyRun.tsx",
+    "from": "      if (value.next && value.next.employeeId !== session.employee.id)",
+    "to": "      if (value.next && value.next.employeeId === '')",
+    "test": "test/next-run.test.tsx",
+    "pattern": "belongs to another driver"
+  },
+  {
+    "label": "D5 the phone buzzes on every refresh",
+    "dir": "apps/driver",
+    "file": "src/MyRun.tsx",
+    "from": "now !== null && now !== seen.current) {",
+    "to": "now !== null) {",
+    "test": "test/next-run.test.tsx",
+    "pattern": "identical refresh"
+  },
+  {
+    "label": "D7 a changed run (409) keeps the stale start saved",
+    "dir": "apps/driver",
+    "file": "src/MyRun.tsx",
+    "from": "        dropStart(saved.key);\n        setStartError('Your run changed. Check it again.');",
+    "to": "        setStartError('Your run changed. Check it again.');",
+    "test": "test/next-run.test.tsx",
+    "pattern": "changed under them"
+  },
+  {
+    "label": "D9 an older hub's answer breaks the page",
+    "dir": "apps/driver",
+    "file": "src/api.ts",
+    "from": "    next: value.next ?? null,",
+    "to": "    next: value.next,",
+    "test": "test/api.test.ts",
+    "pattern": "older hub"
+  }
+]

@@ -1,0 +1,55 @@
+{
+  "id": "AU-OVERLAP-002",
+  "description": "Split Large: pepperoni on the whole pizza and again in the left (cheese) section is refused (risk R-19, audit A1-03)",
+  "status": "placeholder",
+  "tags": ["error:duplicate-topping", "section:max-section"],
+  "notes": [
+    "The whole pizza already has pepperoni; a section pick would charge the left half a second time",
+    "INVALID_ACTION at lines.0.sections.parts.0.modifiers.0.modifierId"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-17T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ],
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni"
+                }
+              ]
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["INVALID_ACTION"],
+    "messageIncludes": ["already on the whole pizza"]
+  }
+}

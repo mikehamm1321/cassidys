@@ -1,0 +1,42 @@
+{
+  "id": "CAS-BASE-005",
+  "description": "Extra Large cheese pizza (§3.2)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:base", "base:variant", "tax:half-up"],
+  "notes": [
+    "Extra Large cheese 2669 (§3.2)",
+    "Tax 9.75%: 2669 × 0.0975 = 260.2275 → 260; total 2929"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2669,
+    "taxCents": 260,
+    "totalCents": 2929,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 2669,
+        "toppingCount": 0
+      }
+    ]
+  }
+}

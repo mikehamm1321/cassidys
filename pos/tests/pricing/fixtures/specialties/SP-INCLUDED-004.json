@@ -1,0 +1,39 @@
+{
+  "id": "SP-INCLUDED-004",
+  "description": "X-Large Garden Veggie with mushroom added (included, free) and pineapple on the left half (charged at half)",
+  "status": "placeholder",
+  "tags": ["specialty:included", "portion:half"],
+  "notes": [
+    "Garden Veggie xlarge base 2399 (recipe: mushroom, onion, green pepper, black olive, tomato)",
+    "ADD mushroom whole: included in the recipe → 0",
+    "ADD pineapple LEFT: not in the recipe; tier A xlarge 250 × 1/2 = 125 (BLUEPRINT §9.3: half = 0.5, half-up)",
+    "toppingCount: pineapple on one half → 0.5",
+    "Subtotal 2399 + 0 + 125 = 2524; placeholder tax 0 → total 2524"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_veggie",
+        "variantId": "xlarge",
+        "modifiers": [
+          { "modifierId": "mushroom" },
+          { "modifierId": "pineapple", "portion": "LEFT" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2524,
+    "taxCents": 0,
+    "totalCents": 2524,
+    "lines": [{ "lineId": "a", "unitCents": 2524, "toppingCount": 0.5 }]
+  }
+}

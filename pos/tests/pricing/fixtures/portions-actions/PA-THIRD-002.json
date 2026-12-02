@@ -1,0 +1,80 @@
+{
+  "id": "PA-THIRD-002",
+  "description": "Third rounding across sizes: 41.67 → 42, 50 exact, 83.33 → 83",
+  "status": "placeholder",
+  "tags": ["portion:third"],
+  "notes": [
+    "small pepperoni 125 / 3 = 41.666… → 42; line 1099 + 42 = 1141",
+    "medium pepperoni 150 / 3 = 50; line 1399 + 50 = 1449",
+    "xlarge pepperoni 250 / 3 = 83.333… → 83; line 1899 + 83 = 1982",
+    "1141 + 1449 = 2590; + 1982 = 4572; tax 0 → total 4572"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "portionModes": ["WHOLE", "LEFT", "RIGHT", "T1", "T2", "T3"],
+      "partialToppingPricing": "BY_FRACTION"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "s",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni",
+            "portion": "T1"
+          }
+        ]
+      },
+      {
+        "lineId": "m",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni",
+            "portion": "T2"
+          }
+        ]
+      },
+      {
+        "lineId": "x",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni",
+            "portion": "T3"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 4572,
+    "totalCents": 4572,
+    "lines": [
+      {
+        "lineId": "s",
+        "unitCents": 1141
+      },
+      {
+        "lineId": "m",
+        "unitCents": 1449
+      },
+      {
+        "lineId": "x",
+        "unitCents": 1982
+      }
+    ]
+  }
+}

@@ -1,0 +1,143 @@
+{
+  "id": "CM-FAMILY-003",
+  "description": "Family order: Large half Combination / half pepperoni, Small cheese, 2 × 10 wings, garlic bread with cheese, salad, 2L Root Beer; 5 free ranch",
+  "status": "placeholder",
+  "tags": [
+    "cassidys:family",
+    "section:max",
+    "base:quantity",
+    "complimentary:order",
+    "complimentary:per-unit",
+    "tax:half-up"
+  ],
+  "notes": [
+    "Split Large: Combination section 3429 vs pepperoni section 2189 + 155 = 2344 → 3429 (§3.6 example 1)",
+    "Small cheese 1159; 10 wings 1699 × 2 = 3398; garlic bread 399 + cheese 100 = 499; salad 979; 2L Root Beer 499",
+    "Subtotal 3429 + 1159 + 3398 + 499 + 979 + 499 = 9963",
+    "Free ranch: 1 for the pizzas (two pizzas still 1) + 2 × 2 for two orders of 10 wings = 5",
+    "Tax 9.75% once on the order: 9963 × 0.0975 = 971.3925 → 971; total 10934",
+    "If tax were rounded per tax category instead (spec §10): food 9464 → 922.7400 → 923, beverage 499 → 48.6525 → 49, sum 972 (one cent more). The owner document leaves rounding TO CONFIRM (§1).",
+    "Lead decision: tax is rounded once per tax category (BLUEPRINT §9.8, spec §10) and beverages are their own category, so food and drink round separately; the per-order figure differs by a cent. Placeholder until the accountant confirms rounding (Q-01).",
+    "Free ranch by line: 1 on a (the order's one, the split pizza is the first pizza line; none on b); 2 x 2 = 4 on w (two orders of 10 wings); none on the garlic bread, salad or soda"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "small"
+      },
+      {
+        "lineId": "w",
+        "itemId": "wings_10",
+        "variantId": "regular",
+        "quantity": 2
+      },
+      {
+        "lineId": "g",
+        "itemId": "garlic_bread",
+        "variantId": "regular",
+        "modifiers": [
+          {
+            "modifierId": "bread_add_cheese"
+          }
+        ]
+      },
+      {
+        "lineId": "s",
+        "itemId": "salad",
+        "variantId": "regular",
+        "modifiers": [
+          {
+            "modifierId": "blue_cheese"
+          }
+        ]
+      },
+      {
+        "lineId": "d",
+        "itemId": "soda_2l",
+        "variantId": "regular",
+        "modifiers": [
+          {
+            "modifierId": "root_beer"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 9963,
+    "taxCents": 972,
+    "totalCents": 10935,
+    "lines": [
+      {
+        "lineId": "a",
+        "unitCents": 3429
+      },
+      {
+        "lineId": "b",
+        "unitCents": 1159
+      },
+      {
+        "lineId": "w",
+        "unitCents": 1699,
+        "extendedCents": 3398
+      },
+      {
+        "lineId": "g",
+        "unitCents": 499
+      },
+      {
+        "lineId": "s",
+        "unitCents": 979
+      },
+      {
+        "lineId": "d",
+        "unitCents": 499
+      }
+    ],
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 5,
+        "declined": false,
+        "sources": [
+          { "lineId": "a", "quantity": 1 },
+          { "lineId": "w", "quantity": 4 }
+        ]
+      }
+    ]
+  }
+}

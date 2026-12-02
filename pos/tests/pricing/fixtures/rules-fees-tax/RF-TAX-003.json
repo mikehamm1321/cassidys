@@ -1,0 +1,50 @@
+{
+  "id": "RF-TAX-003",
+  "description": "Rounding happens once per category, not per line (three cans on three lines)",
+  "status": "placeholder",
+  "tags": ["tax:per-category", "tax:once-per-category"],
+  "notes": [
+    "beverage 8.25%; three separate lines of soda_can 149 → category total 447",
+    "Per category: 447 × 8.25% = 36.8775 → 37",
+    "(Per line would be 3 × round(12.2925) = 3 × 12 = 36, which is wrong per §9.8)",
+    "Total 447 + 37 = 484"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "taxRatesBps": {
+        "beverage": 825
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "soda_can",
+        "variantId": "regular"
+      },
+      {
+        "lineId": "b",
+        "itemId": "soda_can",
+        "variantId": "regular"
+      },
+      {
+        "lineId": "c",
+        "itemId": "soda_can",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 447,
+    "taxCents": 37,
+    "totalCents": 484
+  }
+}

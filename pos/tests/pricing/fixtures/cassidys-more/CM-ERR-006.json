@@ -1,0 +1,41 @@
+{
+  "id": "CM-ERR-006",
+  "description": "Two selections in the cheese group (extra cheese + light cheese) are refused (group max 1)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["error:max-selections"],
+  "notes": [
+    "The cheese group allows at most 1 selection; extra_cheese and light_cheese together → MAX_SELECTIONS_EXCEEDED"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "extra_cheese"
+          },
+          {
+            "modifierId": "light_cheese"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["MAX_SELECTIONS_EXCEEDED"],
+    "messageIncludes": ["at most 1"]
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "id": "HH-ERR-007",
+  "description": "'No pepperoni' on a plain cheese half: that half never had pepperoni, so there is nothing to remove",
+  "status": "placeholder",
+  "tags": ["error:invalid-action", "half:in-half-changes"],
+  "notes": [
+    "RIGHT half is build-your-own (no recipe, no topping defaults); REMOVE pepperoni → INVALID_ACTION",
+    "No total is produced"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni",
+                  "action": "REMOVE"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["INVALID_ACTION"],
+    "messageIncludes": ["nothing to remove"]
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "id": "PA-THIRD-004",
+  "description": "Tier B and C thirds on large and xlarge",
+  "status": "placeholder",
+  "tags": ["portion:third"],
+  "notes": [
+    "large chicken (B 275) T1: 275 / 3 = 91.666… → 92",
+    "large artichoke (C 325) T2: 325 / 3 = 108.333… → 108",
+    "large line 1599 + 92 + 108 = 1799",
+    "xlarge artichoke (C 375) T1: 375 / 3 = 125",
+    "xlarge feta (B 325) T2: 325 / 3 = 108.333… → 108",
+    "xlarge line 1899 + 125 + 108 = 2132",
+    "1799 + 2132 = 3931; tax 0 → total 3931"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "portionModes": ["WHOLE", "LEFT", "RIGHT", "T1", "T2", "T3"],
+      "partialToppingPricing": "BY_FRACTION"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "chicken",
+            "portion": "T1"
+          },
+          {
+            "modifierId": "artichoke",
+            "portion": "T2"
+          }
+        ]
+      },
+      {
+        "lineId": "x",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge",
+        "modifiers": [
+          {
+            "modifierId": "artichoke",
+            "portion": "T1"
+          },
+          {
+            "modifierId": "feta",
+            "portion": "T2"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3931,
+    "totalCents": 3931,
+    "lines": [
+      {
+        "lineId": "l",
+        "unitCents": 1799
+      },
+      {
+        "lineId": "x",
+        "unitCents": 2132
+      }
+    ]
+  }
+}

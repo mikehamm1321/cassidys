@@ -1,0 +1,105 @@
+{
+  "id": "RF-FEE-019",
+  "description": "Food total exactly equal to the zone minimum is allowed",
+  "status": "placeholder",
+  "tags": ["fee:delivery", "fee:minimum-boundary"],
+  "notes": [
+    "Inline fee menu: zone_exact fee 300, minimum 1599; large cheese 1599; no hours",
+    "1599 ≥ 1599 → allowed; fee 300; tax 0",
+    "Total 1599 + 300 = 1899"
+  ],
+  "menu": {
+    "kind": "inline",
+    "document": {
+      "schemaVersion": 1,
+      "locationId": "loc_fee",
+      "currency": "USD",
+      "status": "placeholder",
+      "name": "Delivery minimum test menu (fake prices)",
+      "taxCategories": [
+        {
+          "id": "prepared_food",
+          "name": "Prepared food",
+          "rateBps": 0
+        }
+      ],
+      "categories": [
+        {
+          "id": "pizza",
+          "name": "Pizza",
+          "sortOrder": 1
+        }
+      ],
+      "items": [
+        {
+          "id": "pizza_cheese",
+          "categoryId": "pizza",
+          "name": "Cheese Pizza",
+          "kind": "PIZZA",
+          "taxCategoryId": "prepared_food",
+          "variants": [
+            {
+              "id": "large",
+              "sizeKey": "large",
+              "name": "Large 14\"",
+              "priceCents": 1599
+            }
+          ]
+        }
+      ],
+      "modifierGroups": [],
+      "modifiers": [],
+      "delivery": {
+        "zones": [
+          {
+            "id": "zone_exact",
+            "name": "Zone Exact",
+            "feeCents": 300,
+            "minimumSubtotalCents": 1599
+          },
+          {
+            "id": "zone_over",
+            "name": "Zone Over",
+            "feeCents": 300,
+            "minimumSubtotalCents": 1600
+          },
+          {
+            "id": "zone_old",
+            "name": "Zone Old",
+            "feeCents": 300,
+            "minimumSubtotalCents": 0,
+            "active": false
+          }
+        ],
+        "feeTaxable": false
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "zone_exact"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "feeCents": 300,
+    "totalCents": 1899,
+    "fees": [
+      {
+        "kind": "DELIVERY",
+        "cents": 300
+      }
+    ]
+  }
+}

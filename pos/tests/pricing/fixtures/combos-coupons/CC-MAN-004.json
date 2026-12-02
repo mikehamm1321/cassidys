@@ -1,0 +1,51 @@
+{
+  "id": "CC-MAN-004",
+  "description": "Manual $50 off a $10.99 pizza never goes below zero",
+  "status": "placeholder",
+  "tags": ["manual:amount-manager"],
+  "notes": [
+    "Small cheese 1099; AMOUNT 5000 is capped at the remaining taxable 1099",
+    "Adjustment −1099; total 0"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "s",
+        "itemId": "pizza_cheese",
+        "variantId": "small"
+      }
+    ],
+    "manualDiscount": {
+      "kind": "AMOUNT",
+      "cents": 5000,
+      "reason": "Comped"
+    }
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1099,
+    "discountCents": 1099,
+    "totalCents": 0,
+    "lines": [
+      {
+        "lineId": "s",
+        "discountCents": 1099,
+        "taxableCents": 0
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "manual",
+        "cents": -1099
+      }
+    ]
+  }
+}

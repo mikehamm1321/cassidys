@@ -1,0 +1,41 @@
+{
+  "id": "CM-SPEC-052",
+  "description": "Large Hawaiian = cheese + two toppings (§3.5)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:specialty", "specialty:included", "base:variant", "tax:half-up"],
+  "notes": [
+    "Hawaiian Large 2809 (§3.5 table); check: cheese 2189 + 2 × 310 = 2809",
+    "Tax 9.75%: 2809 × 0.0975 = 273.8775 → 274; total 3083"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_hawaiian",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2809,
+    "taxCents": 274,
+    "totalCents": 3083,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 2809
+      }
+    ]
+  }
+}

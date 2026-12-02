@@ -1,0 +1,44 @@
+{
+  "id": "AU-COUPON-002",
+  "description": "XL3OFF on two XL cheese pizzas on one line (quantity 2) takes $3 once",
+  "status": "placeholder",
+  "tags": ["cassidys:coupon", "coupon:fixed"],
+  "notes": [
+    "XL cheese 2669 × 2 = 5338; ONE_UNIT: 300 off one unit, once → taxable 5038",
+    "Tax 9.75%: 5038 × 0.0975 = 491.205 → 491; total 5338 − 300 + 491 = 5529"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-17T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge",
+        "quantity": 2
+      }
+    ],
+    "couponCodes": ["XL3OFF"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 5338,
+    "discountCents": 300,
+    "taxCents": 491,
+    "totalCents": 5529,
+    "lines": [
+      {
+        "lineId": "p",
+        "extendedCents": 5338,
+        "discountCents": 300,
+        "taxableCents": 5038
+      }
+    ]
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "id": "CM-SPEC-049",
+  "description": "Personal Hawaiian = cheese + two toppings (§3.5)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:specialty", "specialty:included", "base:variant", "tax:half-up"],
+  "notes": [
+    "Hawaiian Personal 909 (§3.5 table); check: cheese 719 + 2 × 95 = 909",
+    "Tax 9.75%: 909 × 0.0975 = 88.6275 → 89; total 998"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_hawaiian",
+        "variantId": "personal"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 909,
+    "taxCents": 89,
+    "totalCents": 998,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 909
+      }
+    ]
+  }
+}

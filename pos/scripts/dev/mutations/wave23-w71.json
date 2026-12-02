@@ -1,0 +1,56 @@
+[
+  {
+    "label": "H1 a driver can send manager plan commands",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/delivery/dispatch-plans.ts",
+    "from": "    if (command.type !== 'START' && !context.canManage) throw new DispatchPlanError('FORBIDDEN');",
+    "to": "",
+    "test": "test/dispatch-plan-pg.test.ts",
+    "pattern": "refuses every manager command"
+  },
+  {
+    "label": "H2 a driver can start another driver's run",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/delivery/dispatch-plans.ts",
+    "from": "    if (!context.canManage && owner && owner.employee_id !== context.actor.employeeId)",
+    "to": "    if (!context.canManage && owner && owner.employee_id === '')",
+    "test": "test/dispatch-plan-pg.test.ts",
+    "pattern": "refuses every manager command"
+  },
+  {
+    "label": "H3 food not marked ready leaves without the driver confirming",
+    "dir": "packages/database",
+    "file": "src/delivery/dispatch-plans.ts",
+    "from": "          if (!command.foodInHand)",
+    "to": "          if (!command.foodInHand && false)",
+    "test": "test/dispatch-plans.test.ts",
+    "pattern": "START marks confirmed food ready"
+  },
+  {
+    "label": "H4 food counts as up the moment it is fired",
+    "dir": "packages/database",
+    "file": "src/delivery/dispatch-plans.ts",
+    "from": "    const upAt = fired ? new Date(fired.getTime() + kitchenMs) : null;",
+    "to": "    const upAt = fired ? new Date(fired.getTime()) : null;",
+    "test": "test/dispatch-plans.test.ts",
+    "pattern": "kitchenMinutes"
+  },
+  {
+    "label": "H5 the planner assigns a held order",
+    "dir": "packages/database",
+    "file": "src/delivery/dispatch-plans.ts",
+    "from": "      heldOrderIds: held,",
+    "to": "      heldOrderIds: new Set<string>(),",
+    "test": "test/dispatch-plans.test.ts",
+    "pattern": "HOLD keeps"
+  },
+  {
+    "label": "H6 anyone signed in with dispatch rights reads every planned run",
+    "dir": "apps/api",
+    "file": "src/routes/dispatch-plan.ts",
+    "from": "      mustReadBoard(request);",
+    "to": "",
+    "test": "test/dispatch-plan-pg.test.ts",
+    "pattern": "only their own plan"
+  }
+]

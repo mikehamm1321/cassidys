@@ -1,0 +1,47 @@
+{
+  "id": "RF-HOURS-014",
+  "description": "Split hours: the afternoon gap (Wednesday 15:00) is closed",
+  "status": "placeholder",
+  "tags": ["hours:closed", "hours:split"],
+  "notes": [
+    "Hours patched to WED 11:00–14:00 and 17:00–22:00",
+    "2026-11-11T15:00-08:00 is Wednesday 15:00 PST; 14:00 ≤ 15:00 < 17:00 → in the gap → STORE_CLOSED",
+    "Channel WEB since Q-27 (owner, 2026-11-23): opening hours refuse the website and the phone agent only; the counter is never blocked (RF-HOURS-018 to 020)"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "hours": {
+        "WED": [
+          {
+            "open": "11:00",
+            "close": "14:00"
+          },
+          {
+            "open": "17:00",
+            "close": "22:00"
+          }
+        ]
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-11T15:00:00-08:00",
+    "channel": "WEB",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["STORE_CLOSED"],
+    "messageIncludes": ["The store is open 11:00–14:00 and 17:00–22:00; it is 15:00 now"]
+  }
+}

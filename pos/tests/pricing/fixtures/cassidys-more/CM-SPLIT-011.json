@@ -1,0 +1,60 @@
+{
+  "id": "CM-SPLIT-011",
+  "description": "Medium pan, half Combination / half cheese = 29.29 (crust is a whole-pizza add-on, §3.3 + §3.6 rule 4)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["section:max", "half:higher-half", "default:group"],
+  "notes": [
+    "Sections: Combination 2679; cheese 1679; max = 2679",
+    "Pan crust is one add-on on the whole pizza: 2679 + 250 = 2929 (26.79 + 2.50)",
+    "Tax 9.75%: 2929 × 0.0975 = 285.5775 → 286; total 3215"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        },
+        "modifiers": [
+          {
+            "modifierId": "crust_pan"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2929,
+    "taxCents": 286,
+    "totalCents": 3215,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 2929
+      }
+    ]
+  }
+}

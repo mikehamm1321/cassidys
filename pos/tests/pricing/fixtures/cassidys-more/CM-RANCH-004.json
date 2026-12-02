@@ -1,0 +1,58 @@
+{
+  "id": "CM-RANCH-004",
+  "description": "Two pizzas + small twists = 2 free ranch (§5: any pizza, however many, is 1 for the whole order)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["complimentary:order", "complimentary:per-unit"],
+  "notes": [
+    "1 for the pizzas (two pizzas still count once) + 1 for the small twists = 2",
+    "Subtotal: Small cheese 1159 + Personal cheese 719 + small twists 499 = 2377",
+    "Tax 9.75%: 2377 × 0.0975 = 231.7575 → 232; total 2609",
+    "By line: 1 on a (the order's one, the first pizza line; none on b); 1 on t (small twists)"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "small"
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "personal"
+      },
+      {
+        "lineId": "t",
+        "itemId": "garlic_twists",
+        "variantId": "small"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2377,
+    "taxCents": 232,
+    "totalCents": 2609,
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 2,
+        "declined": false,
+        "sources": [
+          { "lineId": "a", "quantity": 1 },
+          { "lineId": "t", "quantity": 1 }
+        ]
+      }
+    ]
+  }
+}

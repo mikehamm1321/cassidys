@@ -1,0 +1,38 @@
+{
+  "id": "SP-SUBDIFF-001",
+  "description": "Large Combination, grilled chicken instead of pepperoni, charging only the tier difference",
+  "status": "placeholder",
+  "tags": ["specialty:substitute-higher-difference"],
+  "notes": [
+    "Policy override: substitutionHigherTier = CHARGE_DIFFERENCE",
+    "Combination large base 2149 (pepperoni included, tier A large 200)",
+    "SUBSTITUTE chicken (tier B large 275) for pepperoni: higher tier → max(0, 275 − 200) = 75",
+    "toppingCount 0",
+    "Subtotal 2149 + 75 = 2224; placeholder tax 0 → total 2224"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "substitutionHigherTier": "CHARGE_DIFFERENCE" } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_combination",
+        "variantId": "large",
+        "modifiers": [
+          { "modifierId": "chicken", "action": "SUBSTITUTE", "replacesModifierId": "pepperoni" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2224,
+    "taxCents": 0,
+    "totalCents": 2224,
+    "lines": [{ "lineId": "a", "unitCents": 2224, "toppingCount": 0 }]
+  }
+}

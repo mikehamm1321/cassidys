@@ -1,0 +1,35 @@
+{
+  "id": "PA-HALF-005",
+  "description": "Half-portion rounding happens on the unit price before the line quantity",
+  "status": "placeholder",
+  "tags": ["portion:half", "base:quantity"],
+  "notes": [
+    "small jalapeno half = 125 / 2 = 62.5 → 63 (rounded per unit, §9.3)",
+    "unit = 1099 + 63 = 1162",
+    "quantity 3: 1162 × 3 = 3486 (not 3 × 1161.5 = 3484.5)",
+    "tax 0 → total 3486"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "quantity": 3,
+        "modifiers": [{ "modifierId": "jalapeno", "portion": "LEFT" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3486,
+    "totalCents": 3486,
+    "lines": [{ "lineId": "h", "unitCents": 1162, "extendedCents": 3486 }]
+  }
+}

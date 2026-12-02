@@ -1,0 +1,29 @@
+[
+  {
+    "label": "P1 an id with a photo still gets the drawing",
+    "dir": "apps/pos",
+    "file": "src/icons/FoodPictures.tsx",
+    "from": "if (photo !== undefined)\n      return <PhotoPicture",
+    "to": "if (photo === undefined)\n      return <PhotoPicture",
+    "test": "test/food-pictures.test.tsx",
+    "pattern": "shows the photo, not the drawing"
+  },
+  {
+    "label": "P2 the garlic twists point at a file that is not there",
+    "dir": "apps/pos",
+    "file": "src/pictures/index.ts",
+    "from": "garlic_twists: 'site-garlic-twists',",
+    "to": "garlic_twists: 'site-garlic-twist',",
+    "test": "test/food-pictures.test.tsx",
+    "pattern": "file that exists"
+  },
+  {
+    "label": "P3 the Hawaiian loses the owner's photo",
+    "dir": "apps/pos",
+    "file": "src/pictures/index.ts",
+    "from": "  pizza_hawaiian: 'owner-hawaiian',\n",
+    "to": "",
+    "test": "test/food-pictures.test.tsx",
+    "pattern": "every item and modifier id"
+  }
+]

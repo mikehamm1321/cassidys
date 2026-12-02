@@ -1,0 +1,36 @@
+{
+  "id": "SP-EXTRA-001",
+  "description": "Large Combination, extra pepperoni: EXTRA on an included topping charges one more portion",
+  "status": "placeholder",
+  "tags": ["specialty:extra-included", "action:extra"],
+  "notes": [
+    "Combination large base 2149 (pepperoni included)",
+    "EXTRA pepperoni: the first portion is already in the recipe (0) + extraCountsAsToppings (default 1) × tier A large 200 = 200",
+    "toppingCount: 1 extra portion beyond the recipe → 1",
+    "Subtotal 2149 + 200 = 2349; placeholder tax 0 → total 2349"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_combination",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "pepperoni", "action": "EXTRA" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2349,
+    "taxCents": 0,
+    "totalCents": 2349,
+    "lines": [{ "lineId": "a", "unitCents": 2349, "toppingCount": 1 }],
+    "explanationIncludes": ["Extra Pepperoni"]
+  }
+}

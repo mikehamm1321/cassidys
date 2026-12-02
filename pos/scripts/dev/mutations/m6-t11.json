@@ -1,0 +1,326 @@
+[
+  {
+    "label": "drawer deadline reaches sender",
+    "dir": "services/hardware",
+    "file": "src/drawer.ts",
+    "from": "atMs: new Date(open.expires_at).getTime(),",
+    "to": "atMs: new Date(open.expires_at).getTime() + 60_000,",
+    "test": "test/drawer.test.ts",
+    "pattern": "deadline|expires while TCP"
+  },
+  {
+    "label": "TCP checks before write",
+    "dir": "services/hardware",
+    "file": "src/transport.ts",
+    "from": "try {\n        checkSendDeadline(deadline);",
+    "to": "try {\n        // omitted deadline check",
+    "test": "test/drawer.test.ts",
+    "pattern": "expires while TCP"
+  },
+  {
+    "label": "health probe deadline",
+    "dir": "services/hardware",
+    "file": "src/runtime.ts",
+    "from": "checkSendDeadline(deadline);\n    await (printer.transport",
+    "to": "await (printer.transport",
+    "test": "test/runtime.test.ts",
+    "pattern": "deadline"
+  },
+  {
+    "label": "drawer lookup recovery",
+    "dir": "apps/pos",
+    "file": "src/register/useRegisterDrawer.ts",
+    "from": "retry = setTimeout(read, 5000)",
+    "to": "retry = undefined",
+    "test": "test/register-drawer.test.tsx",
+    "pattern": "recovers"
+  },
+  {
+    "label": "claim TCP only",
+    "dir": "packages/database",
+    "file": "src/register/drawer.ts",
+    "from": ".where('p.transport', '=', 'TCP')",
+    "to": "",
+    "test": "test/register-drawer.test.ts",
+    "pattern": "."
+  },
+  {
+    "label": "kicker unknown profile",
+    "dir": "services/hardware",
+    "file": "src/drawer.ts",
+    "from": "'UNSUPPORTED_PROFILE'",
+    "to": "'WRONG_ERROR'",
+    "test": "test/drawer.test.ts",
+    "pattern": "unsupported profile"
+  },
+  {
+    "label": "approval permission",
+    "dir": "packages/database",
+    "file": "src/register/drawer.ts",
+    "from": ".where('permission', '=', 'NO_SALE')",
+    "to": "",
+    "test": "test/register-drawer.test.ts",
+    "pattern": "."
+  },
+  {
+    "label": "approval session",
+    "dir": "packages/database",
+    "file": "src/register/drawer.ts",
+    "from": ".where('requested_by_session_id', '=', a.sessionId)",
+    "to": "",
+    "test": "test/register-drawer.test.ts",
+    "pattern": "."
+  },
+  {
+    "label": "approval challenge",
+    "dir": "packages/database",
+    "file": "src/register/drawer.ts",
+    "from": ".where('challenge', '=', a.challenge)",
+    "to": "",
+    "test": "test/register-drawer.test.ts",
+    "pattern": "."
+  },
+  {
+    "label": "approval one use",
+    "dir": "packages/database",
+    "file": "src/register/drawer.ts",
+    "from": ".where('consumed_at', 'is', null)",
+    "to": "",
+    "test": "test/register-drawer.test.ts",
+    "pattern": "."
+  },
+  {
+    "label": "approval expiry",
+    "dir": "packages/database",
+    "file": "src/register/drawer.ts",
+    "from": ".where('expires_at', '>', now)",
+    "to": "",
+    "test": "test/register-drawer.test.ts",
+    "pattern": "."
+  },
+  {
+    "label": "no drawer refusal",
+    "dir": "packages/database",
+    "file": "src/register/drawer.ts",
+    "from": "if (!drawer?.usable) throw new RegisterError('NO_DRAWER');",
+    "to": "if (!drawer) throw new RegisterError('NO_DRAWER');",
+    "test": "test/register-drawer.test.ts",
+    "pattern": "."
+  },
+  {
+    "label": "configure TCP only",
+    "dir": "packages/database",
+    "file": "src/register/drawer.ts",
+    "from": "if (printer.transport !== 'TCP') throw new RegisterError('PRINTER_UNSUPPORTED');",
+    "to": "",
+    "test": "test/register-drawer.test.ts",
+    "pattern": "."
+  },
+  {
+    "label": "drawer exact expiry",
+    "dir": "packages/database",
+    "file": "src/register/drawer.ts",
+    "from": ".where('expires_at', '<=', now)",
+    "to": ".where('expires_at', '<', now)",
+    "test": "test/register-drawer.test.ts",
+    "pattern": "."
+  },
+  {
+    "label": "worker abandoned claim",
+    "dir": "packages/database",
+    "file": "src/register/drawer.ts",
+    "from": "last_error: 'WORKER_LEASE_EXPIRED'",
+    "to": "last_error: 'WRONG_OUTCOME'",
+    "test": "test/register-drawer.test.ts",
+    "pattern": "."
+  },
+  {
+    "label": "settle claim owner",
+    "dir": "packages/database",
+    "file": "src/register/drawer.ts",
+    "from": ".where('locked_by', '=', open.locked_by)",
+    "to": "",
+    "test": "test/register-drawer.test.ts",
+    "pattern": "."
+  },
+  {
+    "label": "printer enabled",
+    "dir": "packages/database",
+    "file": "src/register/drawer.ts",
+    "from": ".where('p.enabled', '=', true)",
+    "to": "",
+    "test": "test/register-drawer.test.ts",
+    "pattern": "."
+  },
+  {
+    "label": "trigger immutable identity",
+    "dir": "packages/database",
+    "file": "migrations/2026111003_register_drawer.ts",
+    "from": "RAISE EXCEPTION 'Who opened the drawer, where and why cannot be changed' USING ERRCODE='23514';",
+    "to": "NULL;",
+    "test": "test/register-drawer.test.ts",
+    "pattern": "."
+  },
+  {
+    "label": "trigger cannot delete",
+    "dir": "packages/database",
+    "file": "migrations/2026111003_register_drawer.ts",
+    "from": "RAISE EXCEPTION 'The register log is never deleted' USING ERRCODE='23514';",
+    "to": "RETURN OLD;",
+    "test": "test/register-drawer.test.ts",
+    "pattern": "."
+  },
+  {
+    "label": "trigger cannot requeue",
+    "dir": "packages/database",
+    "file": "migrations/2026111003_register_drawer.ts",
+    "from": "RAISE EXCEPTION 'A drawer request cannot go from % to %', OLD.status, NEW.status USING ERRCODE='23514';",
+    "to": "NULL;",
+    "test": "test/register-drawer.test.ts",
+    "pattern": "."
+  },
+  {
+    "label": "payment drawer disabled",
+    "dir": "packages/database",
+    "file": "src/accounting/tender.ts",
+    "from": "if (cash || (order.fulfillment.type !== 'DELIVERY' && context.drawerOnCredit !== false))",
+    "to": "if (false)",
+    "test": "test/tender-undo.test.ts",
+    "pattern": "the register opens"
+  },
+  {
+    "label": "credit delivery opens drawer",
+    "dir": "packages/database",
+    "file": "src/accounting/tender.ts",
+    "from": "order.fulfillment.type !== 'DELIVERY' && context.drawerOnCredit !== false",
+    "to": "context.drawerOnCredit !== false",
+    "test": "test/tender-undo.test.ts",
+    "pattern": "the register opens"
+  },
+  {
+    "label": "cash return opens drawer",
+    "dir": "packages/database",
+    "file": "src/accounting/tender.ts",
+    "from": "if (cash && request.reason === 'MONEY_RETURNED')",
+    "to": "if (cash && request.reason === 'WRONG_BUTTON')",
+    "test": "test/tender-undo.test.ts",
+    "pattern": "the register opens"
+  },
+  {
+    "label": "lock before location",
+    "dir": "packages/database",
+    "file": "src/register/drawer.ts",
+    "from": ".forKeyShare(['d', 'p'])",
+    "to": "",
+    "test": "test/tender-undo.test.ts",
+    "pattern": "lock cycle"
+  },
+  {
+    "label": "kicker TCP defense",
+    "dir": "services/hardware",
+    "file": "src/drawer.ts",
+    "from": "open.printer.transport !== 'TCP'",
+    "to": "false",
+    "test": "test/drawer.test.ts",
+    "pattern": "WINDOWS"
+  },
+  {
+    "label": "kicker success",
+    "dir": "services/hardware",
+    "file": "src/drawer.ts",
+    "from": "await o.store.settle(open, 'SENT', o.clock.now());",
+    "to": "await o.store.settle(open, 'UNKNOWN', o.clock.now());",
+    "test": "test/drawer.test.ts",
+    "pattern": "sends exactly"
+  },
+  {
+    "label": "kicker failed vs uncertain",
+    "dir": "services/hardware",
+    "file": "src/drawer.ts",
+    "from": "error instanceof DeliveryError && error.phase === 'before-write' ? 'FAILED' : 'UNKNOWN'",
+    "to": "'FAILED'",
+    "test": "test/drawer.test.ts",
+    "pattern": "connection that broke"
+  },
+  {
+    "label": "kicker prewrite failure",
+    "dir": "services/hardware",
+    "file": "src/drawer.ts",
+    "from": "error instanceof DeliveryError && error.phase === 'before-write' ? 'FAILED' : 'UNKNOWN'",
+    "to": "'UNKNOWN'",
+    "test": "test/drawer.test.ts",
+    "pattern": "refuses before"
+  },
+  {
+    "label": "tickets after successful kick",
+    "dir": "services/hardware",
+    "file": "src/runtime.ts",
+    "from": "const ticketWorked = await options.tickets();",
+    "to": "const ticketWorked = drawerWorked || await options.tickets();",
+    "test": "test/runtime.test.ts",
+    "pattern": "always runs tickets"
+  },
+  {
+    "label": "tickets after drawer error",
+    "dir": "services/hardware",
+    "file": "src/runtime.ts",
+    "from": "options.onDrawerError(error);",
+    "to": "throw error;",
+    "test": "test/runtime.test.ts",
+    "pattern": "always runs tickets"
+  },
+  {
+    "label": "route configure permission",
+    "dir": "apps/api",
+    "file": "src/routes/register.ts",
+    "from": "auth: { permission: 'PRINT_MANAGE' }",
+    "to": "auth: {}",
+    "test": "test/register-pg.test.ts",
+    "pattern": "."
+  },
+  {
+    "label": "route no-sale permission",
+    "dir": "apps/api",
+    "file": "src/routes/register.ts",
+    "from": "staff.permissions.includes('NO_SALE')",
+    "to": "true",
+    "test": "test/register-pg.test.ts",
+    "pattern": "."
+  },
+  {
+    "label": "route approval bound to terminal",
+    "dir": "apps/api",
+    "file": "src/routes/register.ts",
+    "from": "change: { noSaleAt: staff.deviceId }",
+    "to": "change: { noSaleAt: 'wrong-terminal' }",
+    "test": "test/register-pg.test.ts",
+    "pattern": "."
+  },
+  {
+    "label": "POS hides missing drawer",
+    "dir": "apps/pos",
+    "file": "src/shell/Shell.tsx",
+    "from": "registerDrawer.ready ? (",
+    "to": "true ? (",
+    "test": "test/shell.test.tsx",
+    "pattern": "No sale"
+  },
+  {
+    "label": "POS opens drawer",
+    "dir": "apps/pos",
+    "file": "src/register/NoSaleButton.tsx",
+    "from": "await noSale(overrideId === undefined ? {} : { overrideId }, idempotencyKey());",
+    "to": "await Promise.resolve();",
+    "test": "test/no-sale.test.tsx",
+    "pattern": "one tap"
+  },
+  {
+    "label": "POS double tap",
+    "dir": "apps/pos",
+    "file": "src/register/NoSaleButton.tsx",
+    "from": "if (sending.current) return;",
+    "to": "",
+    "test": "test/no-sale.test.tsx",
+    "pattern": "second tap"
+  }
+]

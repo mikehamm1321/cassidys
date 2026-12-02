@@ -1,0 +1,28 @@
+{
+  "id": "CORE-ERR-001",
+  "description": "Several mistakes in one cart are all reported together",
+  "status": "placeholder",
+  "tags": ["error:item-unknown", "error:variant-unknown", "error:multiple-collected"],
+  "notes": [
+    "Line 1: item id pizza_chees does not exist → ITEM_UNKNOWN",
+    "Line 2: pizza_cheese has no variant called huge → VARIANT_UNKNOWN",
+    "The engine keeps going, so both errors come back in line order"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      { "lineId": "a", "itemId": "pizza_chees", "variantId": "large" },
+      { "lineId": "b", "itemId": "pizza_cheese", "variantId": "huge" }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["ITEM_UNKNOWN", "VARIANT_UNKNOWN"],
+    "messageIncludes": ["is not on the menu", "does not come in"]
+  }
+}

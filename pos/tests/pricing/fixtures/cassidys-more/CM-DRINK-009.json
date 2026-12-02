@@ -1,0 +1,38 @@
+{
+  "id": "CM-DRINK-009",
+  "description": "All-you-can-drink fountain soda, dine in (§8): 2.69",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:drink", "base:variant", "tax:half-up"],
+  "notes": ["Fountain soda 269 (§8, dine in)", "Tax 9.75%: 269 × 0.0975 = 26.2275 → 26; total 295"],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DINE_IN"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "d",
+        "itemId": "fountain_soda",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 269,
+    "taxCents": 26,
+    "totalCents": 295,
+    "lines": [
+      {
+        "lineId": "d",
+        "unitCents": 269
+      }
+    ]
+  }
+}

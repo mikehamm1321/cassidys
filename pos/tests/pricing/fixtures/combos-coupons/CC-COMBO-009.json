@@ -1,0 +1,95 @@
+{
+  "id": "CC-COMBO-009",
+  "description": "Family Deal: a deep-dish crust (non-topping modifier) is charged on top of the combo",
+  "status": "placeholder",
+  "tags": ["combo:coverage", "combo:upgrade"],
+  "notes": [
+    "Same as CC-COMBO-008 (Meat Lover's large + mushroom, breadsticks, 2-liter) plus crust_deep_dish, which costs 150 on a large",
+    "Deep dish is not a topping, so it is never covered: pizza unit 2249 + 200 + 150 = 2599",
+    "Covered amounts unchanged: 2449 + 599 + 349 = 3397; combo 2999 + 300 upgrade = 3299; saving 98; split 71 / 17 / 10",
+    "Taxable: 2599 − 71 = 2528; 582; 339",
+    "Subtotal 2599 + 599 + 349 = 3547; discount 98 → total 3449 (= 3299 + 150 crust)"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_meat_lovers",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "mushroom"
+          },
+          {
+            "modifierId": "crust_deep_dish"
+          }
+        ],
+        "combo": {
+          "comboId": "family_deal",
+          "instance": "1",
+          "slotId": "pizza"
+        }
+      },
+      {
+        "lineId": "s",
+        "itemId": "breadsticks",
+        "variantId": "regular",
+        "combo": {
+          "comboId": "family_deal",
+          "instance": "1",
+          "slotId": "side"
+        }
+      },
+      {
+        "lineId": "d",
+        "itemId": "soda_2l",
+        "variantId": "regular",
+        "combo": {
+          "comboId": "family_deal",
+          "instance": "1",
+          "slotId": "drink"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3547,
+    "discountCents": 98,
+    "totalCents": 3449,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 2599,
+        "discountCents": 71,
+        "taxableCents": 2528
+      },
+      {
+        "lineId": "s",
+        "unitCents": 599,
+        "discountCents": 17,
+        "taxableCents": 582
+      },
+      {
+        "lineId": "d",
+        "unitCents": 349,
+        "discountCents": 10,
+        "taxableCents": 339
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "combo:family_deal:1",
+        "cents": -98
+      }
+    ]
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "id": "CC-COMBO-008",
+  "description": "Family Deal with a large Meat Lover's (+$3 specialty upgrade) and one added topping",
+  "status": "placeholder",
+  "tags": ["combo:upgrade", "combo:coverage"],
+  "notes": [
+    "Meat Lover's large 2249; mushroom is not in its recipe so it is charged: large tier A 200; the slot's 1 included topping covers it",
+    "Covered: pizza 2249 + 200 = 2449; breadsticks 599; 2-liter 349; total 3397",
+    "Upgrade: the pizza slot lists +300 for pizza_meat_lovers → combo price 2999 + 300 = 3299",
+    "Saving 3397 − 3299 = 98",
+    "Split: pizza 98 × 2449 / 3397 = 70.65 → 71; breadsticks 98 × 599 / 3397 = 17.28 → 17; 2-liter 98 × 349 / 3397 = 10.07 → 10; 71 + 17 + 10 = 98",
+    "Taxable: 2449 − 71 = 2378; 599 − 17 = 582; 349 − 10 = 339",
+    "Subtotal 3397; discount 98 → total 3299"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_meat_lovers",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "mushroom"
+          }
+        ],
+        "combo": {
+          "comboId": "family_deal",
+          "instance": "1",
+          "slotId": "pizza"
+        }
+      },
+      {
+        "lineId": "s",
+        "itemId": "breadsticks",
+        "variantId": "regular",
+        "combo": {
+          "comboId": "family_deal",
+          "instance": "1",
+          "slotId": "side"
+        }
+      },
+      {
+        "lineId": "d",
+        "itemId": "soda_2l",
+        "variantId": "regular",
+        "combo": {
+          "comboId": "family_deal",
+          "instance": "1",
+          "slotId": "drink"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3397,
+    "discountCents": 98,
+    "totalCents": 3299,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 2449,
+        "discountCents": 71,
+        "taxableCents": 2378
+      },
+      {
+        "lineId": "s",
+        "unitCents": 599,
+        "discountCents": 17,
+        "taxableCents": 582
+      },
+      {
+        "lineId": "d",
+        "unitCents": 349,
+        "discountCents": 10,
+        "taxableCents": 339
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "combo:family_deal:1",
+        "cents": -98
+      }
+    ]
+  }
+}

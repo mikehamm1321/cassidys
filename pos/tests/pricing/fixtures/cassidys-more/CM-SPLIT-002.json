@@ -1,0 +1,60 @@
+{
+  "id": "CM-SPLIT-002",
+  "description": "Extra Large half Combination / half pepperoni = 41.49 (§3.6 example 1 applied to XL)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["section:max", "half:higher-half", "portion:half"],
+  "notes": [
+    "Sections as whole XLs: Combination 4149; pepperoni half = cheese 2669 + half add-on 370/2 = 185 → 2854",
+    "The pizza costs the most expensive section: 4149",
+    "Tax 9.75%: 4149 × 0.0975 = 404.5275 → 405; total 4554"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 4149,
+    "taxCents": 405,
+    "totalCents": 4554,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 4149
+      }
+    ]
+  }
+}

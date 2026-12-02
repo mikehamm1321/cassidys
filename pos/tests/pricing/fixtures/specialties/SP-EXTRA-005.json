@@ -1,0 +1,36 @@
+{
+  "id": "SP-EXTRA-005",
+  "description": "Large Hawaiian, extra pineapple, with EXTRA configured to add two portions",
+  "status": "placeholder",
+  "tags": ["specialty:extra-included", "action:counting-policy"],
+  "notes": [
+    "Policy override: extraCountsAsToppings = 2",
+    "Hawaiian large base 1999 (pineapple included)",
+    "EXTRA pineapple: included → 0 + 2 portions × tier A large 200 = 400",
+    "toppingCount: 2 portions beyond the recipe → 2",
+    "Subtotal 1999 + 400 = 2399; placeholder tax 0 → total 2399"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "extraCountsAsToppings": 2 } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_hawaiian",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "pineapple", "action": "EXTRA" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2399,
+    "taxCents": 0,
+    "totalCents": 2399,
+    "lines": [{ "lineId": "a", "unitCents": 2399, "toppingCount": 2 }]
+  }
+}

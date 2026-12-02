@@ -1,0 +1,65 @@
+{
+  "id": "HH-INHALF-002",
+  "description": "Large half Combination (no onion) / half cheese: removing a recipe topping inside a half prints and credits nothing by default",
+  "status": "placeholder",
+  "tags": ["half:in-half-changes", "specialty:remove-credit"],
+  "notes": [
+    "HIGHER_HALF: Combination large 2149 vs cheese large 1599 → 2149",
+    "LEFT half REMOVE onion: recipe topping; default removalCreditCents 0 → 0; the ticket shows NO ONION on the left half",
+    "toppingCount 0",
+    "Subtotal 2149; placeholder tax 0 → total 2149"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination",
+              "modifiers": [
+                {
+                  "modifierId": "onion",
+                  "action": "REMOVE"
+                }
+              ]
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2149,
+    "taxCents": 0,
+    "totalCents": 2149,
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 2149,
+        "toppingCount": 0
+      }
+    ],
+    "explanationIncludes": ["No Red Onion (left half)"]
+  }
+}

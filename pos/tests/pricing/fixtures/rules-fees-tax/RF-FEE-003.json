@@ -1,0 +1,33 @@
+{
+  "id": "RF-FEE-003",
+  "description": "Delivery below the zone A minimum is refused",
+  "status": "placeholder",
+  "tags": ["fee:below-minimum"],
+  "notes": [
+    "Saturday 19:00 PST, DELIVERY, zone_a minimum 1500",
+    "Food: small cheese 1099 < 1500 → BELOW_DELIVERY_MINIMUM; no total"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "zone_a"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "small"
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["BELOW_DELIVERY_MINIMUM"],
+    "messageIncludes": ["needs at least $15.00 of food (currently $10.99)"]
+  }
+}

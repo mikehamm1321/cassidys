@@ -1,0 +1,53 @@
+{
+  "id": "CAS-RANCH-006",
+  "description": "Small twists +1, large twists +2 (§5)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["complimentary:order", "complimentary:per-unit"],
+  "notes": [
+    "Large twists 2 + small twists 1 = 3; no pizza",
+    "Subtotal 899 + 499 = 1398",
+    "Tax 9.75%: 1398 × 0.0975 = 136.3050 → 136; total 1534",
+    "By line: 2 on t1 (large twists); 1 on t2 (small twists)"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "t1",
+        "itemId": "garlic_twists",
+        "variantId": "large"
+      },
+      {
+        "lineId": "t2",
+        "itemId": "garlic_twists",
+        "variantId": "small"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1398,
+    "taxCents": 136,
+    "totalCents": 1534,
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 3,
+        "declined": false,
+        "sources": [
+          { "lineId": "t1", "quantity": 2 },
+          { "lineId": "t2", "quantity": 1 }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,47 @@
+[
+  {
+    "label": "L1 loyalty earns while switched off",
+    "dir": "packages/database",
+    "file": "src/customers/loyalty.ts",
+    "from": "    if (!settings.enabled) return 'OFF';",
+    "to": "",
+    "test": "test/loyalty.test.ts",
+    "pattern": "is off by default"
+  },
+  {
+    "label": "L2 cents below a dollar earn points",
+    "dir": "packages/domain",
+    "file": "src/loyalty/index.ts",
+    "from": "return Math.floor(baseCents / 100) * pointsPerDollar;",
+    "to": "return Math.ceil(baseCents / 100) * pointsPerDollar;",
+    "test": "test/loyalty.test.ts",
+    "pattern": "earns whole points"
+  },
+  {
+    "label": "L3 a reversal takes the balance below zero",
+    "dir": "packages/domain",
+    "file": "src/loyalty/index.ts",
+    "from": "const applied = Math.min(requested, Math.max(0, input.balance));",
+    "to": "const applied = requested;",
+    "test": "test/loyalty.test.ts",
+    "pattern": "never takes the balance"
+  },
+  {
+    "label": "G1 staffing ignores the load",
+    "dir": "packages/domain",
+    "file": "src/labor/staffing-suggest.ts",
+    "from": "const needed = Math.ceil(typical / settings.ordersPerPersonHour);",
+    "to": "const needed = 0;",
+    "test": "test/staffing-suggest.test.ts",
+    "pattern": "even count: Friday"
+  },
+  {
+    "label": "G2 a save replaces every other setting",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/store-settings.ts",
+    "from": "settings: sql`settings || ${JSON.stringify({ [ROUTE_SUGGESTIONS_KEY]: value })}::jsonb`,",
+    "to": "settings: JSON.stringify({ [ROUTE_SUGGESTIONS_KEY]: value }),",
+    "test": "test/store-settings-pg.test.ts",
+    "pattern": "saves only its own key"
+  }
+]

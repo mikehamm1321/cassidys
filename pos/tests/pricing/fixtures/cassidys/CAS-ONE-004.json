@@ -1,0 +1,47 @@
+{
+  "id": "CAS-ONE-004",
+  "description": "Large one-topping pizza (§3.3): $24.99",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:base", "action:add", "tax:half-up"],
+  "notes": [
+    "Large cheese 2189 + pepperoni add-on 310 = 2499 (§3.3 printed One Topping row)",
+    "Tax 9.75%: 2499 × 0.0975 = 243.6525 → 244; total 2743"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2499,
+    "taxCents": 244,
+    "totalCents": 2743,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 2499,
+        "toppingCount": 1
+      }
+    ]
+  }
+}

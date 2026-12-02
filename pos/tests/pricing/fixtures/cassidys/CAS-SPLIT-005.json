@@ -1,0 +1,59 @@
+{
+  "id": "CAS-SPLIT-005",
+  "description": "Half Hawaiian / half pepperoni = 28.09 (§3.6 example 5)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["section:max", "half:higher-half"],
+  "notes": [
+    "Hawaiian 2809 vs pepperoni section 2344; max = 2809",
+    "Tax 9.75%: 2809 × 0.0975 = 273.8775 → 274; total 3083"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_hawaiian"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2809,
+    "taxCents": 274,
+    "totalCents": 3083,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 2809
+      }
+    ]
+  }
+}

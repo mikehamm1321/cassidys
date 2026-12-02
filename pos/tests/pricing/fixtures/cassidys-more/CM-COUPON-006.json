@@ -1,0 +1,35 @@
+{
+  "id": "CM-COUPON-006",
+  "description": "Two percent codes at once (BUSINESS15 + OTHER10) are refused under the default stacking policy",
+  "status": "placeholder",
+  "tags": ["cassidys:coupon", "coupon:percent", "coupon:stacking-default"],
+  "notes": [
+    "PLACEHOLDER: coupon conditions (per pizza vs per order, stacking) are TO CONFIRM (§12, Q-05); this pins the engine's current reading.",
+    "Default policy ONE_ORDER_COUPON_PLUS_LINE_DEALS; neither code is stackable (coupon.stackable defaults to false)",
+    "coupons.ts: the second entered code, with one already accepted and not all stackable, adds COUPON_STACKING (\"cannot be combined with BUSINESS15\"); the spec §7 text says COUPON_NOT_ELIGIBLE \"one coupon per order\", but the engine emits COUPON_STACKING, which exists in the code enum for exactly this case",
+    "Only the second code errors; the quote fails as a whole, so no numbers"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_combination",
+        "variantId": "large"
+      }
+    ],
+    "couponCodes": ["BUSINESS15", "OTHER10"]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COUPON_STACKING"],
+    "messageIncludes": ["cannot be combined with BUSINESS15"]
+  }
+}

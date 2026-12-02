@@ -1,0 +1,48 @@
+{
+  "id": "HH-ERR-001",
+  "description": "Half breadsticks / half cheese: a non-pizza cannot be a half",
+  "status": "placeholder",
+  "tags": ["error:half-and-half"],
+  "notes": [
+    "LEFT half is breadsticks (kind STANDARD) → HALF_AND_HALF_INVALID",
+    "No total is produced"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "breadsticks"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["SECTIONS_INVALID"],
+    "messageIncludes": ["not a pizza"]
+  }
+}

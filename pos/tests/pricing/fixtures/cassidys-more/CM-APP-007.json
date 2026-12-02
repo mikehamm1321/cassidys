@@ -1,0 +1,38 @@
+{
+  "id": "CM-APP-007",
+  "description": "Bread Sticks (§4): 8.49",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:appetizer", "base:variant", "tax:half-up"],
+  "notes": ["Bread Sticks 849 (§4)", "Tax 9.75%: 849 × 0.0975 = 82.7775 → 83; total 932"],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "b",
+        "itemId": "breadsticks",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 849,
+    "taxCents": 83,
+    "totalCents": 932,
+    "lines": [
+      {
+        "lineId": "b",
+        "unitCents": 849
+      }
+    ]
+  }
+}

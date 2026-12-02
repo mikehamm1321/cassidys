@@ -1,0 +1,66 @@
+{
+  "id": "HH-INHALF-004",
+  "description": "Medium half Meat Lover's (no salami) / half cheese with a 75¢ removal credit: half of 75 rounds up to 38",
+  "status": "placeholder",
+  "tags": ["half:in-half-changes", "specialty:remove-credit"],
+  "notes": [
+    "Policy override: removalCreditCents = 75",
+    "HIGHER_HALF: Meat Lover's medium 1949 vs cheese medium 1399 → 1949",
+    "LEFT half REMOVE salami: credit 75 × 1/2 = 37.5 → half-up 38",
+    "toppingCount 0",
+    "Subtotal 1949 − 38 = 1911; placeholder tax 0 → total 1911"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "removalCreditCents": 75,
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_meat_lovers",
+              "modifiers": [
+                {
+                  "modifierId": "salami",
+                  "action": "REMOVE"
+                }
+              ]
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1911,
+    "taxCents": 0,
+    "totalCents": 1911,
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 1911,
+        "toppingCount": 0
+      }
+    ]
+  }
+}

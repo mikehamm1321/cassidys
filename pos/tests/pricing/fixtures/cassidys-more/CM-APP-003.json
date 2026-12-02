@@ -1,0 +1,38 @@
+{
+  "id": "CM-APP-003",
+  "description": "Garlic Bread (§4): 3.99",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:appetizer", "base:variant", "tax:half-up"],
+  "notes": ["Garlic Bread 399 (§4)", "Tax 9.75%: 399 × 0.0975 = 38.9025 → 39; total 438"],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "g",
+        "itemId": "garlic_bread",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 399,
+    "taxCents": 39,
+    "totalCents": 438,
+    "lines": [
+      {
+        "lineId": "g",
+        "unitCents": 399
+      }
+    ]
+  }
+}

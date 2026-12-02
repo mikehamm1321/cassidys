@@ -1,0 +1,45 @@
+{
+  "id": "CM-PANSPEC-002",
+  "description": "Medium Pan Hawaiian: specialty price + pan add-on (§3.5 pan specialty price TO CONFIRM)",
+  "status": "placeholder",
+  "tags": ["cassidys:specialty", "cassidys:pan", "default:group", "tax:half-up"],
+  "notes": [
+    "PLACEHOLDER: pan specialty prices are TO CONFIRM (§3.5, Q-26); this pins the engine's current \"specialty + pan add-on\" reading.",
+    "Engine reading: Medium Hawaiian 2179 + pan add-on 250 (§3.3) = 2429",
+    "Tax 9.75%: 2429 × 0.0975 = 236.8275 → 237; total 2666"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_hawaiian",
+        "variantId": "medium",
+        "modifiers": [
+          {
+            "modifierId": "crust_pan"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2429,
+    "taxCents": 237,
+    "totalCents": 2666,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 2429
+      }
+    ]
+  }
+}

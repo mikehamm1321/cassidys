@@ -1,0 +1,66 @@
+{
+  "id": "HH-INHALF-012",
+  "description": "Two large cheese / cheese with pepperoni on the right half: the in-half charge is part of the unit price",
+  "status": "placeholder",
+  "tags": ["half:in-half-changes", "base:quantity"],
+  "notes": [
+    "HIGHER_HALF: cheese large 1599 on both sides → 1599",
+    "RIGHT half ADD pepperoni: 200 × 1/2 = 100; unit 1599 + 100 = 1699",
+    "Quantity 2: 1699 × 2 = 3398",
+    "toppingCount per pizza 0.5",
+    "Subtotal 3398; placeholder tax 0 → total 3398"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "quantity": 2,
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_cheese"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3398,
+    "taxCents": 0,
+    "totalCents": 3398,
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 1699,
+        "extendedCents": 3398,
+        "toppingCount": 0.5
+      }
+    ]
+  }
+}

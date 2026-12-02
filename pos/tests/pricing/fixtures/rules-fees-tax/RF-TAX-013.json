@@ -1,0 +1,40 @@
+{
+  "id": "RF-TAX-013",
+  "description": "Tax on a quantity line uses the extended amount (3 large)",
+  "status": "placeholder",
+  "tags": ["tax:rate", "base:quantity"],
+  "notes": [
+    "prepared_food 8.25%; 3 × 1599 = 4797",
+    "4797 × 8.25% = 395.7525 → 396",
+    "Total 4797 + 396 = 5193"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "taxRatesBps": {
+        "prepared_food": 825
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "quantity": 3
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 4797,
+    "taxCents": 396,
+    "totalCents": 5193
+  }
+}

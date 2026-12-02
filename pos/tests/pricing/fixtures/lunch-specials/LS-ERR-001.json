@@ -1,0 +1,39 @@
+{
+  "id": "LS-ERR-001",
+  "description": "A lunch special at 16:00 exactly on a Monday is refused: the window ends at 4pm",
+  "status": "placeholder",
+  "tags": ["cassidys:lunch", "combo:window", "error:combo"],
+  "notes": [
+    "Window [11:00, 16:00): 16:00 is outside. One COMBO_INVALID for the special, not one per line",
+    "The message names the window so the cashier can tell the customer"
+  ],
+  "menu": { "kind": "cassidys" },
+  "context": {
+    "at": "2026-11-16T16:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "pizza_cheese",
+        "variantId": "personal",
+        "modifiers": [{ "modifierId": "pepperoni" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "pizza" }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "soda_16oz",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "coke" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "soda" }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COMBO_INVALID"],
+    "messageIncludes": ["only offered Mon/Tue/Wed/Thu/Fri 11:00–16:00"]
+  }
+}

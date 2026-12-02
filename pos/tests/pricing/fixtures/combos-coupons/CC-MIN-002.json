@@ -1,0 +1,75 @@
+{
+  "id": "CC-MIN-002",
+  "description": "The minimum is on the GROSS subtotal: an automatic deal pulls the net under $25 but SAVE5 still applies",
+  "status": "placeholder",
+  "tags": ["coupon:min-subtotal", "coupon:automatic", "coupon:stacking-default"],
+  "notes": [
+    "Monday: MONDAYMED (15% off medium build-your-own) applies automatically to the medium cheese: 1399 × 15% = 209.85 → 210",
+    "Gross subtotal 1399 + 899 (6 pc wings) + 349 (2-liter) = 2647 ≥ 2500, so SAVE5 is eligible even though the net after the deal is 2437",
+    "Default stacking: the medium cheese already has an automatic deal, so SAVE5 skips it and spreads over wings + 2-liter = 1248",
+    "Split: wings 500 × 899 / 1248 = 360.18 → 360; 2-liter 500 × 349 / 1248 = 139.82 → 140",
+    "Taxable: 1399 − 210 = 1189; 899 − 360 = 539; 349 − 140 = 209",
+    "Subtotal 2647; discount 210 + 500 = 710 → total 1937"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-09T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "medium"
+      },
+      {
+        "lineId": "w",
+        "itemId": "wings",
+        "variantId": "six"
+      },
+      {
+        "lineId": "d",
+        "itemId": "soda_2l",
+        "variantId": "regular"
+      }
+    ],
+    "couponCodes": ["SAVE5"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2647,
+    "discountCents": 710,
+    "totalCents": 1937,
+    "lines": [
+      {
+        "lineId": "p",
+        "discountCents": 210,
+        "taxableCents": 1189
+      },
+      {
+        "lineId": "w",
+        "discountCents": 360,
+        "taxableCents": 539
+      },
+      {
+        "lineId": "d",
+        "discountCents": 140,
+        "taxableCents": 209
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "coupon:mondaymed",
+        "cents": -210
+      },
+      {
+        "id": "coupon:save5",
+        "cents": -500
+      }
+    ]
+  }
+}

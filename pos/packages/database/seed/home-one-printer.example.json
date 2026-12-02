@@ -1,0 +1,58 @@
+{
+  "_notes": [
+    "One printer for a first test at home (docs/runbooks/printer-bench-test.md): every kitchen station and the drivers' receipts print on it. Load it with: pnpm hub:setup printers --file home-one-printer.json",
+    "USB: keep \"transport\": \"WINDOWS\" and put the printer's exact name from Windows, Printers & scanners, in \"queueName\". It prints only from the PC the printer is plugged into, and it cannot open a cash drawer.",
+    "Network cable instead: replace \"transport\" and \"queueName\" with \"transport\": \"TCP\", \"host\": \"<the address on the printer's self-test page>\", \"port\": 9100. Then it can also be a terminal's cash drawer.",
+    "\"profile\": \"escpos\" is the Epson-style command set the POSBANK A11 is expected to take; the first test print settles it. The others are star-line, starprnt and star-graphic.",
+    "The station names are the shop's (Appetizers, Make line, Drivers), so loading this file re-points them from the practice hub's switched-off printer to this one.",
+    "\"columns\": 42 and \"widthDots\": 504 are the POSBANK A11's (180 dpi, 42 characters of Font A a line, from POSBANK's product page). A 203 dpi Epson-style 80 mm printer is 48 and 576."
+  ],
+  "printers": [
+    {
+      "name": "A11 (home test)",
+      "profile": "escpos",
+      "transport": "WINDOWS",
+      "queueName": "POSBANK A11",
+      "columns": 42,
+      "widthDots": 504
+    }
+  ],
+  "stations": [
+    {
+      "name": "Appetizers",
+      "mode": "PAPER",
+      "printer": "A11 (home test)",
+      "routes": [
+        {
+          "type": "CATEGORY",
+          "id": "appetizers"
+        },
+        {
+          "type": "CATEGORY",
+          "id": "sandwiches"
+        }
+      ]
+    },
+    {
+      "name": "Make line",
+      "mode": "PAPER",
+      "printer": "A11 (home test)",
+      "routes": [
+        {
+          "type": "CATEGORY",
+          "id": "pizza"
+        },
+        {
+          "type": "CATEGORY",
+          "id": "specialty_pizza"
+        }
+      ]
+    },
+    {
+      "name": "Drivers",
+      "mode": "PAPER",
+      "printer": "A11 (home test)",
+      "routes": []
+    }
+  ]
+}

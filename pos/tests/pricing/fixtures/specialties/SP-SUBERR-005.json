@@ -1,0 +1,34 @@
+{
+  "id": "SP-SUBERR-005",
+  "description": "Substitute on a build-your-own pizza: a custom pizza has no recipe, so there is nothing to swap out",
+  "status": "placeholder",
+  "tags": ["error:invalid-action"],
+  "notes": [
+    "pizza_cheese has no recipe; pepperoni is not included on it",
+    "SUBSTITUTE jalapeño replacing pepperoni → INVALID_ACTION",
+    "No total is produced"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          { "modifierId": "jalapeno", "action": "SUBSTITUTE", "replacesModifierId": "pepperoni" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["INVALID_ACTION"],
+    "messageIncludes": ["cannot be substituted"]
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "id": "LS-ERR-002",
+  "description": "A lunch special on a Saturday at noon is refused (Mondays to Fridays only)",
+  "status": "placeholder",
+  "tags": ["cassidys:lunch", "combo:window", "error:combo"],
+  "notes": ["2026-11-21 is a Saturday: not a lunch-special day, whatever the time"],
+  "menu": { "kind": "cassidys" },
+  "context": {
+    "at": "2026-11-21T12:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "sandwich_ham",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "sw_no_cheese" }, { "modifierId": "side_chips" }],
+        "combo": { "comboId": "lunch_sandwich_soda", "instance": "1", "slotId": "sandwich" }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "fountain_soda",
+        "variantId": "regular",
+        "combo": { "comboId": "lunch_sandwich_soda", "instance": "1", "slotId": "soda" }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COMBO_INVALID"],
+    "messageIncludes": ["Lunch special: Sandwich and soda is only offered"]
+  }
+}

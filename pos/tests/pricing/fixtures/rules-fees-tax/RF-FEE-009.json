@@ -1,0 +1,52 @@
+{
+  "id": "RF-FEE-009",
+  "description": "Taxable delivery fee joins the food tax base (8.25%)",
+  "status": "placeholder",
+  "tags": ["fee:delivery-taxable", "tax:per-category"],
+  "notes": [
+    "Saturday 19:00 PST, DELIVERY, zone_a; patch feeTaxable true; prepared_food 8.25%",
+    "Food: large cheese 1599 (prepared_food)",
+    "Delivery fee 300 is taxable; delivery.taxCategoryId is unset → first tax category, prepared_food",
+    "prepared_food base 1599 + 300 = 1899; 1899 × 8.25% = 156.6675 → 157 (one rounding per category)",
+    "Total 1599 + 300 + 157 = 2056"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "delivery": {
+        "feeTaxable": true
+      },
+      "taxRatesBps": {
+        "prepared_food": 825
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "zone_a"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "feeCents": 300,
+    "taxCents": 157,
+    "totalCents": 2056,
+    "fees": [
+      {
+        "kind": "DELIVERY",
+        "cents": 300
+      }
+    ]
+  }
+}

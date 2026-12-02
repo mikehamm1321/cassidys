@@ -1,0 +1,34 @@
+{
+  "id": "PA-SIDE-001",
+  "description": "Pepperoni ON_SIDE is charged as one normal portion",
+  "status": "placeholder",
+  "tags": ["action:on-side"],
+  "notes": [
+    "ON_SIDE charges one portion like ADD",
+    "large pepperoni 200",
+    "1599 + 200 = 1799; tax 0 → total 1799",
+    "toppingCount 1"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "s",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "pepperoni", "action": "ON_SIDE" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1799,
+    "totalCents": 1799,
+    "lines": [{ "lineId": "s", "unitCents": 1799, "toppingCount": 1 }]
+  }
+}

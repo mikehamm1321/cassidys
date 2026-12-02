@@ -1,0 +1,57 @@
+{
+  "id": "HH-HIGHER-003",
+  "description": "Small half Hawaiian / half plain cheese: specialty and custom, priced as the specialty",
+  "status": "placeholder",
+  "tags": ["half:higher-half"],
+  "notes": [
+    "HIGHER_HALF: Hawaiian small 1349 vs cheese small 1099 → 1349",
+    "toppingCount 0",
+    "Subtotal 1349; placeholder tax 0 → total 1349"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_hawaiian"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1349,
+    "taxCents": 0,
+    "totalCents": 1349,
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 1349,
+        "toppingCount": 0
+      }
+    ]
+  }
+}

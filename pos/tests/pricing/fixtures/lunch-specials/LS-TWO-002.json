@@ -1,0 +1,68 @@
+{
+  "id": "LS-TWO-002",
+  "description": "The same special twice on one order: two Personal pizza and soda, each its own instance",
+  "status": "placeholder",
+  "tags": ["cassidys:lunch", "combo:coverage", "tax:half-up"],
+  "notes": [
+    "A special is one each (quantity 1 per line); two of them are two instances, \"1\" and \"2\"",
+    "Each as LS-PIZZA-001: saving 184 -> pizza 138 (taxable 676), soda 46 (taxable 223)",
+    "Subtotal 1083 x 2 = 2166; discount 368",
+    "Tax: food 676 + 676 = 1352 x 0.0975 = 131.82 -> 132; beverage 223 + 223 = 446 x 0.0975 = 43.485 -> 43; tax 175",
+    "Total 2166 - 368 + 175 = 1973 (899 x 2 = 1798, plus 175 tax)"
+  ],
+  "menu": { "kind": "cassidys" },
+  "context": {
+    "at": "2026-11-16T12:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "pizza_cheese",
+        "variantId": "personal",
+        "modifiers": [{ "modifierId": "pepperoni" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "pizza" }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "soda_16oz",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "coke" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "soda" }
+      },
+      {
+        "lineId": "l3",
+        "itemId": "pizza_cheese",
+        "variantId": "personal",
+        "modifiers": [{ "modifierId": "ham" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "2", "slotId": "pizza" }
+      },
+      {
+        "lineId": "l4",
+        "itemId": "soda_16oz",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "sprite" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "2", "slotId": "soda" }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2166,
+    "discountCents": 368,
+    "taxCents": 175,
+    "totalCents": 1973,
+    "lines": [
+      { "lineId": "l1", "discountCents": 138, "taxableCents": 676 },
+      { "lineId": "l2", "discountCents": 46, "taxableCents": 223 },
+      { "lineId": "l3", "discountCents": 138, "taxableCents": 676 },
+      { "lineId": "l4", "discountCents": 46, "taxableCents": 223 }
+    ],
+    "adjustments": [
+      { "id": "combo:lunch_pizza_soda:1", "cents": -184 },
+      { "id": "combo:lunch_pizza_soda:2", "cents": -184 }
+    ]
+  }
+}

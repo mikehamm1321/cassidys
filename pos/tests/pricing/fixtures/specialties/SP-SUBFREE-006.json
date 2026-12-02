@@ -1,0 +1,37 @@
+{
+  "id": "SP-SUBFREE-006",
+  "description": "Large BBQ Chicken, feta instead of chicken: premium for premium (both tier B) is an equal-tier free swap",
+  "status": "placeholder",
+  "tags": ["specialty:substitute-free"],
+  "notes": [
+    "BBQ Chicken large base 2199 (chicken included, tier B)",
+    "SUBSTITUTE feta (tier B) for chicken (tier B): equal tier → FREE → 0",
+    "toppingCount 0",
+    "Subtotal 2199; placeholder tax 0 → total 2199"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_bbq_chicken",
+        "variantId": "large",
+        "modifiers": [
+          { "modifierId": "feta", "action": "SUBSTITUTE", "replacesModifierId": "chicken" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2199,
+    "taxCents": 0,
+    "totalCents": 2199,
+    "lines": [{ "lineId": "a", "unitCents": 2199, "toppingCount": 0 }]
+  }
+}

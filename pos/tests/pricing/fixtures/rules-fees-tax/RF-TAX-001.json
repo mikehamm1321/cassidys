@@ -1,0 +1,39 @@
+{
+  "id": "RF-TAX-001",
+  "description": "One category at 8.25%: large cheese",
+  "status": "placeholder",
+  "tags": ["tax:rate"],
+  "notes": [
+    "prepared_food 825 bps = 8.25%",
+    "1599 × 8.25% = 131.9175 → 132",
+    "Total 1599 + 132 = 1731"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "taxRatesBps": {
+        "prepared_food": 825
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "taxCents": 132,
+    "totalCents": 1731
+  }
+}

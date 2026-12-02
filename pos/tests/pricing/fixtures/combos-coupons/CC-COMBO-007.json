@@ -1,0 +1,81 @@
+{
+  "id": "CC-COMBO-007",
+  "description": "Two Mediums combo: DOUBLE chicken counts as two toppings, half of it is included",
+  "status": "placeholder",
+  "tags": ["combo:extra-topping", "action:double"],
+  "notes": [
+    "Pizza 1: chicken DOUBLE on medium = 2 × 225 = 450, counts as 2 topping units; unit 1399 + 450 = 1849",
+    "Allowance 1 of the 2 units → covered 450 × 1/2 = 225; 225 charged",
+    "Covered: pizza 1 = 1399 + 225 = 1624; pizza 2 = 1399; total 3023; saving 3023 − 2299 = 724",
+    "Split: 724 × 1624 / 3023 = 388.94 → 389; 724 × 1399 / 3023 = 335.06 → 335; 389 + 335 = 724",
+    "Taxable: 1849 − 389 = 1460; 1399 − 335 = 1064",
+    "Subtotal 1849 + 1399 = 3248; discount 724 → total 2524 (= 2299 + 225)",
+    "Engine fixed in M2 (found by this fixture): coverage now counts whole-topping units by portion × action, so a 1-topping slot covers half of a DOUBLE"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [
+          {
+            "modifierId": "chicken",
+            "action": "DOUBLE"
+          }
+        ],
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_1"
+        }
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [],
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_2"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3248,
+    "discountCents": 724,
+    "totalCents": 2524,
+    "lines": [
+      {
+        "lineId": "a",
+        "unitCents": 1849,
+        "discountCents": 389,
+        "taxableCents": 1460,
+        "toppingCount": 2
+      },
+      {
+        "lineId": "b",
+        "unitCents": 1399,
+        "discountCents": 335,
+        "taxableCents": 1064
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "combo:two_mediums:1",
+        "cents": -724
+      }
+    ]
+  }
+}

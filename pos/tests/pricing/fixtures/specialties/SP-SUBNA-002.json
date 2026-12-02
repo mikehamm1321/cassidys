@@ -1,0 +1,38 @@
+{
+  "id": "SP-SUBNA-002",
+  "description": "Large Combination, jalapeño instead of onion, with higher-tier swaps NOT_ALLOWED: an equal-tier swap still goes through free",
+  "status": "placeholder",
+  "tags": ["specialty:substitute-not-allowed", "specialty:substitute-free"],
+  "notes": [
+    "Policy override: substitutionHigherTier = NOT_ALLOWED",
+    "Combination large base 2149 (onion included, tier A)",
+    "SUBSTITUTE jalapeño (tier A) for onion (tier A): equal tier, so NOT_ALLOWED does not apply; FREE → 0",
+    "toppingCount 0",
+    "Subtotal 2149; placeholder tax 0 → total 2149"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "substitutionHigherTier": "NOT_ALLOWED" } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_combination",
+        "variantId": "large",
+        "modifiers": [
+          { "modifierId": "jalapeno", "action": "SUBSTITUTE", "replacesModifierId": "onion" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2149,
+    "taxCents": 0,
+    "totalCents": 2149,
+    "lines": [{ "lineId": "a", "unitCents": 2149, "toppingCount": 0 }]
+  }
+}

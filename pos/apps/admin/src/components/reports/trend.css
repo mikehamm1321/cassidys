@@ -1,0 +1,81 @@
+/* Wave 10 trend report and wave 16 business summary: only the pieces the chart kit does not
+   have. Tokens from tokens.css. */
+.trend-sub {
+  margin: var(--s-5) 0 var(--s-2);
+  font-size: var(--text-table);
+}
+
+.trend-details {
+  margin-top: var(--s-3);
+}
+
+/* Wave 16 business summary: a group of panels under one group title. */
+.summary {
+  display: grid;
+  gap: var(--s-4);
+}
+.summary > .reports-section-head {
+  margin: 0;
+}
+.summary > .reports-section-head h3 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-title);
+  letter-spacing: -0.01em;
+}
+.summary > .rc-note,
+.summary > .summary-compare {
+  margin: calc(-1 * var(--s-2)) 0 0;
+}
+
+/* The size split may wrap, so the pizzas table fits its panel at 1280. */
+.summary-sizes {
+  min-width: 11rem;
+  color: var(--ink-2);
+}
+
+/* A column header that ranks the table: looks like the header, still a real button. */
+.summary-sort {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-small);
+  margin: -10px 0;
+  padding: 0 var(--s-1);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  font: inherit;
+  font-weight: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.summary-sort:hover {
+  color: var(--ink);
+}
+.summary-sort::after {
+  content: '';
+  display: inline-block;
+  width: 0.8em;
+  margin-left: var(--s-1);
+}
+.summary-sort-on {
+  color: var(--accent);
+}
+/* A column that can be sorted shows a faint arrow; the chosen one a strong arrow (down is
+   biggest first, up is smallest first). */
+.summary-sort::after {
+  content: '▾' / '';
+  opacity: 0.35;
+}
+.summary-sort-on::after {
+  content: '▾' / '';
+  opacity: 1;
+}
+[aria-sort='ascending'] > .summary-sort-on::after {
+  content: '▴' / '';
+}
+
+/* w53: the rounding note under a table with a share column. */
+.summary-share-note {
+  margin: var(--s-2) 0 0;
+  font-size: var(--text-sm);
+}

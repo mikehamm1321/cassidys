@@ -1,0 +1,114 @@
+{
+  "id": "RF-TAX-009",
+  "description": "8.25% of $12.34 = 101.805 → 102",
+  "status": "placeholder",
+  "tags": ["tax:rate", "tax:rounding"],
+  "notes": [
+    "Inline tax menu: thing_1234 costs 1234 in category t_food (825 bps)",
+    "1234 × 8.25% = 101.805 → 102",
+    "Total 1234 + 102 = 1336"
+  ],
+  "menu": {
+    "kind": "inline",
+    "document": {
+      "schemaVersion": 1,
+      "locationId": "loc_tax",
+      "currency": "USD",
+      "status": "placeholder",
+      "name": "Tax rounding test menu (fake prices)",
+      "taxCategories": [
+        {
+          "id": "t_food",
+          "name": "Food 8.25%",
+          "rateBps": 825
+        },
+        {
+          "id": "t_low",
+          "name": "Low 7.50%",
+          "rateBps": 750
+        },
+        {
+          "id": "t_half",
+          "name": "Half 50%",
+          "rateBps": 5000
+        }
+      ],
+      "categories": [
+        {
+          "id": "misc",
+          "name": "Misc",
+          "sortOrder": 1
+        }
+      ],
+      "items": [
+        {
+          "id": "thing_1234",
+          "categoryId": "misc",
+          "name": "Twelve Thirty-Four",
+          "kind": "STANDARD",
+          "taxCategoryId": "t_food",
+          "variants": [
+            {
+              "id": "regular",
+              "sizeKey": "regular",
+              "name": "Regular",
+              "priceCents": 1234
+            }
+          ]
+        },
+        {
+          "id": "penny",
+          "categoryId": "misc",
+          "name": "One Cent Thing",
+          "kind": "STANDARD",
+          "taxCategoryId": "t_low",
+          "variants": [
+            {
+              "id": "regular",
+              "sizeKey": "regular",
+              "name": "Regular",
+              "priceCents": 1
+            }
+          ]
+        },
+        {
+          "id": "three_cents",
+          "categoryId": "misc",
+          "name": "Three Cent Thing",
+          "kind": "STANDARD",
+          "taxCategoryId": "t_half",
+          "variants": [
+            {
+              "id": "regular",
+              "sizeKey": "regular",
+              "name": "Regular",
+              "priceCents": 3
+            }
+          ]
+        }
+      ],
+      "modifierGroups": [],
+      "modifiers": []
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "t",
+        "itemId": "thing_1234",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1234,
+    "taxCents": 102,
+    "totalCents": 1336
+  }
+}

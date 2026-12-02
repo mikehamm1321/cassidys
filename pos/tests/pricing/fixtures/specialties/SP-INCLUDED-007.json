@@ -1,0 +1,46 @@
+{
+  "id": "SP-INCLUDED-007",
+  "description": "One large of every specialty, untouched: base prices only; recipe toppings never count or cost",
+  "status": "placeholder",
+  "tags": ["specialty:included", "base:variant"],
+  "notes": [
+    "Combination large 2149",
+    "Meat Lover's large 2249",
+    "Garden Veggie large 2049",
+    "Hawaiian large 1999",
+    "BBQ Chicken large 2199",
+    "Margherita large 1949",
+    "Each toppingCount is 0: recipe toppings are part of the item",
+    "Subtotal 2149 + 2249 + 2049 + 1999 + 2199 + 1949 = 12594; placeholder tax 0 → total 12594"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      { "lineId": "combo", "itemId": "pizza_combination", "variantId": "large" },
+      { "lineId": "meat", "itemId": "pizza_meat_lovers", "variantId": "large" },
+      { "lineId": "veg", "itemId": "pizza_veggie", "variantId": "large" },
+      { "lineId": "haw", "itemId": "pizza_hawaiian", "variantId": "large" },
+      { "lineId": "bbq", "itemId": "pizza_bbq_chicken", "variantId": "large" },
+      { "lineId": "marg", "itemId": "pizza_margherita", "variantId": "large" }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 12594,
+    "taxCents": 0,
+    "totalCents": 12594,
+    "lines": [
+      { "lineId": "combo", "unitCents": 2149, "toppingCount": 0 },
+      { "lineId": "meat", "unitCents": 2249, "toppingCount": 0 },
+      { "lineId": "veg", "unitCents": 2049, "toppingCount": 0 },
+      { "lineId": "haw", "unitCents": 1999, "toppingCount": 0 },
+      { "lineId": "bbq", "unitCents": 2199, "toppingCount": 0 },
+      { "lineId": "marg", "unitCents": 1949, "toppingCount": 0 }
+    ]
+  }
+}

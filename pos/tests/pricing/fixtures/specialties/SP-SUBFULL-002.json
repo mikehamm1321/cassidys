@@ -1,0 +1,37 @@
+{
+  "id": "SP-SUBFULL-002",
+  "description": "Small Hawaiian, artichoke hearts instead of pineapple: tier C for tier A at full small price",
+  "status": "placeholder",
+  "tags": ["specialty:substitute-higher-full"],
+  "notes": [
+    "Hawaiian small base 1349 (pineapple included, tier A)",
+    "SUBSTITUTE artichoke (tier C) for pineapple (tier A): higher tier → FULL_PRICE → tier C small 250",
+    "toppingCount 0",
+    "Subtotal 1349 + 250 = 1599; placeholder tax 0 → total 1599"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_hawaiian",
+        "variantId": "small",
+        "modifiers": [
+          { "modifierId": "artichoke", "action": "SUBSTITUTE", "replacesModifierId": "pineapple" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "taxCents": 0,
+    "totalCents": 1599,
+    "lines": [{ "lineId": "a", "unitCents": 1599, "toppingCount": 0 }]
+  }
+}

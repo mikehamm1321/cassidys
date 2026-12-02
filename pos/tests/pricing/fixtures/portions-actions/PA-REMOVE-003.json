@@ -1,0 +1,48 @@
+{
+  "id": "PA-REMOVE-003",
+  "description": "Removing defaults on wings and a salad, each replaced by a free choice",
+  "status": "placeholder",
+  "tags": ["action:remove-default", "default:group"],
+  "notes": [
+    "wings six 899; REMOVE wing_buffalo (default) 0; wing_garlic_parm 0 → 899",
+    "salad_garden small 599; REMOVE dressing_ranch (default) 0; dressing_italian 0 → 599",
+    "899 + 599 = 1498; tax 0 → total 1498"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "w",
+        "itemId": "wings",
+        "variantId": "six",
+        "modifiers": [
+          { "modifierId": "wing_buffalo", "action": "REMOVE" },
+          { "modifierId": "wing_garlic_parm" }
+        ]
+      },
+      {
+        "lineId": "s",
+        "itemId": "salad_garden",
+        "variantId": "small",
+        "modifiers": [
+          { "modifierId": "dressing_ranch", "action": "REMOVE" },
+          { "modifierId": "dressing_italian" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1498,
+    "totalCents": 1498,
+    "lines": [
+      { "lineId": "w", "unitCents": 899 },
+      { "lineId": "s", "unitCents": 599 }
+    ]
+  }
+}

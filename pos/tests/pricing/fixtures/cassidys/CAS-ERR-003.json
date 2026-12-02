@@ -1,0 +1,38 @@
+{
+  "id": "CAS-ERR-003",
+  "description": "Strawberries are Large only (§3.4): refused on a Medium",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["size:limited-topping", "error:modifier-not-allowed"],
+  "notes": [
+    "strawberries is offered on large only (modifier.sizeKeys) → MODIFIER_NOT_ALLOWED on medium"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [
+          {
+            "modifierId": "strawberries"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["MODIFIER_NOT_ALLOWED"],
+    "messageIncludes": ["not available on a Medium"]
+  }
+}

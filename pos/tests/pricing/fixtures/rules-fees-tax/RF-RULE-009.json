@@ -1,0 +1,36 @@
+{
+  "id": "RF-RULE-009",
+  "description": "context.timeZone wins over the offset in the timestamp (Chicago at 15:30 is past lunch)",
+  "status": "placeholder",
+  "tags": ["rule:lunch", "time:zone-override"],
+  "notes": [
+    "2026-11-10T13:30-08:00 is 21:30 UTC",
+    "timeZone America/Chicago is UTC−6 on that date (CST) → Tuesday 15:30 local",
+    "15:30 is after the 14:00 end of the lunch window → regular small cheese 1099",
+    "Hours: Tuesday 11:00–22:00 covers 15:30 → open",
+    "Subtotal 1099; tax 0 → total 1099"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-10T13:30:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP",
+    "timeZone": "America/Chicago"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "small"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1099,
+    "totalCents": 1099
+  }
+}

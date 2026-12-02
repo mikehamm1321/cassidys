@@ -1,0 +1,56 @@
+{
+  "id": "CM-APP-002",
+  "description": "Buffalo Wings 10 pc, sauce on the side (§4): 16.99, +2 free ranch (§5)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:appetizer", "base:variant", "complimentary:per-unit", "tax:half-up"],
+  "notes": [
+    "Wings 10 pc 1699 (§4); the wing style is a free choice",
+    "Free ranch: each order of 10 wings +2; no pizza → 2",
+    "Tax 9.75%: 1699 × 0.0975 = 165.6525 → 166; total 1865",
+    "By line: 2 on w (10 wings)"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "w",
+        "itemId": "wings_10",
+        "variantId": "regular",
+        "modifiers": [
+          {
+            "modifierId": "wings_sauce_on_side"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1699,
+    "taxCents": 166,
+    "totalCents": 1865,
+    "lines": [
+      {
+        "lineId": "w",
+        "unitCents": 1699
+      }
+    ],
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 2,
+        "declined": false,
+        "sources": [{ "lineId": "w", "quantity": 2 }]
+      }
+    ]
+  }
+}

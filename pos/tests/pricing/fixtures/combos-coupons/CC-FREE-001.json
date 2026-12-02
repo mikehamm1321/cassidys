@@ -1,0 +1,55 @@
+{
+  "id": "CC-FREE-001",
+  "description": "FREEKNOTS (free garlic knots on $35+): the knots line goes to zero",
+  "status": "placeholder",
+  "tags": ["coupon:free-item"],
+  "notes": [
+    "Large cheese 1599 × 2 = 3198; garlic knots 549; gross 3747 ≥ 3500",
+    "The cheapest (only) garlic knots unit is free: −549; knots taxable 0",
+    "Total 3747 − 549 = 3198"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "quantity": 2
+      },
+      {
+        "lineId": "k",
+        "itemId": "garlic_knots",
+        "variantId": "regular"
+      }
+    ],
+    "couponCodes": ["FREEKNOTS"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3747,
+    "discountCents": 549,
+    "totalCents": 3198,
+    "lines": [
+      {
+        "lineId": "k",
+        "unitCents": 549,
+        "discountCents": 549,
+        "taxableCents": 0
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "coupon:freeknots",
+        "cents": -549
+      }
+    ]
+  }
+}

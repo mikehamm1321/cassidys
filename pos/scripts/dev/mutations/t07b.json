@@ -1,0 +1,227 @@
+[
+  {
+    "label": "T1 a record does not name the balance it was cut from",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "        dueCents: balance.dueCents,\n",
+    "to": "",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "three ways"
+  },
+  {
+    "label": "T2 the sheet opens on the order screen total without asking the hub",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "useState<Balance>({ state: 'reading' });",
+    "to": "useState<Balance>({ state: 'known', dueCents, revision: 3, partPaid: false });",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "nothing can be pressed until the hub has answered"
+  },
+  {
+    "label": "T3 the next part keeps the old revision",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "          revision: saved.orderRevision,",
+    "to": "          revision: pressed.body.expectedRevision,",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "three ways"
+  },
+  {
+    "label": "T4 the next balance is worked out on the terminal, not taken from the hub",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "          dueCents: leftAfter(saved),",
+    "to": "          dueCents: (pressed.body.dueCents ?? 0) - pressed.body.amountCents,",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "remaining balance wins"
+  },
+  {
+    "label": "T5 a plan is used although it no longer adds up to the hub balance",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "sum(chosen.shares.slice(chosen.next)) === due",
+    "to": "sum(chosen.shares.slice(chosen.next)) > 0",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "remaining balance wins"
+  },
+  {
+    "label": "T6 Try again sends a new key",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "                void send(press, true);",
+    "to": "                void send({ ...press, key: idempotencyKey() }, true);",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "after a lost reply on a part"
+  },
+  {
+    "label": "T7 a replayed answer is trusted for the balance",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "      if (again) readBalance();",
+    "to": "      if (again && result !== null) readBalance();",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "the reply was lost but the part was recorded"
+  },
+  {
+    "label": "T8 after a refusal the old balance and revision stay on screen",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "          retry: false,\n        });\n        readBalance();",
+    "to": "          retry: false,\n        });",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "another terminal got in first"
+  },
+  {
+    "label": "T9 with the hub away the order screen total is offered",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "        if (live) setBalance({ state: 'unknown' });",
+    "to": "        if (live) setBalance({ state: 'known', dueCents, revision: 3, partPaid: false });",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "with the hub away at opening"
+  },
+  {
+    "label": "T10 a balance without its revision is used",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "            Number.isSafeInteger(sent.orderRevision) &&\n            list.dueCents >= 0 &&\n            list.orderRevision > 0",
+    "to": "            list.dueCents >= 0",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "does not say which revision"
+  },
+  {
+    "label": "T11 Enter after a part closes the sheet",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "      if (remaining > 0) next();\n      else onClose();",
+    "to": "      onClose();",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "Enter after a part"
+  },
+  {
+    "label": "T12 Enter closes the sheet while the balance is not known",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "      if (remaining === null) return;\n",
+    "to": "",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "after a press sent again nothing is offered"
+  },
+  {
+    "label": "T13 a split records the whole balance instead of the share",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "  const amount = plan === null ? due : (plan.shares[plan.next] ?? due);",
+    "to": "  const amount = due;",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "three ways"
+  },
+  {
+    "label": "T14 by item is offered when the lines do not add up to the balance",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "          lines={due === dueCents ? lines : undefined}",
+    "to": "          lines={lines}",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "by item is offered only while"
+  },
+  {
+    "label": "T15 Split can be pressed while the order has unsent changes",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "                disabled={locked || due < 2}",
+    "to": "                disabled={due < 2}",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "no split while"
+  },
+  {
+    "label": "T16 one cent can be split",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "                disabled={locked || due < 2}",
+    "to": "                disabled={locked}",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "no split while"
+  },
+  {
+    "label": "T17 a balance of zero from the hub still offers payment",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "  const offering = balance.state === 'known' && due > 0 && result === null;",
+    "to": "  const offering = balance.state === 'known' && result === null;",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "nothing due by the hub"
+  },
+  {
+    "label": "T18 Next payment leaves the last press in place",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "    setLast(result);\n    setResult(null);\n    setPress(null);",
+    "to": "    setLast(result);\n    setResult(null);",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "three ways"
+  },
+  {
+    "label": "T19 the change of the last cash part is not kept on screen",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "{offering && last?.tender === 'CASH' && last.changeCents > 0 && (",
+    "to": "{offering && last?.tender === 'CREDIT' && last.changeCents > 0 && (",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "by amount"
+  },
+  {
+    "label": "T20 the cash typed for a part is checked against the whole balance",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "              if (otherCents >= amount) choose('CASH', otherCents);",
+    "to": "              if (otherCents >= due) choose('CASH', otherCents);",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "cash typed for a part"
+  },
+  {
+    "label": "T21 a refusal for a reused key does not read the balance again",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "              : error.code === 'TENDER_KEY_REUSED'\n                ? KEY_REUSED",
+    "to": "              : error.code === 'TENDER_KEY_REUSED_X'\n                ? KEY_REUSED",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "cannot match to the one before"
+  },
+  {
+    "label": "T22 by item puts every line on guest 1",
+    "dir": "apps/pos",
+    "file": "src/order/SplitChooser.tsx",
+    "from": "      const guest = Math.min(guestOf[line.lineId] ?? 0, guests - 1);\n      groups[guest]",
+    "to": "      const guest = 0;\n      groups[guest]",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "by item: each guest"
+  },
+  {
+    "label": "T23 a typed amount of the whole balance makes a plan",
+    "dir": "apps/pos",
+    "file": "src/order/SplitChooser.tsx",
+    "from": "    typedCents > 0 && typedCents < dueCents\n      ? sharesOf(dueCents, { kind: 'AMOUNTS', amounts: [cents(typedCents)] })\n      : null;",
+    "to": "    typedCents > 0 ? [typedCents, dueCents - typedCents] : null;",
+    "test": "test/pay-split.test.tsx",
+    "pattern": "by amount"
+  },
+  {
+    "label": "T24 the hub payment list names another revision",
+    "dir": "packages/database",
+    "file": "src/accounting/tender.ts",
+    "from": "      orderRevision: order.revision,",
+    "to": "      orderRevision: 1,",
+    "test": "test/tender-split.test.ts",
+    "pattern": "the payment sheet is told what is still due"
+  },
+  {
+    "label": "T25 a plain payment from the order screen does not name the balance",
+    "dir": "apps/pos",
+    "file": "src/order/PaySheet.tsx",
+    "from": "        dueCents: balance.dueCents,\n",
+    "to": "",
+    "test": "test/order-entry.test.tsx",
+    "pattern": "a sent order with money owed gets Pay"
+  }
+]

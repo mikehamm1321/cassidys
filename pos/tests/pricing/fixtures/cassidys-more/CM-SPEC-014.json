@@ -1,0 +1,42 @@
+{
+  "id": "CM-SPEC-014",
+  "description": "Personal Italian Delight (§3.5 Combination row)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:specialty", "specialty:included", "base:variant", "tax:half-up"],
+  "notes": [
+    "Italian Delight uses the Combination price row (§3.5 rules): Personal 1099",
+    "Included toppings are part of the price; nothing added",
+    "Tax 9.75%: 1099 × 0.0975 = 107.1525 → 107; total 1206"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_italian_delight",
+        "variantId": "personal"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1099,
+    "taxCents": 107,
+    "totalCents": 1206,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 1099
+      }
+    ]
+  }
+}

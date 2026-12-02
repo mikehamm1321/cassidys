@@ -1,0 +1,41 @@
+{
+  "id": "CM-SPEC-050",
+  "description": "Small Hawaiian = cheese + two toppings (§3.5)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:specialty", "specialty:included", "base:variant", "tax:half-up"],
+  "notes": [
+    "Hawaiian Small 1519 (§3.5 table); check: cheese 1159 + 2 × 180 = 1519",
+    "Tax 9.75%: 1519 × 0.0975 = 148.1025 → 148; total 1667"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_hawaiian",
+        "variantId": "small"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1519,
+    "taxCents": 148,
+    "totalCents": 1667,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 1519
+      }
+    ]
+  }
+}

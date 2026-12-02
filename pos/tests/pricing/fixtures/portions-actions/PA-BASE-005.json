@@ -1,0 +1,37 @@
+{
+  "id": "PA-BASE-005",
+  "description": "Two salads: an explicit free dressing choice and the default dressing",
+  "status": "placeholder",
+  "tags": ["base:variant", "default:group"],
+  "notes": [
+    "salad_garden small 599; dressing_caesar chosen explicitly, dressings are free → 599",
+    "salad_caesar large 999; nothing chosen, default dressing_ranch is free → 999",
+    "599 + 999 = 1598; tax 0 → total 1598"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "g",
+        "itemId": "salad_garden",
+        "variantId": "small",
+        "modifiers": [{ "modifierId": "dressing_caesar" }]
+      },
+      { "lineId": "c", "itemId": "salad_caesar", "variantId": "large" }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1598,
+    "totalCents": 1598,
+    "lines": [
+      { "lineId": "g", "unitCents": 599 },
+      { "lineId": "c", "unitCents": 999 }
+    ]
+  }
+}

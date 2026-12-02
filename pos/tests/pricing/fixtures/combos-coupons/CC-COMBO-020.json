@@ -1,0 +1,44 @@
+{
+  "id": "CC-COMBO-020",
+  "description": "Untagged large cheese + breadsticks + 2-liter: Family Deal would cost more, so nothing is suggested",
+  "status": "placeholder",
+  "tags": ["combo:suggestion"],
+  "notes": [
+    "Large cheese 1599 + breadsticks 599 + 2-liter 349 = 2547",
+    "Family Deal would be 2999 (no upgrade), a saving of 2547 − 2999 = −452 → not a saving → not suggested",
+    "Total 2547; suggestions empty"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "s",
+        "itemId": "breadsticks",
+        "variantId": "regular"
+      },
+      {
+        "lineId": "d",
+        "itemId": "soda_2l",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2547,
+    "totalCents": 2547,
+    "suggestionComboIds": []
+  }
+}

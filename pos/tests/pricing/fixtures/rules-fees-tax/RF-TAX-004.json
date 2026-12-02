@@ -1,0 +1,35 @@
+{
+  "id": "RF-TAX-004",
+  "description": "Tax that rounds down (12.2925 → 12)",
+  "status": "placeholder",
+  "tags": ["tax:round-down"],
+  "notes": ["beverage 8.25%; one can 149", "149 × 8.25% = 12.2925 → 12", "Total 149 + 12 = 161"],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "taxRatesBps": {
+        "beverage": 825
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "c",
+        "itemId": "soda_can",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 149,
+    "taxCents": 12,
+    "totalCents": 161
+  }
+}

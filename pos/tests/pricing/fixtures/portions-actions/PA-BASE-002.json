@@ -1,0 +1,34 @@
+{
+  "id": "PA-BASE-002",
+  "description": "Wings in all three piece counts; default buffalo sauce is free",
+  "status": "placeholder",
+  "tags": ["base:variant", "default:group"],
+  "notes": [
+    "wings variants: six 899, twelve 1599, twentyfour 2899",
+    "wing_sauce group defaults to wing_buffalo (0) when nothing is chosen",
+    "899 + 1599 = 2498; + 2899 = 5397; tax 0 → total 5397"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      { "lineId": "a", "itemId": "wings", "variantId": "six" },
+      { "lineId": "b", "itemId": "wings", "variantId": "twelve" },
+      { "lineId": "c", "itemId": "wings", "variantId": "twentyfour" }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 5397,
+    "totalCents": 5397,
+    "lines": [
+      { "lineId": "a", "unitCents": 899, "extendedCents": 899 },
+      { "lineId": "b", "unitCents": 1599, "extendedCents": 1599 },
+      { "lineId": "c", "unitCents": 2899, "extendedCents": 2899 }
+    ]
+  }
+}

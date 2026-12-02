@@ -1,0 +1,53 @@
+{
+  "id": "HH-ERR-010",
+  "description": "A wing-dip (ranch) inside a pizza half: not an option for a pizza",
+  "status": "placeholder",
+  "tags": ["error:modifier-not-allowed", "error:half-and-half"],
+  "notes": [
+    "RIGHT half has side_ranch, which belongs to the wing extras group, not to any pizza group → MODIFIER_NOT_ALLOWED",
+    "No total is produced"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "side_ranch"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["MODIFIER_NOT_ALLOWED"],
+    "messageIncludes": ["not an option"]
+  }
+}

@@ -1,0 +1,425 @@
+[
+  {
+    "label": "R1 anyone with the staff right renames an owner",
+    "dir": "apps/api",
+    "file": "src/auth/service.ts",
+    "from": "    if (employee.id !== by.employee.id) this.assertOwnerFor(by, employee.roleId);",
+    "to": "",
+    "test": "test/staff-rename-pg.test.ts",
+    "pattern": "only an owner renames an owner"
+  },
+  {
+    "label": "R2 the rename audit loses the old name",
+    "dir": "apps/api",
+    "file": "src/auth/service.ts",
+    "from": "      details: { from: employee.displayName, to: displayName },",
+    "to": "      details: { from: displayName, to: displayName },",
+    "test": "test/staff-rename-pg.test.ts",
+    "pattern": "renames"
+  },
+  {
+    "label": "R3 a rename to the same name is written and audited",
+    "dir": "apps/api",
+    "file": "src/auth/service.ts",
+    "from": "    if (employee.displayName === displayName) return toEmployee(employee);",
+    "to": "",
+    "test": "test/staff-rename-pg.test.ts",
+    "pattern": "renames"
+  },
+  {
+    "label": "R4 a rename is not audited as a rename",
+    "dir": "apps/api",
+    "file": "src/auth/service.ts",
+    "from": "      action: 'STAFF_RENAMED',",
+    "to": "      action: 'STAFF_ROLE_CHANGED',",
+    "test": "test/staff-rename-pg.test.ts",
+    "pattern": "renames"
+  },
+  {
+    "label": "L1 the last owner can be deactivated or demoted",
+    "dir": "apps/api",
+    "file": "src/auth/service.ts",
+    "from": "    if ((await store.countActiveOwners(this.deps.locationId)) <= 1) {",
+    "to": "    if ((await store.countActiveOwners(this.deps.locationId)) < 1) {",
+    "test": "test/staff-last-owner-race-pg.test.ts",
+    "pattern": "exactly one of two owners"
+  },
+  {
+    "label": "L2 demoting skips the last-owner check",
+    "dir": "apps/api",
+    "file": "src/auth/service.ts",
+    "from": "      if (roleId !== 'OWNER') await this.assertNotLastOwner(employee, store);",
+    "to": "",
+    "test": "test/staff-last-owner-race-pg.test.ts",
+    "pattern": "exactly one of two owners"
+  },
+  {
+    "label": "L3 deactivating runs without the owner lock",
+    "dir": "apps/api",
+    "file": "src/auth/service.ts",
+    "from": "    await this.deps.store.withOwnerLock(locationId, async (store) => {\n      const employee = await this.employeeOf(employeeId, store);\n      if (employee.id === by.employee.id) {\n        throw ApiError.conflict('CANNOT_DEACTIVATE_SELF'",
+    "to": "    await ((work) => work(this.deps.store))(async (store) => {\n      const employee = await this.employeeOf(employeeId, store);\n      if (employee.id === by.employee.id) {\n        throw ApiError.conflict('CANNOT_DEACTIVATE_SELF'",
+    "test": "test/staff-last-owner-race-pg.test.ts",
+    "pattern": "exactly one of two owners"
+  },
+  {
+    "label": "Q1 a text is queued without the opt-in",
+    "dir": "apps/api",
+    "file": "src/messages/customer-messages.ts",
+    "from": "    if (!request.optIn) return { outcome: 'SKIPPED', reason: 'NO_OPT_IN' };",
+    "to": "",
+    "test": "test/customer-messages-pg.test.ts",
+    "pattern": "writes nothing without"
+  },
+  {
+    "label": "Q2 a text is queued with no provider",
+    "dir": "apps/api",
+    "file": "src/messages/customer-messages.ts",
+    "from": "    if (this.deps.provider === undefined || this.deps.provider === null)\n      return { outcome: 'SKIPPED', reason: 'NO_PROVIDER' };",
+    "to": "",
+    "test": "test/customer-messages-pg.test.ts",
+    "pattern": "writes nothing without"
+  },
+  {
+    "label": "Q3 a text is queued with the shop's switch off",
+    "dir": "apps/api",
+    "file": "src/messages/customer-messages.ts",
+    "from": "    if (!(await readCustomerMessageSettings(executor, request.locationId)).enabled)",
+    "to": "    if (false)",
+    "test": "test/customer-messages-pg.test.ts",
+    "pattern": "writes nothing without"
+  },
+  {
+    "label": "Q4 a number that is not a US number is not skipped",
+    "dir": "apps/api",
+    "file": "src/messages/customer-messages.ts",
+    "from": "    if (!isUsE164(request.phone)) return { outcome: 'SKIPPED', reason: 'PHONE_NOT_US_E164' };",
+    "to": "",
+    "test": "test/customer-messages-pg.test.ts",
+    "pattern": "writes nothing without"
+  },
+  {
+    "label": "Q5 a repeat enqueue says it queued a new text",
+    "dir": "apps/api",
+    "file": "src/messages/customer-messages.ts",
+    "from": "    return row.created\n      ? { outcome: 'QUEUED', id: row.id }",
+    "to": "    return true\n      ? { outcome: 'QUEUED', id: row.id }",
+    "test": "test/customer-messages-pg.test.ts",
+    "pattern": "two enqueues at once"
+  },
+  {
+    "label": "S1 the sender never expires a late text",
+    "dir": "apps/api",
+    "file": "src/messages/sender.ts",
+    "from": "    pass.expired += await this.o.store.expireDue(this.o.clock.now(), this.lockTimeoutMs);",
+    "to": "",
+    "test": "test/customer-messages-pg.test.ts",
+    "pattern": "expires at 15 minutes"
+  },
+  {
+    "label": "S2 the sender ignores its gate (two hubs both send)",
+    "dir": "apps/api",
+    "file": "src/messages/sender.ts",
+    "from": "    if (this.o.gate !== undefined && !(await this.o.gate())) return pass;",
+    "to": "",
+    "test": "test/online-texts-pg.test.ts",
+    "pattern": "only one hub process sends"
+  },
+  {
+    "label": "S3 a text expires a moment late (at 15 minutes it is still sent)",
+    "dir": "packages/database",
+    "file": "src/messages/store.ts",
+    "from": "      .where('expires_at', '<=', now)",
+    "to": "      .where('expires_at', '<', now)",
+    "test": "test/customer-messages.test.ts",
+    "pattern": "expires a row nobody sent"
+  },
+  {
+    "label": "S4 a text a sender holds right now is expired under it",
+    "dir": "packages/database",
+    "file": "src/messages/store.ts",
+    "from": "      .where('expires_at', '<=', now)\n      .where((eb) =>\n        eb.or([\n          eb('status', '=', 'QUEUED'),\n          eb.and([eb('status', '=', 'SENDING'), eb('locked_at', '<', staleBefore)]),",
+    "to": "      .where('expires_at', '<=', now)\n      .where((eb) =>\n        eb.or([\n          eb('status', '=', 'QUEUED'),\n          eb('status', '=', 'SENDING'),",
+    "test": "test/customer-messages.test.ts",
+    "pattern": "holds right now"
+  },
+  {
+    "label": "T1 card tips may disagree with the daily close",
+    "dir": "packages/domain",
+    "file": "src/reports/tips.ts",
+    "from": "  if (total([totals.cardTipsCents, unassignedCardTipsCents]) !== cents(input.close.tipCents))\n    throw new TipsDisagreeError('CARD_TIPS');",
+    "to": "",
+    "test": "test/tips.test.ts",
+    "pattern": "second answer"
+  },
+  {
+    "label": "T2 payouts may disagree with the daily close",
+    "dir": "packages/domain",
+    "file": "src/reports/tips.ts",
+    "from": "  if (totals.cardTipsPaidCents !== cents(input.close.cardTipsPaidCents))\n    throw new TipsDisagreeError('CARD_TIPS_PAID');",
+    "to": "",
+    "test": "test/tips.test.ts",
+    "pattern": "second answer"
+  },
+  {
+    "label": "T3 tips owed may disagree with the ledger",
+    "dir": "packages/domain",
+    "file": "src/reports/tips.ts",
+    "from": "  if (totals.cardTipsOwedCents !== cents(input.ledgerOwedCents))\n    throw new TipsDisagreeError('CARD_TIPS_OWED');",
+    "to": "",
+    "test": "test/tips.test.ts",
+    "pattern": "second answer"
+  },
+  {
+    "label": "T5 the store hands the check its own payout sum instead of the close's",
+    "dir": "packages/database",
+    "file": "src/reports/tips.ts",
+    "from": "        cardTipsPaidCents: t.register.cardTipsPaidCents,",
+    "to": "        cardTipsPaidCents: payouts.rows.reduce((s, r) => s + amount(r.amount), 0),",
+    "test": "test/tips-report.test.ts",
+    "pattern": "no payout allocations"
+  },
+  {
+    "label": "T6 the store hands the check a ledger balance with the wrong sign",
+    "dir": "packages/database",
+    "file": "src/reports/tips.ts",
+    "from": "      ledgerOwedCents: cents(-Number(ledger.balance)),",
+    "to": "      ledgerOwedCents: cents(Number(ledger.balance)),",
+    "test": "test/tips-report.test.ts",
+    "pattern": "reports card tips"
+  },
+  {
+    "label": "X1 a text goes out for an answer the service no longer wanted",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "      if (taken === 'OK' && text !== null) await this.text(order, text);",
+    "to": "      if (text !== null) await this.text(order, text);",
+    "test": "test/online-intake.test.ts",
+    "pattern": "no longer wants"
+  },
+  {
+    "label": "X2 every web customer counts as opted in",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "        optIn: order.request.textOptIn === true,",
+    "to": "        optIn: true,",
+    "test": "test/online-intake.test.ts",
+    "pattern": "did not ask"
+  },
+  {
+    "label": "X3 a switch that cannot be read counts as on",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "      return (await this.options.texts?.available()) === true;\n    } catch {\n      return false;",
+    "to": "      return (await this.options.texts?.available()) === true;\n    } catch {\n      return true;",
+    "test": "test/online-intake.test.ts",
+    "pattern": "every heartbeat says"
+  },
+  {
+    "label": "X4 a text that cannot be queued fails the order's pass",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "      this.options.onError?.(new Error('an order text could not be queued'), order.id);",
+    "to": "      throw new Error('queue');",
+    "test": "test/online-intake.test.ts",
+    "pattern": "never fails the intake"
+  },
+  {
+    "label": "X5 the queue's own error (it can hold the number) is passed to the log",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "    } catch {\n      // Our own words only: the queue's error may hold the number (a database's detail line).\n      this.options.onError?.(new Error('an order text could not be queued'), order.id);",
+    "to": "    } catch (error) {\n      this.options.onError?.(error, order.id);",
+    "test": "test/online-intake.test.ts",
+    "pattern": "never fails the intake"
+  },
+  {
+    "label": "X6 a paid order is told to pay",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "        paid: hub.paymentStatus === 'PAID',",
+    "to": "        paid: false,",
+    "test": "test/online-intake.test.ts",
+    "pattern": "already paid"
+  },
+  {
+    "label": "X7 the text says the time asked for, not the time the hub holds",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "      const readyAt = hub.fulfillment.scheduledAt;",
+    "to": "      const readyAt = order.request.fulfillment.scheduledAt;",
+    "test": "test/online-intake.test.ts",
+    "pattern": "order for later is texted"
+  },
+  {
+    "label": "X8 someone else's order id is texted about",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "      await answer({ outcome: 'REFUSED', reason: REFUSED.NOT_TAKEN }, null);\n      return;\n    }\n    if (hub === undefined) {",
+    "to": "      await answer({ outcome: 'REFUSED', reason: REFUSED.NOT_TAKEN });\n      return;\n    }\n    if (hub === undefined) {",
+    "test": "test/online-intake.test.ts",
+    "pattern": "belongs to someone else at the hub is never texted"
+  },
+  {
+    "label": "X9 a delivery is texted as a pickup",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "      const delivery = hub.fulfillment.type === 'DELIVERY';",
+    "to": "      const delivery = false;",
+    "test": "test/online-intake.test.ts",
+    "pattern": "texted as a delivery"
+  },
+  {
+    "label": "P1 a production hub gets the provider it is handed",
+    "dir": "apps/api",
+    "file": "src/messages/provider.ts",
+    "from": "  if (config.NODE_ENV === 'production') return null;",
+    "to": "",
+    "test": "test/customer-message-provider.test.ts",
+    "pattern": "production hub has no provider"
+  },
+  {
+    "label": "P2 a production hub starts with the fake provider configured",
+    "dir": "apps/api",
+    "file": "src/config.ts",
+    "from": "  if (env.NODE_ENV === 'production' && env.CUSTOMER_MESSAGES_PROVIDER !== 'none')",
+    "to": "  if (false)",
+    "test": "test/customer-message-provider.test.ts",
+    "pattern": "refuses to start"
+  },
+  {
+    "label": "P3 the fake provider is on without being asked for",
+    "dir": "apps/api",
+    "file": "src/messages/provider.ts",
+    "from": "  return config.CUSTOMER_MESSAGES_PROVIDER === 'fake' ? new FakeMessageProvider() : null;",
+    "to": "  return new FakeMessageProvider();",
+    "test": "test/customer-message-provider.test.ts",
+    "pattern": "none unless asked"
+  },
+  {
+    "label": "H1 the hub says it can text with the shop's switch off",
+    "dir": "apps/api",
+    "file": "src/app.ts",
+    "from": "          shop() !== null && (await readCustomerMessageSettings(db, app.locationId)).enabled,",
+    "to": "          shop() !== null,",
+    "test": "test/online-texts-pg.test.ts",
+    "pattern": "heartbeat says texts are on only"
+  },
+  {
+    "label": "H2 an older hub keeps sending after a newer one took over",
+    "dir": "apps/api",
+    "file": "src/app.ts",
+    "from": "          holds = await lease.holds().catch(() => false);",
+    "to": "          holds = true;",
+    "test": "test/online-texts-pg.test.ts",
+    "pattern": "only one hub process sends"
+  },
+  {
+    "label": "V1 the website offers texts while the shop is paused",
+    "dir": "packages/ordering",
+    "file": "src/app.ts",
+    "from": "      texts: beat.accepting && beat.texts,",
+    "to": "      texts: beat.texts,",
+    "test": "test/online-orders.test.ts",
+    "pattern": "offers texts only while"
+  },
+  {
+    "label": "V2 the service keeps a yes the shop cannot honour",
+    "dir": "packages/ordering",
+    "file": "src/app.ts",
+    "from": "      texts && textOptIn !== undefined ? { ...rest, textOptIn } : rest;",
+    "to": "      textOptIn !== undefined ? { ...rest, textOptIn } : rest;",
+    "test": "test/online-orders.test.ts",
+    "pattern": "cannot honour"
+  },
+  {
+    "label": "V3 a hub that never mentions texts counts as able to text",
+    "dir": "packages/ordering",
+    "file": "src/app.ts",
+    "from": "    texts: z.boolean().default(false),",
+    "to": "    texts: z.boolean().default(true),",
+    "test": "test/online-orders.test.ts",
+    "pattern": "offers texts only while"
+  },
+  {
+    "label": "F1 the box is ticked for the customer",
+    "dir": "apps/ordering",
+    "file": "src/App.tsx",
+    "from": "  const [textMe, setTextMe] = useState(pending?.checkout.textOptIn === true);",
+    "to": "  const [textMe, setTextMe] = useState(true);",
+    "test": "test/app.test.tsx",
+    "pattern": "own choice"
+  },
+  {
+    "label": "F2 the box is offered while the shop cannot text",
+    "dir": "apps/ordering",
+    "file": "src/App.tsx",
+    "from": "        {(texts || (locked && textMe)) && (",
+    "to": "        {(true || (locked && textMe)) && (",
+    "test": "test/app.test.tsx",
+    "pattern": "is not offered"
+  },
+  {
+    "label": "F3 a kept press with an unreadable choice is sent anyway",
+    "dir": "apps/ordering",
+    "file": "src/App.tsx",
+    "from": "  if (c['textOptIn'] !== undefined && c['textOptIn'] !== true) return null;",
+    "to": "",
+    "test": "test/app.test.tsx",
+    "pattern": "choice cannot be read"
+  },
+  {
+    "label": "F4 the kept press forgets the tick",
+    "dir": "apps/ordering",
+    "file": "src/App.tsx",
+    "from": "      ...(c['textOptIn'] === true ? { textOptIn: true as const } : {}),",
+    "to": "",
+    "test": "test/app.test.tsx",
+    "pattern": "part of the press: locked, and sent again unchanged after a reload"
+  },
+  {
+    "label": "F5 a tick is sent although the shop stopped offering texts",
+    "dir": "apps/ordering",
+    "file": "src/App.tsx",
+    "from": "          ...(texts && textMe ? { textOptIn: true as const } : {}),",
+    "to": "          ...(textMe ? { textOptIn: true as const } : {}),",
+    "test": "test/app.test.tsx",
+    "pattern": "stops offering texts"
+  },
+  {
+    "label": "H3 the hub never starts its sender",
+    "dir": "apps/api",
+    "file": "src/app.ts",
+    "from": "      if (deps.messages?.loop !== false) void orderTexts.sender.start();",
+    "to": "",
+    "test": "test/online-texts-pg.test.ts",
+    "pattern": "sends on its own"
+  },
+  {
+    "label": "H4 a closed hub keeps sending",
+    "dir": "apps/api",
+    "file": "src/app.ts",
+    "from": "      await orderTexts.sender.stop();",
+    "to": "",
+    "test": "test/online-texts-pg.test.ts",
+    "pattern": "sends on its own"
+  },
+  {
+    "label": "C1 the hub tells a service from before texts that it cannot text",
+    "dir": "apps/api",
+    "file": "src/online/client.ts",
+    "from": "texts ? { ...rest, texts } : rest",
+    "to": "body",
+    "test": "test/online-contract.test.ts",
+    "pattern": "says it can text only when it can"
+  },
+  {
+    "label": "C2 the hosted store forgets whether the shop can text",
+    "dir": "apps/cloud-api",
+    "file": "src/pg-store.ts",
+    "from": "           texts = EXCLUDED.texts\n",
+    "to": "           texts = ordering_heartbeat.texts\n",
+    "test": "test/pg-store.test.ts",
+    "pattern": "newest heartbeat"
+  }
+]

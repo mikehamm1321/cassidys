@@ -1,0 +1,440 @@
+/* The Reports chart kit (charts.tsx): the shop's maroon for the chosen dates, a warm grey for
+   the dates before, thin marks rounded at the data end, faint lines, figures on hover. All
+   colours are tokens (tokens.css), so every report shares one palette. A hover tip opens
+   toward the chart's middle (`rc-tip-end` on the right half), so it never widens the page. */
+.rc-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.rc-note {
+  margin: calc(-1 * var(--s-1)) 0 var(--s-4);
+  max-width: 75ch;
+  font-size: var(--text-md);
+}
+
+/* ---- Comparison chips: arrow, figure and (for screen readers) the word ---- */
+.rc-delta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s-1);
+  padding: 2px var(--s-2);
+  border-radius: var(--r-pill);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-label);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rc-delta-good {
+  background: var(--chart-good-bg);
+  color: var(--chart-good);
+}
+.rc-delta-bad {
+  background: var(--chart-bad-bg);
+  color: var(--chart-bad);
+}
+.rc-delta-flat {
+  background: var(--pressed);
+  color: var(--ink-2);
+}
+.reports-figure dd.rc-stat-foot {
+  margin-top: var(--s-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-body);
+  line-height: 1.6;
+  letter-spacing: 0;
+  color: var(--ink-3);
+  overflow-wrap: normal;
+}
+.reports-figure dd.rc-stat-foot .muted {
+  color: var(--ink-3);
+}
+
+/* ---- Columns ---- */
+.rc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 var(--s-2);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+.rc-key {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  margin-left: 10px;
+}
+.rc-key:first-child {
+  margin-left: 0;
+}
+.rc-key-now {
+  background: var(--chart-now);
+}
+.rc-key-before {
+  background: var(--chart-before);
+}
+/* The plot: the y-axis values at the left, then the columns on their faint lines. The axis and
+   the columns have the same top, bottom and padding, so a value sits level with its line. */
+.rc-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s-1);
+}
+.rc-axis {
+  margin: var(--s-1) 0 6px;
+  padding: var(--s-2) 0 26px;
+  border-bottom: 1px solid transparent;
+  min-width: 2.5em;
+}
+.rc-axis-inner {
+  position: relative;
+  height: 100%;
+}
+.rc-axis-tick {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+  font-size: var(--text-xs);
+  line-height: 1;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rc-columns {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  margin: var(--s-1) 0 6px;
+  padding: var(--s-2) var(--s-1) 26px;
+  border-bottom: 1px solid var(--line);
+}
+.rc-columns:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.rc-grid {
+  position: absolute;
+  top: var(--s-2);
+  bottom: 26px;
+  left: var(--s-1);
+  right: var(--s-1);
+  pointer-events: none;
+}
+.rc-grid-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--chart-grid);
+}
+.rc-column {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 6px;
+  max-width: 64px;
+  margin: 0 auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+}
+.rc-column-now,
+.rc-column-before {
+  display: block;
+  flex: 0 1 46%;
+  min-height: 1px;
+  border-radius: 3px 3px 0 0;
+}
+.rc-column-now {
+  background: var(--chart-now);
+}
+.rc-column-before {
+  background: var(--chart-before);
+}
+.rc-column:hover .rc-column-now,
+.rc-column[data-active='true'] .rc-column-now {
+  background: var(--chart-now-hover);
+}
+.rc-column-label {
+  position: absolute;
+  bottom: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.rc-column::after,
+.rc-heat td[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  background: var(--tip-bg);
+  color: var(--tip-ink);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 3;
+}
+.rc-column.rc-tip-end::after,
+.rc-heat td.rc-tip-end[data-tip]::after {
+  left: auto;
+  right: 0;
+}
+.rc-column:hover::after,
+.rc-column[data-active='true']::after,
+.rc-heat td[data-tip]:hover::after,
+.rc-heat td[data-active='true']::after {
+  opacity: 1;
+}
+
+/* ---- Rankings ---- */
+.rc-rank {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.rc-rank-row {
+  display: grid;
+  grid-template-columns: minmax(96px, 200px) minmax(48px, 1fr) minmax(88px, auto);
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 40px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: var(--text-table);
+}
+.rc-rank-row:last-child {
+  border-bottom: 0;
+}
+.rc-rank-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rc-rank-track {
+  display: block;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--chart-track);
+}
+.rc-rank-bar {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 0 3px 3px 0;
+  background: var(--chart-now);
+}
+.rc-rank-text {
+  text-align: right;
+  font-weight: var(--weight-label);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rc-rank-text small {
+  font-weight: var(--weight-body);
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+
+/* ---- Busy times: fits its panel; the hours wrap under each other when columns are narrow ---- */
+.rc-heat-wrap {
+  max-width: 100%;
+}
+.rc-heat {
+  border-collapse: separate;
+  border-spacing: 2px;
+  width: 100%;
+  table-layout: fixed;
+}
+.rc-heat thead td:first-child {
+  width: 40px;
+}
+.rc-heat th {
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-label);
+  line-height: 1.1;
+  color: var(--ink-3);
+}
+.rc-heat thead th {
+  padding: 0 0 var(--s-1);
+  text-align: center;
+  vertical-align: bottom;
+  overflow-wrap: anywhere;
+}
+.rc-heat tbody th {
+  font-size: var(--text-xs);
+  text-align: left;
+  white-space: nowrap;
+}
+.rc-heat td {
+  position: relative;
+  height: 28px;
+  border-radius: 3px;
+  background: var(--chart-track);
+}
+.rc-heat thead td {
+  background: transparent;
+}
+.rc-heat td[data-active='true'] {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.rc-heat-wrap:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+/* A cell's order count: for paper only (print.css shows it), where a colour cannot. */
+.rc-heat-figure {
+  display: none;
+}
+
+/* ---- The (i) beside a heading: tap, press or hover to read what a figure means ---- */
+.rc-info {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  margin-left: var(--s-1);
+  font-weight: var(--weight-body);
+}
+.rc-info-btn {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.rc-info-btn::before {
+  content: '\24D8' / '';
+  font-size: 1.0625rem;
+  line-height: 24px;
+}
+/* The touch target is 44 px, the glyph stays small. */
+.rc-info-btn::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+}
+.rc-info-btn:hover,
+.rc-info-btn[aria-expanded='true'] {
+  color: var(--accent);
+}
+.rc-info-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+.rc-info-pop {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 6px);
+  left: -8px;
+  width: max-content;
+  max-width: min(320px, 70vw);
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--tip-bg);
+  color: var(--tip-ink);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-body);
+  line-height: 1.45;
+  letter-spacing: 0;
+  text-align: left;
+  white-space: normal;
+}
+
+/* Two panels side by side where there is room: 500 px each, so a five-column table (sales by
+   channel) fits without scrolling; at 1280 wide they stack, from about 1350 they pair. */
+.rc-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(500px, 100%), 1fr));
+  gap: var(--s-4);
+}
+.rc-pair > .reports-section {
+  min-width: 0;
+}
+
+/* w53: a report's headline figures against the days before, one line under the figures. */
+.rc-compared {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-5);
+  margin: 0 0 var(--s-4);
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-md);
+}
+
+/* RPT-UI2: labor against sales by hour. The labor % cell carries a bar with the target as a
+   tick; "Above target" is always written out, the bar's fill is never the only cue. */
+.lh-bar {
+  position: relative;
+  display: inline-block;
+  width: 72px;
+  height: 8px;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-radius: 3px;
+  background: var(--chart-before);
+}
+.lh-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: var(--chart-now);
+}
+.lh-target {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: currentColor;
+}
+.lh-above {
+  font-weight: var(--weight-strong, 600);
+}
+.lh-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  margin: 0 0 var(--s-3);
+}
+.lh-status {
+  margin: 0 0 var(--s-2);
+}
+.lh-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+  margin: 0 0 var(--s-3);
+}
+
+/* The hour or quarter hour at the start of a labor row stays on one line (screen check,
+   2026-11-29: "4 AM–5 AM" broke over four lines at 1024 wide). */
+.reports-table tbody td:first-child,
+.reports-table tbody th[scope='row']:first-child {
+  white-space: nowrap;
+}

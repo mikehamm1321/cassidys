@@ -1,0 +1,36 @@
+{
+  "id": "SP-EXTRA-006",
+  "description": "Small Garden Veggie, double mushroom, with DOUBLE configured to count as three toppings",
+  "status": "placeholder",
+  "tags": ["specialty:extra-included", "action:counting-policy", "action:double"],
+  "notes": [
+    "Policy override: doubleCountsAsToppings = 3",
+    "Garden Veggie small base 1399 (mushroom included)",
+    "DOUBLE mushroom: included → (3 − 1) = 2 portions × tier A small 125 = 250",
+    "toppingCount: 2 portions beyond the recipe → 2",
+    "Subtotal 1399 + 250 = 1649; placeholder tax 0 → total 1649"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "doubleCountsAsToppings": 3 } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_veggie",
+        "variantId": "small",
+        "modifiers": [{ "modifierId": "mushroom", "action": "DOUBLE" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1649,
+    "taxCents": 0,
+    "totalCents": 1649,
+    "lines": [{ "lineId": "a", "unitCents": 1649, "toppingCount": 2 }]
+  }
+}

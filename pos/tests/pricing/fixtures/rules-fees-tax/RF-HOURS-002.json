@@ -1,0 +1,33 @@
+{
+  "id": "RF-HOURS-002",
+  "description": "Order at exactly closing time (Monday 22:00) is refused: close is exclusive",
+  "status": "placeholder",
+  "tags": ["hours:closed", "hours:boundary-close"],
+  "notes": [
+    "2026-11-09T22:00-08:00 is Monday 22:00 PST",
+    "Open range is [11:00, 22:00); 22:00 is not inside → STORE_CLOSED",
+    "Channel WEB since Q-27 (owner, 2026-11-23): opening hours refuse the website and the phone agent only; the counter is never blocked (RF-HOURS-018 to 020)"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-09T22:00:00-08:00",
+    "channel": "WEB",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["STORE_CLOSED"],
+    "messageIncludes": ["The store is open 11:00–22:00; it is 22:00 now"]
+  }
+}

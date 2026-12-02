@@ -1,0 +1,7 @@
+category_id,name,sort_order,kitchen_station,active
+pizzas,Build Your Own Pizza,1,Make line,Y
+specialty_pizzas,Specialty Pizzas,2,Make line,Y
+sides,Wings & Sides,3,Fryer,Y
+salads,Salads,4,Cold station,Y
+drinks,Drinks,5,Counter (no kitchen ticket),Y
+merchandise,T-Shirts & Merch,6,Counter (no kitchen ticket),Y

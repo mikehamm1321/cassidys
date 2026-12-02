@@ -1,0 +1,33 @@
+{
+  "id": "CM-SAND-001",
+  "description": "Pastrami Sandwich with no side and no cheese chosen: refused, the cashier must ask (owner, 2026-11-09)",
+  "status": "verified",
+  "verifiedBy": "owner chat 2026-11-09 (forced sandwich side and cheese)",
+  "verifiedOn": "2026-11-09",
+  "tags": ["cassidys:sandwich", "error:required"],
+  "notes": [
+    "Owner, 2026-11-09: chips or side salad and American, Swiss or no cheese are forced choices (no default); the price is unchanged",
+    "Was: no side meant chips by default (2026-11-07); the owner made the side a forced choice"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "s",
+        "itemId": "sandwich_pastrami",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["REQUIRED_GROUP_MISSING", "REQUIRED_GROUP_MISSING"]
+  }
+}

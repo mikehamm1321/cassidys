@@ -1,0 +1,39 @@
+{
+  "id": "CORE-ACTION-004",
+  "description": "SUBSTITUTE for a topping that is not in the specialty recipe",
+  "status": "placeholder",
+  "tags": ["error:invalid-action", "specialty:substitute-free"],
+  "notes": [
+    "Hawaiian recipe is ham, pineapple, bacon; pepperoni is not in it",
+    "SUBSTITUTE mushroom replacing pepperoni → INVALID_ACTION"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_hawaiian",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "mushroom",
+            "action": "SUBSTITUTE",
+            "replacesModifierId": "pepperoni"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["INVALID_ACTION"],
+    "messageIncludes": ["Pepperoni is not part of Hawaiian, so it cannot be substituted"]
+  }
+}

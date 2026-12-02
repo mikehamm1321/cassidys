@@ -1,0 +1,50 @@
+{
+  "id": "LS-PIZZA-002",
+  "description": "Lunch special: Personal pizza and soda with a second topping: the second one is charged at the menu price",
+  "status": "placeholder",
+  "tags": ["cassidys:lunch", "combo:coverage", "combo:extra-topping", "tax:half-up"],
+  "notes": [
+    "Pizza: Personal cheese 719 + pepperoni 95 + mushroom 95 = 909; the slot includes 1 topping: covered 719 + 95 = 814, the second 95 stays charged",
+    "Soda: 16 oz bottle 269 (Coke), covered 269",
+    "Covered 814 + 269 = 1083; special 899; saving 184, split by covered amounts as in LS-PIZZA-001: pizza 138, soda 46",
+    "Taxable: pizza 909 - 138 = 771; soda 269 - 46 = 223",
+    "Tax: food 771 x 0.0975 = 75.1725 -> 75; beverage 223 x 0.0975 = 21.7425 -> 22; tax 97",
+    "Subtotal 909 + 269 = 1178; total 1178 - 184 + 97 = 1091 (899 + the extra topping 95 = 994, plus 97 tax)"
+  ],
+  "menu": { "kind": "cassidys" },
+  "context": {
+    "at": "2026-11-17T12:15:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "pizza_cheese",
+        "variantId": "personal",
+        "modifiers": [{ "modifierId": "pepperoni" }, { "modifierId": "mushroom" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "pizza" }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "soda_16oz",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "coke" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "soda" }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1178,
+    "discountCents": 184,
+    "taxCents": 97,
+    "totalCents": 1091,
+    "lines": [
+      { "lineId": "l1", "unitCents": 909, "discountCents": 138, "taxableCents": 771 },
+      { "lineId": "l2", "unitCents": 269, "discountCents": 46, "taxableCents": 223 }
+    ],
+    "adjustments": [{ "id": "combo:lunch_pizza_soda:1", "cents": -184 }]
+  }
+}

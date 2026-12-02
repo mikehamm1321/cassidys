@@ -1,0 +1,74 @@
+[
+  {
+    "label": "D1 a 20% coupon needs no manager at the hub",
+    "dir": "apps/api",
+    "file": "src/orders/service.ts",
+    "from": "        codes.some((code) => couponOverLimit(code, menu.document)));",
+    "to": "        false);",
+    "test": "test/orders-coupons-pg.test.ts",
+    "pattern": "asks a manager for 15% and 20%"
+  },
+  {
+    "label": "D2 a new order created with a 20% coupon needs no manager",
+    "dir": "apps/api",
+    "file": "src/orders/service.ts",
+    "from": "        request.cart.couponCodes.some((code) => couponOverLimit(code, menu.document)))",
+    "to": "        false)",
+    "test": "test/orders-coupons-pg.test.ts",
+    "pattern": "comes with a new order"
+  },
+  {
+    "label": "D3 the 10% discount asks for a manager too",
+    "dir": "apps/api",
+    "file": "src/orders/service.ts",
+    "from": "(coupon.percentBps ?? 0) > menu.policies.managerDiscountThreshold.percentBps",
+    "to": "(coupon.percentBps ?? 0) >= menu.policies.managerDiscountThreshold.percentBps",
+    "test": "test/orders-coupons-pg.test.ts",
+    "pattern": "without a manager"
+  },
+  {
+    "label": "D4 a staff discount rides on top of a coupon",
+    "dir": "packages/pricing",
+    "file": "src/engine/coupons.ts",
+    "from": "if (manual !== undefined && sole !== undefined) {",
+    "to": "if (manual !== undefined && sole !== undefined && false) {",
+    "test": "test/coupons-no-stacking.test.ts",
+    "pattern": "staff manual discount on top"
+  },
+  {
+    "label": "D5 two coupons on one order",
+    "dir": "packages/pricing",
+    "file": "src/engine/coupons.ts",
+    "from": "        exclusive ||\n        policy === 'NONE' ||",
+    "to": "        policy === 'NONE' ||",
+    "test": "test/coupons-no-stacking.test.ts",
+    "pattern": "refuses a second code"
+  },
+  {
+    "label": "D6 $3 off comes off the cheapest XL pizza instead of the dearest",
+    "dir": "packages/pricing",
+    "file": "src/engine/coupons.ts",
+    "from": "const dearest = eligible.flatMap(units).sort(dearestFirst)[0];",
+    "to": "const dearest = eligible.flatMap(units).sort(dearestFirst).at(-1);",
+    "test": "test/coupons-no-stacking.test.ts",
+    "pattern": "dearest qualifying pizza"
+  },
+  {
+    "label": "D7 the 20% tile stays live while the hub is away",
+    "dir": "apps/pos",
+    "file": "src/order/discount/discountTiles.ts",
+    "from": "const managerOff = order.queued > 0 || opts.hubAway === true;",
+    "to": "const managerOff = order.queued > 0;",
+    "test": "test/discounts.test.tsx",
+    "pattern": "hub is away"
+  },
+  {
+    "label": "D8 the menu update changes a coupon amount the owner set",
+    "dir": "packages/database",
+    "file": "src/menu/menu-update.ts",
+    "from": "    if (wanted.exclusive !== undefined) coupon.exclusive = wanted.exclusive;",
+    "to": "    if (wanted.exclusive !== undefined) coupon.exclusive = wanted.exclusive;\n    if (wanted.amountCents !== undefined) coupon.amountCents = wanted.amountCents;",
+    "test": "test/menu-update.test.ts",
+    "pattern": "no-stacking rule fields"
+  }
+]

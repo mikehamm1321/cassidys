@@ -1,0 +1,38 @@
+{
+  "id": "SP-SUBDIFF-004",
+  "description": "Medium BBQ Chicken, mushroom instead of chicken under CHARGE_DIFFERENCE: swapping down is still free, never a refund",
+  "status": "placeholder",
+  "tags": ["specialty:substitute-higher-difference", "specialty:substitute-free"],
+  "notes": [
+    "Policy override: substitutionHigherTier = CHARGE_DIFFERENCE (equal-or-lower stays at the default FREE)",
+    "BBQ Chicken medium base 1899 (chicken included, tier B)",
+    "SUBSTITUTE mushroom (tier A) for chicken (tier B): lower tier → the higher-tier policy does not apply; FREE → 0 (no negative difference is paid out)",
+    "toppingCount 0",
+    "Subtotal 1899; placeholder tax 0 → total 1899"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "substitutionHigherTier": "CHARGE_DIFFERENCE" } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_bbq_chicken",
+        "variantId": "medium",
+        "modifiers": [
+          { "modifierId": "mushroom", "action": "SUBSTITUTE", "replacesModifierId": "chicken" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1899,
+    "taxCents": 0,
+    "totalCents": 1899,
+    "lines": [{ "lineId": "a", "unitCents": 1899, "toppingCount": 0 }]
+  }
+}

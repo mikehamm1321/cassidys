@@ -1,0 +1,49 @@
+{
+  "id": "RF-HOURS-009",
+  "description": "Overnight hours before midnight: Friday 23:45 is open",
+  "status": "placeholder",
+  "tags": ["hours:overnight"],
+  "notes": [
+    "Hours patched to FRI/SAT 11:00–02:00",
+    "2026-11-13T23:45-08:00 is Friday 23:45 PST; 23:45 ≥ 11:00 in a range that wraps past midnight → open",
+    "Large cheese 1599 → total 1599"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "hours": {
+        "FRI": [
+          {
+            "open": "11:00",
+            "close": "02:00"
+          }
+        ],
+        "SAT": [
+          {
+            "open": "11:00",
+            "close": "02:00"
+          }
+        ]
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-13T23:45:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "totalCents": 1599
+  }
+}

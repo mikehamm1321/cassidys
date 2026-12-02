@@ -1,0 +1,57 @@
+{
+  "id": "CM-RANCH-012",
+  "description": "Pickup with a pizza and 10 wings: 3 free ranch, as before (§5 example)",
+  "status": "placeholder",
+  "tags": [
+    "complimentary:order-type",
+    "complimentary:order",
+    "complimentary:per-unit",
+    "tax:half-up"
+  ],
+  "notes": [
+    "1 for the pizza + 2 for the order of 10 wings = 3 (delivered it is 2: CM-RANCH-007)",
+    "Subtotal: Large cheese 2189 + 10 wings 1699 = 3888",
+    "Tax 9.75%: 3888 × 0.0975 = 379.0800 → 379; total 4267",
+    "By line: 1 on p (the order's one, the pizza line); 2 on w (10 wings)"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-23T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "w",
+        "itemId": "wings_10",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3888,
+    "feeCents": 0,
+    "taxCents": 379,
+    "totalCents": 4267,
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 3,
+        "declined": false,
+        "sources": [
+          { "lineId": "p", "quantity": 1 },
+          { "lineId": "w", "quantity": 2 }
+        ]
+      }
+    ]
+  }
+}

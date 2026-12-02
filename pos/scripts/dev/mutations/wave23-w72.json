@@ -1,0 +1,92 @@
+[
+  {
+    "label": "B1 the manager's Start says the food is in the bag without asking",
+    "dir": "apps/pos",
+    "file": "src/dispatch/Assignments.tsx",
+    "from": "                runId: crypto.randomUUID(),\n                foodInHand: false,",
+    "to": "                runId: crypto.randomUUID(),\n                foodInHand: true,",
+    "test": "test/dispatch-assignments.test.tsx",
+    "pattern": "without the food question"
+  },
+  {
+    "label": "B2 a stop not marked ready starts without the question",
+    "dir": "apps/pos",
+    "file": "src/dispatch/Assignments.tsx",
+    "from": "              if (run.stops.some((s) => !s.ready)) {",
+    "to": "              if (run.stops.some((s) => !s.ready) && false) {",
+    "test": "test/dispatch-assignments.test.tsx",
+    "pattern": "asks whether the food"
+  },
+  {
+    "label": "B3 moving a stop offers the run it is already on",
+    "dir": "apps/pos",
+    "file": "src/dispatch/Assignments.tsx",
+    "from": "inLine.filter((d) => d.shiftId !== chooser.fromShiftId)",
+    "to": "inLine",
+    "test": "test/dispatch-assignments.test.tsx",
+    "pattern": "only the other drivers"
+  },
+  {
+    "label": "B4 a full run can be given a fourth order",
+    "dir": "apps/pos",
+    "file": "src/dispatch/Assignments.tsx",
+    "from": "                  disabled={blocked || stops >= MAX_STOPS}",
+    "to": "                  disabled={blocked}",
+    "test": "test/dispatch-assignments.test.tsx",
+    "pattern": "only the other drivers"
+  },
+  {
+    "label": "B5 reorder sends the run without its version",
+    "dir": "apps/pos",
+    "file": "src/dispatch/Assignments.tsx",
+    "from": "        expectedVersion: run.version,\n        orderIds: next,",
+    "to": "        expectedVersion: 1,\n        orderIds: next,",
+    "test": "test/dispatch-assignments.test.tsx",
+    "pattern": "each action sends exactly"
+  },
+  {
+    "label": "B6 a retry after a lost reply uses a new key",
+    "dir": "apps/pos",
+    "file": "src/dispatch/Assignments.tsx",
+    "from": "                void deliver(retry);",
+    "to": "                void deliver({ ...retry, key: crypto.randomUUID() });",
+    "test": "test/dispatch-assignments.test.tsx",
+    "pattern": "same key"
+  },
+  {
+    "label": "B7 buttons stay live while a command is in flight",
+    "dir": "apps/pos",
+    "file": "src/dispatch/Assignments.tsx",
+    "from": "  const blocked = disabled || sending || view.kind !== 'ok';",
+    "to": "  const blocked = disabled || view.kind !== 'ok';",
+    "test": "test/dispatch-assignments.test.tsx",
+    "pattern": "in flight"
+  },
+  {
+    "label": "B8 the panel keeps customer addresses after the board is purged",
+    "dir": "apps/pos",
+    "file": "src/dispatch/Assignments.tsx",
+    "from": "      setView({ kind: 'none' });\n      setChooser(undefined);",
+    "to": "      setChooser(undefined);",
+    "test": "test/dispatch-assignments.test.tsx",
+    "pattern": "board read is denied"
+  },
+  {
+    "label": "B9 a held order cannot be released",
+    "dir": "apps/pos",
+    "file": "src/dispatch/Assignments.tsx",
+    "from": "                      press({ type: 'RELEASE', orderId: item.order.id });",
+    "to": "                      press({ type: 'HOLD', orderId: item.order.id });",
+    "test": "test/dispatch-assignments.test.tsx",
+    "pattern": "each action sends exactly"
+  },
+  {
+    "label": "B10 a hub that is off shows an empty panel instead of the quiet line",
+    "dir": "apps/pos",
+    "file": "src/dispatch/Assignments.tsx",
+    "from": "            : response.status === 'OFF'\n              ? { kind: 'off' }",
+    "to": "            : response.status === 'OFF'\n              ? { kind: 'none' }",
+    "test": "test/dispatch-assignments.test.tsx",
+    "pattern": "quiet states"
+  }
+]

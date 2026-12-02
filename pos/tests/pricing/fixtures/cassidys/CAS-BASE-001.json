@@ -1,0 +1,39 @@
+{
+  "id": "CAS-BASE-001",
+  "description": "Personal cheese pizza (§3.2)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:base", "base:variant", "tax:half-up"],
+  "notes": ["Personal cheese 719 (§3.2)", "Tax 9.75%: 719 × 0.0975 = 70.1025 → 70; total 789"],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "personal"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 719,
+    "taxCents": 70,
+    "totalCents": 789,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 719,
+        "toppingCount": 0
+      }
+    ]
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "id": "RF-HOURS-007",
+  "description": "Saturday at exactly 23:30 is refused",
+  "status": "placeholder",
+  "tags": ["hours:closed", "hours:boundary-close"],
+  "notes": [
+    "2026-11-07T23:30-08:00 is Saturday 23:30 PST; range [11:00, 23:30) excludes 23:30 → STORE_CLOSED",
+    "Channel WEB since Q-27 (owner, 2026-11-23): opening hours refuse the website and the phone agent only; the counter is never blocked (RF-HOURS-018 to 020)"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T23:30:00-08:00",
+    "channel": "WEB",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["STORE_CLOSED"],
+    "messageIncludes": ["The store is open 11:00–23:30; it is 23:30 now"]
+  }
+}

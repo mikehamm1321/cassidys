@@ -1,0 +1,50 @@
+{
+  "id": "CM-COUPON-001",
+  "description": "LG2OFF: $2.00 off one Large pizza (§12)",
+  "status": "placeholder",
+  "tags": ["cassidys:coupon", "coupon:fixed", "coupon:size-selector", "tax:half-up"],
+  "notes": [
+    "PLACEHOLDER: coupon conditions (per pizza vs per order, stacking) are TO CONFIRM (§12, Q-05); this pins the engine's current reading.",
+    "Large cheese 2189; LG2OFF is FIXED 200 on Large pizzas → discount 200; taxable 2189 − 200 = 1989",
+    "Tax 9.75% on the post-discount taxable: 1989 × 0.0975 = 193.9275 → 194; total 1989 + 194 = 2183"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ],
+    "couponCodes": ["LG2OFF"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2189,
+    "discountCents": 200,
+    "taxCents": 194,
+    "totalCents": 2183,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 2189,
+        "discountCents": 200,
+        "taxableCents": 1989
+      }
+    ],
+    "adjustments": [
+      {
+        "code": "LG2OFF",
+        "cents": -200
+      }
+    ]
+  }
+}

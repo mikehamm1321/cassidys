@@ -1,0 +1,46 @@
+{
+  "id": "CC-PCT-003",
+  "description": "TENOFF on a specialty pizza line with quantity 2 (specialty_pizza is in the selector)",
+  "status": "placeholder",
+  "tags": ["coupon:percent", "base:quantity"],
+  "notes": ["Combination large 2149 × 2 = 4298; 10% = 429.8 → 430", "Total 4298 − 430 = 3868"],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "c",
+        "itemId": "pizza_combination",
+        "variantId": "large",
+        "quantity": 2
+      }
+    ],
+    "couponCodes": ["TENOFF"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 4298,
+    "discountCents": 430,
+    "totalCents": 3868,
+    "lines": [
+      {
+        "lineId": "c",
+        "extendedCents": 4298,
+        "discountCents": 430,
+        "taxableCents": 3868
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "coupon:tenoff",
+        "cents": -430
+      }
+    ]
+  }
+}

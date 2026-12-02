@@ -1,0 +1,41 @@
+{
+  "id": "RF-FEE-010",
+  "description": "Untaxed delivery fee (Q-06 default) with 8.25% food tax",
+  "status": "placeholder",
+  "tags": ["fee:delivery", "tax:per-category"],
+  "notes": [
+    "Saturday 19:00 PST, DELIVERY, zone_a; feeTaxable stays false; prepared_food 8.25%",
+    "Tax on food only: 1599 × 8.25% = 131.9175 → 132",
+    "Total 1599 + 300 + 132 = 2031"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "taxRatesBps": {
+        "prepared_food": 825
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "zone_a"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "feeCents": 300,
+    "taxCents": 132,
+    "totalCents": 2031
+  }
+}

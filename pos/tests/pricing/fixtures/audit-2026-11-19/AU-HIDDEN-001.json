@@ -1,0 +1,109 @@
+{
+  "id": "AU-HIDDEN-001",
+  "description": "An item in a hidden (inactive) category is refused, as a cached web cart could still send it (audit A1-07)",
+  "status": "placeholder",
+  "tags": ["error:item-unavailable"],
+  "notes": [
+    "Seasonal is inactive: the POS and the AI menu hide it, so the engine refuses its items: ITEM_UNAVAILABLE"
+  ],
+  "menu": {
+    "kind": "inline",
+    "document": {
+      "schemaVersion": 1,
+      "locationId": "loc_au_inline",
+      "currency": "USD",
+      "status": "placeholder",
+      "name": "Audit 2026-11-19 inline menu (fake prices)",
+      "taxCategories": [
+        {
+          "id": "food",
+          "name": "Food",
+          "rateBps": 0
+        }
+      ],
+      "categories": [
+        {
+          "id": "pizza",
+          "name": "Pizza",
+          "sortOrder": 1
+        },
+        {
+          "id": "seasonal",
+          "name": "Seasonal",
+          "sortOrder": 2,
+          "active": false
+        }
+      ],
+      "items": [
+        {
+          "id": "pizza_cheese",
+          "categoryId": "pizza",
+          "name": "Cheese Pizza",
+          "kind": "PIZZA",
+          "taxCategoryId": "food",
+          "variants": [
+            {
+              "id": "large",
+              "sizeKey": "large",
+              "name": "Large",
+              "priceCents": 1599,
+              "sortOrder": 1
+            }
+          ]
+        },
+        {
+          "id": "pumpkin_pie",
+          "categoryId": "seasonal",
+          "name": "Pumpkin Pie",
+          "kind": "STANDARD",
+          "taxCategoryId": "food",
+          "variants": [
+            {
+              "id": "regular",
+              "sizeKey": "regular",
+              "name": "Regular",
+              "priceCents": 500,
+              "sortOrder": 1
+            }
+          ]
+        }
+      ],
+      "priceRules": [
+        {
+          "id": "late_night",
+          "name": "Late night",
+          "days": ["FRI", "SAT"],
+          "startTime": "22:00",
+          "endTime": "02:00",
+          "overrides": [
+            {
+              "itemId": "pizza_cheese",
+              "variantId": "large",
+              "priceCents": 1299
+            }
+          ]
+        }
+      ],
+      "modifierGroups": [],
+      "modifiers": []
+    }
+  },
+  "context": {
+    "at": "2026-11-17T18:00:00-08:00",
+    "channel": "WEB",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pumpkin_pie",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["ITEM_UNAVAILABLE"]
+  }
+}

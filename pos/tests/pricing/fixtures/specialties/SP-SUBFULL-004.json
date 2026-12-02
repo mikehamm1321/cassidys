@@ -1,0 +1,38 @@
+{
+  "id": "SP-SUBFULL-004",
+  "description": "Two medium Margheritas, meatball instead of garlic: the full-price swap is part of the unit and multiplies by quantity",
+  "status": "placeholder",
+  "tags": ["specialty:substitute-higher-full", "base:quantity"],
+  "notes": [
+    "Margherita medium base 1649 (garlic included, tier A)",
+    "SUBSTITUTE meatball (tier B) for garlic (tier A): higher tier → FULL_PRICE → tier B medium 225; unit 1649 + 225 = 1874",
+    "Quantity 2: 1874 × 2 = 3748",
+    "Subtotal 3748; placeholder tax 0 → total 3748"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_margherita",
+        "variantId": "medium",
+        "quantity": 2,
+        "modifiers": [
+          { "modifierId": "meatball", "action": "SUBSTITUTE", "replacesModifierId": "garlic" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3748,
+    "taxCents": 0,
+    "totalCents": 3748,
+    "lines": [{ "lineId": "a", "unitCents": 1874, "extendedCents": 3748, "toppingCount": 0 }]
+  }
+}

@@ -1,0 +1,146 @@
+[
+  {
+    "label": "L1 an open order's payment is offered for refund",
+    "dir": "packages/database",
+    "file": "src/accounting/tender.ts",
+    "from": "order.fulfillment_status === 'COMPLETED' &&\n      ['PAID', 'PARTIALLY_REFUNDED'].includes(order.payment_status) &&",
+    "to": "['PAID', 'PARTIALLY_REFUNDED'].includes(order.payment_status) &&",
+    "test": "test/tender-refund.test.ts",
+    "pattern": "payment record lists each refund"
+  },
+  {
+    "label": "L2 (same rule held twice until orders can carry two payments, M6-T07) a fully refunded payment is still offered",
+    "dir": "packages/database",
+    "file": "src/accounting/tender.ts",
+    "from": "canRefund: refundable && !r.undone && refundedCents < r.amount_cents,",
+    "to": "canRefund: refundable && !r.undone,",
+    "test": "test/tender-refund.test.ts",
+    "pattern": "payment record lists each refund"
+  },
+  {
+    "label": "L3 a mixed reader order is offered",
+    "dir": "packages/database",
+    "file": "src/accounting/tender.ts",
+    "from": "      rows.every(\n        (r) =>\n          r.shift_id === null && (r.tender_type === 'CASH' || r.tender_type === 'CARD_EXTERNAL'),\n      );",
+    "to": "      true;",
+    "test": "test/tender-refund.test.ts",
+    "pattern": "payment record lists each refund"
+  },
+  {
+    "label": "L4 refunded total ignores the refunds",
+    "dir": "packages/database",
+    "file": "src/accounting/tender.ts",
+    "from": "const refundedCents = returned.reduce((n, x) => n + x.amount_cents, 0);",
+    "to": "const refundedCents = 0;",
+    "test": "test/tender-refund.test.ts",
+    "pattern": "payment record lists each refund"
+  },
+  {
+    "label": "A1 the refund route is open to anyone who records payments",
+    "dir": "apps/api",
+    "file": "src/routes/tenders.ts",
+    "from": "'/tenders/refund',\n    { config: { auth: { permission: 'REFUND' }, idempotency } },",
+    "to": "'/tenders/refund',\n    { config: { auth: { permission: 'PAYMENT_RECORD' }, idempotency } },",
+    "test": "test/tenders-pg.test.ts",
+    "pattern": "records money given back"
+  },
+  {
+    "label": "A2 a refusal by the store is hidden as 'try again'",
+    "dir": "apps/api",
+    "file": "src/routes/tenders.ts",
+    "from": "if (error instanceof TenderRefundError)",
+    "to": "if (false)",
+    "test": "test/tenders-pg.test.ts",
+    "pattern": "records money given back"
+  },
+  {
+    "label": "A3 an unknown payment answers 409 instead of 404",
+    "dir": "apps/api",
+    "file": "src/routes/tenders.ts",
+    "from": "            `TENDER_REFUND_${error.kind}`,",
+    "to": "            `TENDER_REFUND_CONFLICT`,",
+    "test": "test/tenders-pg.test.ts",
+    "pattern": "records money given back"
+  },
+  {
+    "label": "P1 a refund above what is left can be sent",
+    "dir": "apps/pos",
+    "file": "src/order/RecordRefund.tsx",
+    "from": "const tooMuch = amountCents > leftCents;",
+    "to": "const tooMuch = false;",
+    "test": "test/record-refund.test.tsx",
+    "pattern": "never more than what is left"
+  },
+  {
+    "label": "P2 a refund without a reason can be sent",
+    "dir": "apps/pos",
+    "file": "src/order/RecordRefund.tsx",
+    "from": "const ready = amountCents > 0 && !tooMuch && reason !== null;",
+    "to": "const ready = amountCents > 0 && !tooMuch;",
+    "test": "test/record-refund.test.tsx",
+    "pattern": "a manager records a part refund"
+  },
+  {
+    "label": "P3 a retry uses a new key",
+    "dir": "apps/pos",
+    "file": "src/order/RecordRefund.tsx",
+    "from": "              void send(press);",
+    "to": "              void send({ ...press, key: idempotencyKey() });",
+    "test": "test/record-refund.test.tsx",
+    "pattern": "after a lost reply"
+  },
+  {
+    "label": "P4 a lost reply unlocks the form",
+    "dir": "apps/pos",
+    "file": "src/order/RecordRefund.tsx",
+    "from": "      } else setProblem(error instanceof ApiError && error.status === 401 ? SIGNED_OUT : HUB_AWAY);",
+    "to": "      } else {\n        setPress(null);\n        setProblem(HUB_AWAY);\n      }",
+    "test": "test/record-refund.test.tsx",
+    "pattern": "after a lost reply"
+  },
+  {
+    "label": "P5 the second refund reuses the old revision",
+    "dir": "apps/pos",
+    "file": "src/order/PaymentRecordSheet.tsx",
+    "from": "            setLiveRevision(result.orderRevision);",
+    "to": "",
+    "test": "test/record-refund.test.tsx",
+    "pattern": "never more than what is left"
+  },
+  {
+    "label": "P6 staff without REFUND get the button",
+    "dir": "apps/pos",
+    "file": "src/order/PaymentRecordSheet.tsx",
+    "from": "                (canRefund ? (",
+    "to": "                (true ? (",
+    "test": "test/record-refund.test.tsx",
+    "pattern": "not managers"
+  },
+  {
+    "label": "P7 what is left ignores earlier refunds",
+    "dir": "apps/pos",
+    "file": "src/order/RecordRefund.tsx",
+    "from": "const leftCents = payment.amountCents - payment.refundedCents;",
+    "to": "const leftCents = payment.amountCents;",
+    "test": "test/record-refund.test.tsx",
+    "pattern": "never more than what is left"
+  },
+  {
+    "label": "P8 a card refund tells the cashier to open the register",
+    "dir": "apps/pos",
+    "file": "src/order/RecordRefund.tsx",
+    "from": "const cash = payment.tender === 'CASH';",
+    "to": "const cash = true;",
+    "test": "test/record-refund.test.tsx",
+    "pattern": "card terminal first"
+  },
+  {
+    "label": "P9 a completed paid order has no payment record",
+    "dir": "apps/pos",
+    "file": "src/order/OrderEntryScreen.tsx",
+    "from": "return ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(snapshot.paymentStatus);",
+    "to": "return false;",
+    "test": "test/order-entry.test.tsx",
+    "pattern": "is offered only with the permission"
+  }
+]

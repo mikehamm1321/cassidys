@@ -1,0 +1,65 @@
+{
+  "id": "HH-INHALF-013",
+  "description": "Medium half gluten-free (pepperoni) / half Combination: a medium-only pizza can be a half of a medium",
+  "status": "placeholder",
+  "tags": ["half:in-half-changes", "half:higher-half"],
+  "notes": [
+    "The gluten-free pizza only comes in medium, so it is a valid half of a medium line",
+    "HIGHER_HALF: gluten-free medium 1699 vs Combination medium 1849 → 1849",
+    "LEFT half ADD pepperoni on the gluten-free side: tier A medium 150 × 1/2 = 75",
+    "Whole-pizza choices come from the line item (build-your-own medium): default original crust and red sauce, free",
+    "toppingCount 0.5",
+    "Subtotal 1849 + 75 = 1924; placeholder tax 0 → total 1924"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_cheese_gf",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni"
+                }
+              ]
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_combination"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1924,
+    "taxCents": 0,
+    "totalCents": 1924,
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 1924,
+        "toppingCount": 0.5
+      }
+    ]
+  }
+}

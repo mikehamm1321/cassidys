@@ -1,0 +1,58 @@
+{
+  "id": "CC-PCT-002",
+  "description": "TENOFF across two pizza lines",
+  "status": "placeholder",
+  "tags": ["coupon:percent"],
+  "notes": [
+    "Large cheese 1599 + medium cheese 1399 = 2998 eligible; 10% = 299.8 → 300",
+    "Spread by taxable: 300 × 1599 / 2998 = 160.01 → 160; 300 × 1399 / 2998 = 139.99 → 140 (the same as rounding each line on its own)",
+    "Total 2998 − 300 = 2698"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "medium"
+      }
+    ],
+    "couponCodes": ["TENOFF"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2998,
+    "discountCents": 300,
+    "totalCents": 2698,
+    "lines": [
+      {
+        "lineId": "a",
+        "discountCents": 160,
+        "taxableCents": 1439
+      },
+      {
+        "lineId": "b",
+        "discountCents": 140,
+        "taxableCents": 1259
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "coupon:tenoff",
+        "cents": -300
+      }
+    ]
+  }
+}

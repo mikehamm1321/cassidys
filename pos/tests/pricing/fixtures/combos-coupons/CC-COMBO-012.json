@@ -1,0 +1,93 @@
+{
+  "id": "CC-COMBO-012",
+  "description": "Two instances of the Two Mediums combo in one cart, each priced on its own",
+  "status": "placeholder",
+  "tags": ["combo:coverage"],
+  "notes": [
+    "Instance 1 (lines a, b): two plain mediums, covered 1399 + 1399 = 2798; saving 2798 − 2299 = 499",
+    "Instance 2 (lines a2, b2): pepperoni on one, mushroom on the other, covered 1549 + 1549 = 3098; saving 3098 − 2299 = 799",
+    "Two COMBO adjustments: combo:two_mediums:1 −499 and combo:two_mediums:2 −799",
+    "Subtotal 2798 + 3098 = 5896; discount 499 + 799 = 1298 → total 4598 (= 2 × 2299)",
+    "Per-line splits are symmetric (249.5 and 399.5 each) so they are not asserted"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [],
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_1"
+        }
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [],
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_2"
+        }
+      },
+      {
+        "lineId": "a2",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ],
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "2",
+          "slotId": "pizza_1"
+        }
+      },
+      {
+        "lineId": "b2",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [
+          {
+            "modifierId": "mushroom"
+          }
+        ],
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "2",
+          "slotId": "pizza_2"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 5896,
+    "discountCents": 1298,
+    "totalCents": 4598,
+    "adjustments": [
+      {
+        "id": "combo:two_mediums:1",
+        "cents": -499
+      },
+      {
+        "id": "combo:two_mediums:2",
+        "cents": -799
+      }
+    ]
+  }
+}

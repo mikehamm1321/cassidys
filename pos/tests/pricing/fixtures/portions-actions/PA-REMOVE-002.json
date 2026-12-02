@@ -1,0 +1,36 @@
+{
+  "id": "PA-REMOVE-002",
+  "description": "Removing the default crust and choosing deep dish charges only the deep dish",
+  "status": "placeholder",
+  "tags": ["action:remove-default", "default:group"],
+  "notes": [
+    "REMOVE crust_original (group default) = 0",
+    "crust_deep_dish large = 150",
+    "1599 + 150 = 1749; tax 0 → total 1749"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "c",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          { "modifierId": "crust_original", "action": "REMOVE" },
+          { "modifierId": "crust_deep_dish" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1749,
+    "totalCents": 1749,
+    "lines": [{ "lineId": "c", "unitCents": 1749 }]
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "id": "CC-BOGO-002",
+  "description": "BOGO50 where half of the cheaper pizza lands on a half cent: rounds up",
+  "status": "placeholder",
+  "tags": ["coupon:bogo", "tax:half-up"],
+  "notes": [
+    "Large cheese 1599 (buy) and medium cheese 1399 (get): 1399 × 50% = 699.5 → 700 half-up",
+    "Total 2998 − 700 = 2298"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "medium"
+      }
+    ],
+    "couponCodes": ["BOGO50"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2998,
+    "discountCents": 700,
+    "totalCents": 2298,
+    "lines": [
+      {
+        "lineId": "b",
+        "discountCents": 700,
+        "taxableCents": 699
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "coupon:bogo50",
+        "cents": -700
+      }
+    ]
+  }
+}
