@@ -2071,3 +2071,22 @@ over/short against a bank deposit (not asked; the till lines above are the first
 or abandoned orders (worth adding to the exceptions report later), paid-ins, paid-outs and gift
 cards (excluded, Q-59), cost of goods and telephone analytics (ProfitPlus and the caller-ID
 provider, as before).
+
+## Q-145 — Which database the online ordering service uses on Replit
+Added 2026-11-29 (wave 21; asked as Q-127 on its branch, renumbered when it was merged on 2026-12-02, since Q-127 had gone to the reporting audit). The ordering service at order.cassidyspizza.com keeps the menu and
+each online and phone order in PostgreSQL until the shop's hub has answered it. Replit offers its
+own database, but it is billed per hour while it is active, and it stays active for 5 minutes
+after each use (Replit's billing pages, read 2026-11-29). The hub calls the service every few
+seconds all day, so that database would never rest: about **$117 a month** at $0.16 an hour, on
+top of the $15 Reserved VM. Replit's publish step also copies the development database's tables
+to production and expects an app not to create its own tables; this service creates its own.
+**Until you answer:** the deploy runbook recommends a PostgreSQL database outside Replit, given
+to the deployment as its `ORDERING_DATABASE_URL` secret (with the provider's encryption setting
+kept), and names no provider. **Your choice:** which provider. A database billed per active hour
+elsewhere has the same problem (Neon, which the phone agent already uses through Vercel, is
+billed that way too, an independent review noted on 2026-11-29), so compare what a small
+database that is in use all day costs, and prefer a price that does not depend on use; or
+accept Replit's cost. **Another way, later:** change
+the service so the hub's frequent calls do not touch the database (only real orders and menu
+changes would), so even Replit's database could rest most of the day. That is code on the
+online ordering path: worth doing only if you want the database inside Replit.
