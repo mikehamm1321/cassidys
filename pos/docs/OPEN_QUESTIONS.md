@@ -2090,3 +2090,6 @@ accept Replit's cost. **Another way, later:** change
 the service so the hub's frequent calls do not touch the database (only real orders and menu
 changes would), so even Replit's database could rest most of the day. That is code on the
 online ordering path: worth doing only if you want the database inside Replit.
+- **Owner's answer, 2026-12-02:** Render, the Basic-256mb PostgreSQL ($6 a month plus storage at
+  about $0.30 a GB, a flat price that does not depend on use), chosen over Supabase Pro (about $45 a
+  month for his three projects) and Replit's own (about $117). The runbook names it, with its steps.

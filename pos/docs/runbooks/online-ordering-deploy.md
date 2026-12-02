@@ -14,8 +14,8 @@ waits for Echelon (Q-57). Delivery online is not built yet.
   expires after 30 days).
 - A **Reserved VM** deployment: $15 a month for the smallest size (0.5 vCPU, 2 GB). It never
   sleeps. A deployment that sleeps makes the shop look closed online and delays orders.
-- A separate **PostgreSQL database** that is not Replit's (which provider: your choice; see
-  Q-145). You give the service its address as one secret, `ORDERING_DATABASE_URL`. The service
+- A separate **PostgreSQL database** that is not Replit's: Render's Basic-256mb ($6 a month; the
+  owner's choice, Q-145; how: "The database on Render" below). You give the service its address as one secret, `ORDERING_DATABASE_URL`. The service
   reads that name before `DATABASE_URL`, so it can never clash with a `DATABASE_URL` that Replit
   manages itself. Keep the encryption part the provider puts on the address (`sslmode=require`
   or `sslmode=verify-full`): never remove it, because without it the service connects with no
@@ -26,6 +26,18 @@ waits for Echelon (Q-57). Delivery online is not built yet.
     choose one whose price does not depend on being in use, or accept the cost (Q-145).
   - Replit's publish copies the development database's tables to production and expects an
     app not to create tables itself. This service creates its own tables when it starts.
+
+## The database on Render (the owner's choice, 2026-12-02, Q-145)
+
+1. Sign in at render.com (the free Hobby workspace is enough) and choose **New → Postgres**.
+2. Name it `cassidys-ordering`, region **Oregon (US West)**, PostgreSQL 17 or the newest offered,
+   instance type **Basic-256mb** ($6 a month), storage 1 GB (it can grow later; it cannot shrink).
+3. When it says Available, open it, **Connect → External**, and copy the **External Database URL**.
+   Render accepts only encrypted connections from outside, so if the address has no `?sslmode=`
+   at its end, add `?sslmode=require`.
+4. That address is `ORDERING_DATABASE_URL` in step 3 below. Do not create any tables: the
+   service makes its own when it first starts, and its menu survives a restart from then on.
+5. Do not paste the address into a chat, a file or a commit: it holds the database's password.
 
 ## Steps
 
