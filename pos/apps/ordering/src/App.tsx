@@ -288,19 +288,27 @@ export function App() {
   return (
     <div className="shop">
       <header className="shop-top">
-        <div>
-          <p className="shop-name">{store?.name ?? "Cassidy's Pizza"}</p>
-          <p className="shop-sub">
-            {store?.delivery === true
-              ? 'Order online · pickup or delivery · pay when you get it'
-              : 'Order online · pick up at the shop · pay at pickup'}
-          </p>
+        <div className="shop-brand">
+          <img className="shop-logo" src="/logo.png" width="76" height="60" alt="" />
+          <div>
+            <p className="shop-name">{store?.name ?? "Cassidy's Pizza"}</p>
+            <p className="shop-sub">
+              {store?.delivery === true
+                ? 'Order online · pickup or delivery · pay when you get it'
+                : 'Order online · pick up at the shop · pay at pickup'}
+            </p>
+          </div>
         </div>
-        {phone !== null && (
-          <a className="shop-call" href={`tel:${phone.replace(/[^\d+]/g, '')}`}>
-            Call {phone}
+        <nav className="shop-top-links" aria-label="Cassidy's Pizza">
+          <a className="shop-home" href="https://cassidyspizza.com">
+            <span aria-hidden="true">←</span> Back to cassidyspizza.com
           </a>
-        )}
+          {phone !== null && (
+            <a className="shop-call" href={`tel:${phone.replace(/[^\d+]/g, '')}`}>
+              Call {phone}
+            </a>
+          )}
+        </nav>
       </header>
 
       {problem !== null && (

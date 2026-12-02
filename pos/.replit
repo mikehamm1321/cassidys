@@ -1,0 +1,16 @@
+# Online ordering service on a Replit Reserved VM. Steps: docs/runbooks/online-ordering-deploy.md
+# Confirm "Node.js 22" in the Repl's Dependencies pane: Replit's docs do not list module names.
+modules = ["nodejs-22"]
+
+# Workspace Run button: same as the deployment.
+run = ["sh", "scripts/ordering/replit.sh", "start"]
+
+[deployment]
+deploymentTarget = "gce"
+build = ["sh", "scripts/ordering/replit.sh", "build"]
+run = ["sh", "scripts/ordering/replit.sh", "start"]
+
+# The script starts the service on port 4100.
+[[ports]]
+localPort = 4100
+externalPort = 80
