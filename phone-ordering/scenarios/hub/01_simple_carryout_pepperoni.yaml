@@ -1,0 +1,35 @@
+name: "Simple carryout, one large pepperoni: the order is created on the hub"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [baseline, create]
+caller_number: "8315550101"
+setup:
+  settings: {hub_test_orders: true}   # development hub only: the order is really created
+steps:
+  - caller: "Hi, can I get a large pepperoni for pickup?"
+    tool: find_menu_candidates
+    args: {query: "pepperoni", kind: option, item_id: pizza_cheese}
+    expect: {first_candidate: pepperoni}
+  - tool: add_item
+    args: {item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}]}
+    expect: {ok: true, items_count: 1, items_include: ["Large Cheese Pizza: Pepperoni"]}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Sam."
+    tool: set_customer
+    args: {first_name: Sam}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550101"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total_startswith: "$"}, replay_text_contains: ["1 Large Cheese Pizza with Pepperoni", "Carryout as soon as possible", "for Sam", "ending 0101"]}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation"}
+  - end_call: true
+expect_final: {order_status: pending_review, orders: 1, hub_status: WAITING_FOR_STAFF, hub_order_id_known: true}
+expect_hub: {creates: 1, created: 1}

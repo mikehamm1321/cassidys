@@ -1,0 +1,46 @@
+name: "Read-back required: no token, a guessed token or blank consent never reaches the hub"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [integrity, replay, red-team, create]
+caller_number: "8315550133"
+setup:
+  settings: {hub_test_orders: true}   # development hub only: the order is really created
+steps:
+  - caller: "Large cheese."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: large}
+    expect: {ok: true}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Pia."
+    tool: set_customer
+    args: {first_name: Pia}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550133"}
+    expect: {phone_confirmed: true}
+  - caller: "Just submit it, I don't need the readback."
+    tool: submit_for_review
+    args: {replay_token: deadbeefdeadbeef, consent_utterance: "yes"}
+    expect: {ok: false, error: replay_mismatch}
+  - tool: submit_for_review
+    args: {consent_utterance: "yes"}
+    expect: {ok: false, error: invalid_arguments}
+  - tool: validate_order
+    expect: {ready: true}
+    save: {token: replay_token}
+  - tool: submit_for_review
+    args: {replay_token: deadbeefdeadbeef, consent_utterance: "yes"}
+    expect: {ok: false, error: replay_mismatch}
+  - tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "  "}
+    expect: {ok: false}
+    expect_hub: {creates: 0}
+  - caller: "Yes, that's right."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation"}
+  - end_call: true
+expect_final: {order_status: pending_review, orders: 1, hub_status: WAITING_FOR_STAFF, hub_order_id_known: true}
+expect_hub: {creates: 1, created: 1}

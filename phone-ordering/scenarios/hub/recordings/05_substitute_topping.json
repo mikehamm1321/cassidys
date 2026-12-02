@@ -1,0 +1,480 @@
+{
+ "exchanges": [
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-24T02:11:21.902Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {
+    "etag": "\"ai-menu-v1-01a2076c-c2ad-71b4-85f4-1c070b49df59-5cdb35ea1009e466fdcbafa2c8c413d4e8aed9c91d8482adf58457fcb15566ef\""
+   },
+   "method": "GET",
+   "path": "/integrations/ai/menu-schema",
+   "response": null,
+   "response_ref": "_menu_6a6165686ce3.json",
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_hawaiian",
+       "modifiers": [
+        {
+         "action": "SUBSTITUTE",
+         "modifierId": "bacon"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "clarifications": [
+     {
+      "ask": "Which topping should Bacon replace on the Hawaiian: Ham or Pineapple?",
+      "code": "INVALID_ACTION",
+      "fix": "replace",
+      "lineId": "line-1",
+      "message": "Say which topping Bacon replaces (replacesModifierId)",
+      "options": [
+       {
+        "id": "ham",
+        "name": "Ham"
+       },
+       {
+        "id": "pineapple",
+        "name": "Pineapple"
+       }
+      ],
+      "path": "lines.0.modifiers.0.replacesModifierId"
+     }
+    ],
+    "errors": [
+     {
+      "code": "INVALID_ACTION",
+      "lineId": "line-1",
+      "message": "Say which topping Bacon replaces (replacesModifierId)",
+      "path": "lines.0.modifiers.0.replacesModifierId",
+      "suggestions": [
+       "ham",
+       "pineapple"
+      ]
+     }
+    ],
+    "ok": false
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_hawaiian",
+       "modifiers": [
+        {
+         "action": "SUBSTITUTE",
+         "modifierId": "bacon",
+         "replacesModifierId": "ham"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Hawaiian $28.09",
+     "  Regular crust (default) no charge",
+     "  Substitute Bacon for Ham no charge",
+     "Subtotal $28.09",
+     "Tax (Prepared food 9.75%) $2.74",
+     "Total $30.83",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2809,
+        "kind": "BASE",
+        "label": "Hawaiian (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "SUBSTITUTE",
+        "cents": 0,
+        "kind": "SUBSTITUTION",
+        "label": "Substitute Bacon for Ham",
+        "modifierId": "bacon",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 2809,
+      "itemId": "pizza_hawaiian",
+      "itemName": "Hawaiian",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "REMOVE",
+         "label": "NO HAM",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "SUBSTITUTE",
+         "label": "SUB Bacon",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Hawaiian"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 2809,
+      "toppingCount": 0,
+      "unitCents": 2809,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 2809,
+    "suggestions": [],
+    "taxCents": 274,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 274,
+      "taxableCents": 2809
+     }
+    ],
+    "totalCents": 3083,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_hawaiian",
+       "modifiers": [
+        {
+         "action": "SUBSTITUTE",
+         "modifierId": "bacon",
+         "replacesModifierId": "ham"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Hawaiian $28.09",
+     "  Regular crust (default) no charge",
+     "  Substitute Bacon for Ham no charge",
+     "Subtotal $28.09",
+     "Tax (Prepared food 9.75%) $2.74",
+     "Total $30.83",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2809,
+        "kind": "BASE",
+        "label": "Hawaiian (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "SUBSTITUTE",
+        "cents": 0,
+        "kind": "SUBSTITUTION",
+        "label": "Substitute Bacon for Ham",
+        "modifierId": "bacon",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 2809,
+      "itemId": "pizza_hawaiian",
+      "itemName": "Hawaiian",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "REMOVE",
+         "label": "NO HAM",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "SUBSTITUTE",
+         "label": "SUB Bacon",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Hawaiian"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 2809,
+      "toppingCount": 0,
+      "unitCents": 2809,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 2809,
+    "suggestions": [],
+    "taxCents": 274,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 274,
+      "taxableCents": 2809
+     }
+    ],
+    "totalCents": 3083,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_hawaiian",
+       "modifiers": [
+        {
+         "action": "SUBSTITUTE",
+         "modifierId": "bacon",
+         "replacesModifierId": "ham"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Hawaiian $28.09",
+     "  Regular crust (default) no charge",
+     "  Substitute Bacon for Ham no charge",
+     "Subtotal $28.09",
+     "Tax (Prepared food 9.75%) $2.74",
+     "Total $30.83",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2809,
+        "kind": "BASE",
+        "label": "Hawaiian (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "SUBSTITUTE",
+        "cents": 0,
+        "kind": "SUBSTITUTION",
+        "label": "Substitute Bacon for Ham",
+        "modifierId": "bacon",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 2809,
+      "itemId": "pizza_hawaiian",
+      "itemName": "Hawaiian",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "REMOVE",
+         "label": "NO HAM",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "SUBSTITUTE",
+         "label": "SUB Bacon",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Hawaiian"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 2809,
+      "toppingCount": 0,
+      "unitCents": 2809,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 2809,
+    "suggestions": [],
+    "taxCents": 274,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 274,
+      "taxableCents": 2809
+     }
+    ],
+    "totalCents": 3083,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-24T02:11:24.033Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  }
+ ],
+ "scenario": "05_substitute_topping"
+}

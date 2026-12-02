@@ -1,0 +1,15 @@
+{
+ "body": {
+  "acceptingOrders": true,
+  "message": "We're open. We take orders until 9:50 PM.",
+  "now": "2026-11-24T02:18:54.630Z",
+  "status": "OPEN",
+  "timeZone": "America/Los_Angeles"
+ },
+ "headers": {},
+ "request": {
+  "method": "GET",
+  "path": "/integrations/ai-orders/status"
+ },
+ "status": 200
+}

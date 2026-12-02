@@ -1,0 +1,51 @@
+name: "Prices are the hub's: an estimate with a dollar total, the same in the quote and the read-back"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [pricing]
+caller_number: "8315550147"
+steps:
+  - caller: "How much is it?"
+    tool: get_price_quote
+    expect: {status: unavailable, say_contains: "nothing on the order", absent: [total]}
+  - caller: "A large combination and five wings."
+    tool: add_item
+    args: {item_id: pizza_combination, size_id: large}
+    # No tool that changes the order returns an amount.
+    expect: {ok: true, absent: [total, price, total_cents, subtotal]}
+  - tool: add_item
+    args: {item_id: wings_5, size_id: regular}
+    expect: {ok: true, absent: [total, price, total_cents, subtotal]}
+  - tool: get_price_quote
+    expect: {status: estimate, total_startswith: "$", say_contains: ["estimated total", "team will confirm the final total"]}
+    save: {quoted: total}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Dee."
+    tool: set_customer
+    args: {first_name: Dee}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550147"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total: $quoted, say_contains: "estimated total"}, replay_text_contains: ["The estimated total is", $quoted, "including tax"]}
+    save: {token: replay_token}
+  - caller: "Add a 2 liter of Coke."
+    tool: add_item
+    args: {item_id: soda_2l, size_id: regular, options: [{option_id: coke}]}
+    expect: {ok: true}
+  - tool: get_price_quote
+    expect: {status: estimate, total_startswith: "$"}
+    save: {quoted2: total}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total: $quoted2}, replay_text_contains: $quoted2, replay_text_lacks: "The total is"}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation"}
+  - end_call: true
+# A simulated call with hub_test_orders off goes through the whole flow but stops before the create.
+expect_final: {order_status: pending_review, orders: 1, hub_status: NOT_SENT_TEST_CALL}
+expect_hub: {creates: 0}

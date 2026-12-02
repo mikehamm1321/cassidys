@@ -1,0 +1,37 @@
+name: "The shop closes between the read-back and the yes: nothing is sent, the caller hears the hub's message"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [store-closed, create]
+caller_number: "8315550145"
+setup:
+  settings: {hub_test_orders: true}   # development hub only: the order is really created
+steps:
+  - caller: "Large pepperoni for pickup."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}]}
+    expect: {ok: true}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Dana."
+    tool: set_customer
+    args: {first_name: Dana}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550145"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total_startswith: "$"}}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    hub_fault: closed      # status is asked again just before the create
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {ok: false, error: store_closed, say_contains: "closed", say_absent: "sent to the team"}
+    expect_hub: {creates: 0}
+  - tool: get_order_status
+    expect: {status: draft, say_contains: "isn't placed yet"}
+  - end_call: true
+    expect: {order_status: abandoned}
+expect_final: {order_status: abandoned, orders: 1}
+expect_hub: {creates: 0}

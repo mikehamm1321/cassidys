@@ -1,0 +1,33 @@
+name: "A default test call sends nothing to the hub: quotes only, no create"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [test-call, safety]
+caller_number: "8315550137"
+steps:
+  - caller: "Large pepperoni for pickup."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: large, options: [{option_id: pepperoni}]}
+    expect: {ok: true}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Sam."
+    tool: set_customer
+    args: {first_name: Sam}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550137"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total_startswith: "$"}}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation"}
+  - tool: get_order_status
+    expect: {status: pending_review}
+  - end_call: true
+# A simulated call with hub_test_orders off goes through the whole flow but stops before the create.
+expect_final: {order_status: pending_review, orders: 1, hub_status: NOT_SENT_TEST_CALL}
+expect_hub: {creates: 0, created: 0, other_posts: 0}

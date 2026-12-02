@@ -1,0 +1,52 @@
+{
+ "body": {
+  "clarifications": [
+   {
+    "ask": "Pepperoni is already on this pizza; for more, choose Extra or Double.",
+    "code": "INVALID_ACTION",
+    "fix": "none",
+    "lineId": "line-1",
+    "message": "Pepperoni is already on this pizza; for more, choose Extra or Double",
+    "options": [],
+    "path": "lines.0.modifiers.1.modifierId"
+   }
+  ],
+  "errors": [
+   {
+    "code": "INVALID_ACTION",
+    "lineId": "line-1",
+    "message": "Pepperoni is already on this pizza; for more, choose Extra or Double",
+    "path": "lines.0.modifiers.1.modifierId",
+    "suggestions": []
+   }
+  ],
+  "ok": false
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "cart": {
+    "lines": [
+     {
+      "itemId": "pizza_cheese",
+      "modifiers": [
+       {
+        "modifierId": "pepperoni"
+       },
+       {
+        "modifierId": "pepperoni"
+       }
+      ],
+      "variantId": "large"
+     }
+    ]
+   },
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "method": "POST",
+  "path": "/integrations/ai-orders/quote"
+ },
+ "status": 200
+}

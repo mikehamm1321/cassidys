@@ -1,0 +1,409 @@
+{
+ "exchanges": [
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-24T02:11:45.562Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {
+    "etag": "\"ai-menu-v1-01a2076c-c2ad-71b4-85f4-1c070b49df59-5cdb35ea1009e466fdcbafa2c8c413d4e8aed9c91d8482adf58457fcb15566ef\""
+   },
+   "method": "GET",
+   "path": "/integrations/ai/menu-schema",
+   "response": null,
+   "response_ref": "_menu_6a6165686ce3.json",
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "soda_2l",
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "clarifications": [
+     {
+      "ask": "2 Liter Soda needs a flavor: Coke, Diet Coke, Sprite, Root Beer or Orange?",
+      "code": "REQUIRED_GROUP_MISSING",
+      "fix": "add",
+      "lineId": "line-1",
+      "message": "2 Liter Soda needs a flavor choice",
+      "options": [
+       {
+        "id": "coke",
+        "name": "Coke"
+       },
+       {
+        "id": "diet_coke",
+        "name": "Diet Coke"
+       },
+       {
+        "id": "sprite",
+        "name": "Sprite"
+       },
+       {
+        "id": "root_beer",
+        "name": "Root Beer"
+       },
+       {
+        "id": "orange",
+        "name": "Orange"
+       }
+      ],
+      "path": "lines.0"
+     }
+    ],
+    "errors": [
+     {
+      "code": "REQUIRED_GROUP_MISSING",
+      "groupId": "two_liter_flavor",
+      "lineId": "line-1",
+      "message": "2 Liter Soda needs a flavor choice",
+      "path": "lines.0",
+      "suggestions": [
+       "coke",
+       "diet_coke",
+       "sprite",
+       "root_beer",
+       "orange"
+      ]
+     }
+    ],
+    "ok": false
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "soda_2l",
+       "modifiers": [
+        {
+         "modifierId": "root_beer"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [],
+    "discountCents": 0,
+    "explanation": [
+     "Regular 2 Liter Soda $4.99",
+     "  Root Beer no charge",
+     "Subtotal $4.99",
+     "Tax (Beverage 9.75%) $0.49",
+     "Total $5.48"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 499,
+        "kind": "BASE",
+        "label": "2 Liter Soda (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Root Beer",
+        "modifierId": "root_beer",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 499,
+      "itemId": "soda_2l",
+      "itemName": "2 Liter Soda",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Root Beer",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "2 Liter Soda"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "beverage",
+      "taxableCents": 499,
+      "toppingCount": 0,
+      "unitCents": 499,
+      "variantId": "regular",
+      "variantName": "Regular"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 499,
+    "suggestions": [],
+    "taxCents": 49,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "beverage",
+      "taxCents": 49,
+      "taxableCents": 499
+     }
+    ],
+    "totalCents": 548,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "soda_2l",
+       "modifiers": [
+        {
+         "modifierId": "root_beer"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [],
+    "discountCents": 0,
+    "explanation": [
+     "Regular 2 Liter Soda $4.99",
+     "  Root Beer no charge",
+     "Subtotal $4.99",
+     "Tax (Beverage 9.75%) $0.49",
+     "Total $5.48"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 499,
+        "kind": "BASE",
+        "label": "2 Liter Soda (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Root Beer",
+        "modifierId": "root_beer",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 499,
+      "itemId": "soda_2l",
+      "itemName": "2 Liter Soda",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Root Beer",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "2 Liter Soda"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "beverage",
+      "taxableCents": 499,
+      "toppingCount": 0,
+      "unitCents": 499,
+      "variantId": "regular",
+      "variantName": "Regular"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 499,
+    "suggestions": [],
+    "taxCents": 49,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "beverage",
+      "taxCents": 49,
+      "taxableCents": 499
+     }
+    ],
+    "totalCents": 548,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "soda_2l",
+       "modifiers": [
+        {
+         "modifierId": "root_beer"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [],
+    "discountCents": 0,
+    "explanation": [
+     "Regular 2 Liter Soda $4.99",
+     "  Root Beer no charge",
+     "Subtotal $4.99",
+     "Tax (Beverage 9.75%) $0.49",
+     "Total $5.48"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 499,
+        "kind": "BASE",
+        "label": "2 Liter Soda (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Root Beer",
+        "modifierId": "root_beer",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 499,
+      "itemId": "soda_2l",
+      "itemName": "2 Liter Soda",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Root Beer",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "2 Liter Soda"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "beverage",
+      "taxableCents": 499,
+      "toppingCount": 0,
+      "unitCents": 499,
+      "variantId": "regular",
+      "variantName": "Regular"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 499,
+    "suggestions": [],
+    "taxCents": 49,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "beverage",
+      "taxCents": 49,
+      "taxableCents": 499
+     }
+    ],
+    "totalCents": 548,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-24T02:11:47.692Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  }
+ ],
+ "scenario": "16_two_liter_needs_flavor"
+}

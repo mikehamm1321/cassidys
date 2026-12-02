@@ -1,0 +1,333 @@
+{
+ "body": {
+  "adjustments": [],
+  "complimentary": [
+   {
+    "declined": false,
+    "label": "Ranch",
+    "quantity": 3,
+    "reasons": [
+     "1 with the pizzas",
+     "2 with Regular Buffalo Wings, 10 pc"
+    ],
+    "ruleId": "ranch"
+   }
+  ],
+  "discountCents": 0,
+  "explanation": [
+   "Large Combination $38.94",
+   "  Pan crust +$3.10",
+   "  Extra Pepperoni (right half) +$1.55",
+   "  No Black Olives no charge",
+   "Large ½ Hawaiian / ½ BBQ $35.84",
+   "  priced as the most expensive section (½ BBQ)",
+   "  Regular crust (default) no charge",
+   "  Mushroom (right half) +$1.55",
+   "Regular Buffalo Wings, 10 pc $16.99",
+   "  Regular (sauced) (default) no charge",
+   "Regular 2 Liter Soda $4.99",
+   "  Root Beer no charge",
+   "Subtotal $96.76",
+   "Tax (Beverage 9.75%) $0.49",
+   "Tax (Prepared food 9.75%) $8.95",
+   "Total $106.20",
+   "Free: 3 × Ranch (1 with the pizzas; 2 with Regular Buffalo Wings, 10 pc)"
+  ],
+  "feeCents": 0,
+  "fees": [],
+  "lines": [
+   {
+    "components": [
+     {
+      "cents": 3429,
+      "kind": "BASE",
+      "label": "Combination (Large)"
+     },
+     {
+      "action": "ADD",
+      "cents": 310,
+      "kind": "MODIFIER",
+      "label": "Pan crust",
+      "modifierId": "crust_pan",
+      "portion": "WHOLE"
+     },
+     {
+      "action": "EXTRA",
+      "cents": 155,
+      "countedTwelfths": 6,
+      "kind": "MODIFIER",
+      "label": "Extra Pepperoni (right half)",
+      "modifierId": "pepperoni",
+      "portion": "RIGHT"
+     },
+     {
+      "action": "REMOVE",
+      "cents": 0,
+      "kind": "MODIFIER",
+      "label": "No Black Olives",
+      "modifierId": "black_olives",
+      "portion": "WHOLE"
+     }
+    ],
+    "discountCents": 0,
+    "extendedCents": 3894,
+    "itemId": "pizza_combination",
+    "itemName": "Combination",
+    "kitchen": {
+     "modifiers": [
+      {
+       "action": "ADD",
+       "label": "PAN",
+       "portion": "WHOLE"
+      },
+      {
+       "action": "EXTRA",
+       "label": "XTRA Pepperoni",
+       "portion": "RIGHT"
+      },
+      {
+       "action": "REMOVE",
+       "label": "NO BLACK OLIVES",
+       "portion": "WHOLE"
+      }
+     ],
+     "name": "Large Combination",
+     "note": "well done"
+    },
+    "lineId": "line-1",
+    "quantity": 1,
+    "sizeKey": "large",
+    "taxCategoryId": "prepared_food",
+    "taxableCents": 3894,
+    "toppingCount": 0.5,
+    "unitCents": 3894,
+    "variantId": "large",
+    "variantName": "Large"
+   },
+   {
+    "baseNote": "priced as the most expensive section (½ BBQ)",
+    "components": [
+     {
+      "cents": 3429,
+      "kind": "BASE",
+      "label": "½ Hawaiian / ½ BBQ (Large, priced as the ½ BBQ)"
+     },
+     {
+      "action": "ADD",
+      "cents": 0,
+      "kind": "INCLUDED",
+      "label": "Regular crust (default)",
+      "modifierId": "crust_regular",
+      "portion": "WHOLE"
+     },
+     {
+      "action": "ADD",
+      "cents": 155,
+      "countedTwelfths": 6,
+      "kind": "MODIFIER",
+      "label": "Mushroom (right half)",
+      "modifierId": "mushroom",
+      "portion": "RIGHT"
+     }
+    ],
+    "discountCents": 0,
+    "extendedCents": 3584,
+    "itemId": "pizza_cheese",
+    "itemName": "½ Hawaiian / ½ BBQ",
+    "kitchen": {
+     "modifiers": [
+      {
+       "action": "ADD",
+       "label": "Mushroom",
+       "portion": "RIGHT"
+      }
+     ],
+     "name": "Large ½ Hawaiian / ½ BBQ"
+    },
+    "lineId": "line-2",
+    "quantity": 1,
+    "sizeKey": "large",
+    "taxCategoryId": "prepared_food",
+    "taxableCents": 3584,
+    "toppingCount": 0.5,
+    "unitCents": 3584,
+    "variantId": "large",
+    "variantName": "Large"
+   },
+   {
+    "components": [
+     {
+      "cents": 1699,
+      "kind": "BASE",
+      "label": "Buffalo Wings, 10 pc (Regular)"
+     },
+     {
+      "action": "ADD",
+      "cents": 0,
+      "kind": "INCLUDED",
+      "label": "Regular (sauced) (default)",
+      "modifierId": "wings_regular",
+      "portion": "WHOLE"
+     }
+    ],
+    "discountCents": 0,
+    "extendedCents": 1699,
+    "itemId": "wings_10",
+    "itemName": "Buffalo Wings, 10 pc",
+    "kitchen": {
+     "modifiers": [
+      {
+       "action": "ADD",
+       "label": "Regular (sauced)",
+       "portion": "WHOLE"
+      }
+     ],
+     "name": "Buffalo Wings, 10 pc"
+    },
+    "lineId": "line-3",
+    "quantity": 1,
+    "sizeKey": "regular",
+    "taxCategoryId": "prepared_food",
+    "taxableCents": 1699,
+    "toppingCount": 0,
+    "unitCents": 1699,
+    "variantId": "regular",
+    "variantName": "Regular"
+   },
+   {
+    "components": [
+     {
+      "cents": 499,
+      "kind": "BASE",
+      "label": "2 Liter Soda (Regular)"
+     },
+     {
+      "action": "ADD",
+      "cents": 0,
+      "kind": "MODIFIER",
+      "label": "Root Beer",
+      "modifierId": "root_beer",
+      "portion": "WHOLE"
+     }
+    ],
+    "discountCents": 0,
+    "extendedCents": 499,
+    "itemId": "soda_2l",
+    "itemName": "2 Liter Soda",
+    "kitchen": {
+     "modifiers": [
+      {
+       "action": "ADD",
+       "label": "Root Beer",
+       "portion": "WHOLE"
+      }
+     ],
+     "name": "2 Liter Soda"
+    },
+    "lineId": "line-4",
+    "quantity": 1,
+    "sizeKey": "regular",
+    "taxCategoryId": "beverage",
+    "taxableCents": 499,
+    "toppingCount": 0,
+    "unitCents": 499,
+    "variantId": "regular",
+    "variantName": "Regular"
+   }
+  ],
+  "menuVersionId": "01a2077d-0b31-75f2-93bc-a0854ebcd05c",
+  "ok": true,
+  "subtotalCents": 9676,
+  "suggestions": [],
+  "taxCents": 944,
+  "taxes": [
+   {
+    "rateBps": 975,
+    "taxCategoryId": "beverage",
+    "taxCents": 49,
+    "taxableCents": 499
+   },
+   {
+    "rateBps": 975,
+    "taxCategoryId": "prepared_food",
+    "taxCents": 895,
+    "taxableCents": 9177
+   }
+  ],
+  "totalCents": 10620,
+  "warnings": [
+   "Menu prices are placeholders (not yet verified by the owner)"
+  ]
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "cart": {
+    "lines": [
+     {
+      "itemId": "pizza_combination",
+      "modifiers": [
+       {
+        "action": "REMOVE",
+        "modifierId": "black_olives"
+       },
+       {
+        "action": "EXTRA",
+        "modifierId": "pepperoni",
+        "portion": "RIGHT"
+       },
+       {
+        "modifierId": "crust_pan"
+       }
+      ],
+      "note": "well done",
+      "quantity": 1,
+      "variantId": "large"
+     },
+     {
+      "itemId": "pizza_cheese",
+      "sections": {
+       "parts": [
+        {
+         "itemId": "pizza_hawaiian",
+         "modifiers": [],
+         "portion": "LEFT"
+        },
+        {
+         "itemId": "pizza_bbq",
+         "modifiers": [
+          {
+           "modifierId": "mushroom"
+          }
+         ],
+         "portion": "RIGHT"
+        }
+       ],
+       "style": "HALVES"
+      },
+      "variantId": "large"
+     },
+     {
+      "itemId": "wings_10",
+      "variantId": "regular"
+     },
+     {
+      "itemId": "soda_2l",
+      "modifiers": [
+       {
+        "modifierId": "root_beer"
+       }
+      ],
+      "variantId": "regular"
+     }
+    ]
+   },
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "method": "POST",
+  "path": "/integrations/ai-orders/quote"
+ },
+ "status": 200
+}

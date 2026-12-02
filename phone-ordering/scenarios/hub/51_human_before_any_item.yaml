@@ -1,0 +1,13 @@
+name: "Asking for a person before anything is on the order must transfer, not crash"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [transfer]
+caller_number: "8315550151"
+steps:
+  - caller: "Can I talk to a person?"
+    tool: request_human
+    args: {reason: "caller asked for a person"}
+    expect: {ok: true, action: transfer, say_contains: "team member"}
+  - end_call: true
+expect_final: {orders: 0}
+expect_hub: {creates: 0, quotes: 0}

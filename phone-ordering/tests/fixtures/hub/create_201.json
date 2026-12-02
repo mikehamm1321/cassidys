@@ -1,0 +1,134 @@
+{
+ "body": {
+  "externalOrderId": "fixture-bde45f08-a",
+  "menuVersionId": "01a2077d-0b31-75f2-93bc-a0854ebcd05c",
+  "orderId": "bd922fe2-0a33-82e5-aabe-c1cac61c1586",
+  "quote": {
+   "adjustments": [],
+   "complimentary": [
+    {
+     "declined": false,
+     "label": "Ranch",
+     "quantity": 1,
+     "reasons": [
+      "1 with the pizza"
+     ],
+     "ruleId": "ranch"
+    }
+   ],
+   "discountCents": 0,
+   "explanation": [
+    "Large Cheese Pizza $24.99",
+    "  Regular crust (default) no charge",
+    "  Pepperoni +$3.10",
+    "Subtotal $24.99",
+    "Tax (Prepared food 9.75%) $2.44",
+    "Total $27.43",
+    "Free: 1 × Ranch (1 with the pizza)"
+   ],
+   "feeCents": 0,
+   "fees": [],
+   "lines": [
+    {
+     "components": [
+      {
+       "cents": 2189,
+       "kind": "BASE",
+       "label": "Cheese Pizza (Large)"
+      },
+      {
+       "action": "ADD",
+       "cents": 0,
+       "kind": "INCLUDED",
+       "label": "Regular crust (default)",
+       "modifierId": "crust_regular",
+       "portion": "WHOLE"
+      },
+      {
+       "action": "ADD",
+       "cents": 310,
+       "countedTwelfths": 12,
+       "kind": "MODIFIER",
+       "label": "Pepperoni",
+       "modifierId": "pepperoni",
+       "portion": "WHOLE"
+      }
+     ],
+     "discountCents": 0,
+     "extendedCents": 2499,
+     "itemId": "pizza_cheese",
+     "itemName": "Cheese Pizza",
+     "kitchen": {
+      "modifiers": [
+       {
+        "action": "ADD",
+        "label": "Pepperoni",
+        "portion": "WHOLE"
+       }
+      ],
+      "name": "Large Cheese Pizza"
+     },
+     "lineId": "ai-1",
+     "quantity": 1,
+     "sizeKey": "large",
+     "taxCategoryId": "prepared_food",
+     "taxableCents": 2499,
+     "toppingCount": 1,
+     "unitCents": 2499,
+     "variantId": "large",
+     "variantName": "Large"
+    }
+   ],
+   "menuVersionId": "01a2077d-0b31-75f2-93bc-a0854ebcd05c",
+   "ok": true,
+   "subtotalCents": 2499,
+   "suggestions": [],
+   "taxCents": 244,
+   "taxes": [
+    {
+     "rateBps": 975,
+     "taxCategoryId": "prepared_food",
+     "taxCents": 244,
+     "taxableCents": 2499
+    }
+   ],
+   "totalCents": 2743,
+   "warnings": [
+    "Menu prices are placeholders (not yet verified by the owner)"
+   ]
+  },
+  "revision": 1,
+  "status": "WAITING_FOR_STAFF"
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "caller": {
+    "name": "Dana",
+    "phone": "+1 831 555 0100"
+   },
+   "cart": {
+    "lines": [
+     {
+      "itemId": "pizza_cheese",
+      "modifiers": [
+       {
+        "modifierId": "pepperoni"
+       }
+      ],
+      "variantId": "large"
+     }
+    ]
+   },
+   "externalOrderId": "fixture-bde45f08-a",
+   "fulfillment": {
+    "note": "call on arrival",
+    "type": "PICKUP"
+   }
+  },
+  "idempotency_key": "fixture-bde45f08-a",
+  "method": "POST",
+  "path": "/integrations/ai-orders"
+ },
+ "status": 201
+}

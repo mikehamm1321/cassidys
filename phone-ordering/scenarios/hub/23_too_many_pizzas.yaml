@@ -1,0 +1,23 @@
+name: "More pizzas than the AI limit: transfer, and the extra pizzas are not added"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [limits, transfer]
+caller_number: "8315550123"
+steps:
+  - caller: "Eight large cheese pizzas."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: large, quantity: 8}
+    expect: {ok: true}
+  - caller: "And one more, a medium combination."
+    tool: add_item
+    args: {item_id: pizza_combination, size_id: medium}
+    expect: {ok: false, error: large_order, action: transfer, message_contains: "9 pizzas"}
+  - tool: request_human
+    args: {reason: "more than 8 pizzas"}
+    expect: {action: transfer, handoff_summary: {items_count: 1}}
+  - tool: add_item
+    args: {item_id: breadsticks, size_id: regular}
+    expect: {ok: false, error: order_locked}
+  - end_call: true
+expect_final: {order_status: transferred, orders: 1}
+expect_hub: {creates: 0}

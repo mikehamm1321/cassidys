@@ -1,0 +1,36 @@
+{
+ "body": {
+  "error": {
+   "code": "AI_ORDER_CANCELLED",
+   "message": "This order was cancelled",
+   "requestId": "01a2077e-0539-773e-9c23-f42669b89b7b",
+   "retryable": false
+  }
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "cart": {
+    "lines": [
+     {
+      "itemId": "pizza_cheese",
+      "modifiers": [
+       {
+        "modifierId": "pepperoni"
+       }
+      ],
+      "variantId": "large"
+     }
+    ]
+   },
+   "expectedRevision": 3,
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "idempotency_key": "fixture-bde45f08-rev4",
+  "method": "POST",
+  "path": "/integrations/ai-orders/bd922fe2-0a33-82e5-aabe-c1cac61c1586/revise"
+ },
+ "status": 409
+}

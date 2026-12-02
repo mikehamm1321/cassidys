@@ -1,0 +1,56 @@
+{
+ "body": {
+  "clarifications": [
+   {
+    "ask": "We don't have \"pepperonni\" for the Cheese Pizza. Would you like Pepperoni?",
+    "code": "MODIFIER_UNKNOWN",
+    "fix": "replace",
+    "lineId": "line-1",
+    "message": "\"pepperonni\" is not a known option",
+    "options": [
+     {
+      "id": "pepperoni",
+      "name": "Pepperoni"
+     }
+    ],
+    "path": "lines.0.modifiers.0.modifierId"
+   }
+  ],
+  "errors": [
+   {
+    "code": "MODIFIER_UNKNOWN",
+    "lineId": "line-1",
+    "message": "\"pepperonni\" is not a known option",
+    "path": "lines.0.modifiers.0.modifierId",
+    "suggestions": [
+     "pepperoni"
+    ]
+   }
+  ],
+  "ok": false
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "cart": {
+    "lines": [
+     {
+      "itemId": "pizza_cheese",
+      "modifiers": [
+       {
+        "modifierId": "pepperonni"
+       }
+      ],
+      "variantId": "large"
+     }
+    ]
+   },
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "method": "POST",
+  "path": "/integrations/ai-orders/quote"
+ },
+ "status": 200
+}

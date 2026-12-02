@@ -1,0 +1,180 @@
+{
+ "body": {
+  "externalOrderId": "fixture-bde45f08-a",
+  "menuVersionId": "01a2077d-0b31-75f2-93bc-a0854ebcd05c",
+  "orderId": "bd922fe2-0a33-82e5-aabe-c1cac61c1586",
+  "quote": {
+   "adjustments": [],
+   "complimentary": [
+    {
+     "declined": false,
+     "label": "Ranch",
+     "quantity": 2,
+     "reasons": [
+      "1 with the pizza",
+      "1 with Small Garlic Twists"
+     ],
+     "ruleId": "ranch"
+    }
+   ],
+   "discountCents": 0,
+   "explanation": [
+    "Medium Cheese Pizza $21.79",
+    "  Regular crust (default) no charge",
+    "  Pepperoni +$2.50",
+    "  Mushroom +$2.50",
+    "Small Garlic Twists $4.99",
+    "Subtotal $26.78",
+    "Tax (Prepared food 9.75%) $2.61",
+    "Total $29.39",
+    "Free: 2 × Ranch (1 with the pizza; 1 with Small Garlic Twists)"
+   ],
+   "feeCents": 0,
+   "fees": [],
+   "lines": [
+    {
+     "components": [
+      {
+       "cents": 1679,
+       "kind": "BASE",
+       "label": "Cheese Pizza (Medium)"
+      },
+      {
+       "action": "ADD",
+       "cents": 0,
+       "kind": "INCLUDED",
+       "label": "Regular crust (default)",
+       "modifierId": "crust_regular",
+       "portion": "WHOLE"
+      },
+      {
+       "action": "ADD",
+       "cents": 250,
+       "countedTwelfths": 12,
+       "kind": "MODIFIER",
+       "label": "Pepperoni",
+       "modifierId": "pepperoni",
+       "portion": "WHOLE"
+      },
+      {
+       "action": "ADD",
+       "cents": 250,
+       "countedTwelfths": 12,
+       "kind": "MODIFIER",
+       "label": "Mushroom",
+       "modifierId": "mushroom",
+       "portion": "WHOLE"
+      }
+     ],
+     "discountCents": 0,
+     "extendedCents": 2179,
+     "itemId": "pizza_cheese",
+     "itemName": "Cheese Pizza",
+     "kitchen": {
+      "modifiers": [
+       {
+        "action": "ADD",
+        "label": "Pepperoni",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "label": "Mushroom",
+        "portion": "WHOLE"
+       }
+      ],
+      "name": "Medium Cheese Pizza"
+     },
+     "lineId": "ai-1",
+     "quantity": 1,
+     "sizeKey": "medium",
+     "taxCategoryId": "prepared_food",
+     "taxableCents": 2179,
+     "toppingCount": 2,
+     "unitCents": 2179,
+     "variantId": "medium",
+     "variantName": "Medium"
+    },
+    {
+     "components": [
+      {
+       "cents": 499,
+       "kind": "BASE",
+       "label": "Garlic Twists (Small)"
+      }
+     ],
+     "discountCents": 0,
+     "extendedCents": 499,
+     "itemId": "garlic_twists",
+     "itemName": "Garlic Twists",
+     "kitchen": {
+      "modifiers": [],
+      "name": "Small Garlic Twists"
+     },
+     "lineId": "ai-2",
+     "quantity": 1,
+     "sizeKey": "small",
+     "taxCategoryId": "prepared_food",
+     "taxableCents": 499,
+     "toppingCount": 0,
+     "unitCents": 499,
+     "variantId": "small",
+     "variantName": "Small"
+    }
+   ],
+   "menuVersionId": "01a2077d-0b31-75f2-93bc-a0854ebcd05c",
+   "ok": true,
+   "subtotalCents": 2678,
+   "suggestions": [],
+   "taxCents": 261,
+   "taxes": [
+    {
+     "rateBps": 975,
+     "taxCategoryId": "prepared_food",
+     "taxCents": 261,
+     "taxableCents": 2678
+    }
+   ],
+   "totalCents": 2939,
+   "warnings": [
+    "Menu prices are placeholders (not yet verified by the owner)"
+   ]
+  },
+  "revision": 2,
+  "status": "WAITING_FOR_STAFF"
+ },
+ "headers": {},
+ "request": {
+  "body": {
+   "cart": {
+    "lines": [
+     {
+      "itemId": "pizza_cheese",
+      "lineId": "ai-1",
+      "modifiers": [
+       {
+        "modifierId": "pepperoni"
+       },
+       {
+        "modifierId": "mushroom"
+       }
+      ],
+      "variantId": "medium"
+     },
+     {
+      "itemId": "garlic_twists",
+      "variantId": "small"
+     }
+    ]
+   },
+   "expectedRevision": 1,
+   "fulfillment": {
+    "type": "PICKUP"
+   }
+  },
+  "idempotency_key": "fixture-bde45f08-rev1",
+  "method": "POST",
+  "path": "/integrations/ai-orders/bd922fe2-0a33-82e5-aabe-c1cac61c1586/revise"
+ },
+ "status": 200
+}

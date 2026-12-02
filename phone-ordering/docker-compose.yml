@@ -1,0 +1,24 @@
+# Local supporting services. Not a production deployment.
+services:
+  db:
+    image: postgres:16.4
+    environment:
+      POSTGRES_DB: cassidys
+      POSTGRES_USER: cassidys
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local-only}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cassidys"]
+      interval: 5s
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://cassidys:${POSTGRES_PASSWORD:-change-me-local-only}@db:5432/cassidys
+      ENVIRONMENT: development
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      db: {condition: service_healthy}
+volumes:
+  pgdata:

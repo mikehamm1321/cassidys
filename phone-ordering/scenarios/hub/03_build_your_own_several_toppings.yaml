@@ -1,0 +1,31 @@
+name: "Build your own: extra large with four toppings"
+synthetic: true   # caller, names and phones are invented test data
+hub: true          # the hub's answers are replayed from recordings/ (see README.md)
+tags: [toppings]
+caller_number: "8315550103"
+steps:
+  - caller: "An extra large with sausage, mushrooms, olives and bell pepper."
+    tool: add_item
+    args: {item_id: pizza_cheese, size_id: xlarge, options: [{option_id: sausage}, {option_id: mushroom}, {option_id: black_olives}, {option_id: bell_pepper}]}
+    expect: {ok: true, items_count: 1, items_include: ["Extra Large Cheese Pizza", "Sausage", "Mushroom", "Black Olives", "Bell Pepper"]}
+  - tool: set_fulfillment
+    args: {order_type: PICKUP, tender: PAY_AT_PICKUP}
+    expect: {order_type: PICKUP}
+  - caller: "It's Lee."
+    tool: set_customer
+    args: {first_name: Lee}
+  - caller: "Yes, that's my number."
+    tool: set_customer
+    args: {confirm_phone: "8315550103"}
+    expect: {phone_confirmed: true}
+  - tool: validate_order
+    expect: {ready: true, price: {status: estimate, total_startswith: "$"}, replay_text_contains: ["Sausage", "Mushroom", "Black Olives", "Bell Pepper"]}
+    save: {token: replay_token}
+  - caller: "Yes, that's right."
+    tool: submit_for_review
+    args: {replay_token: $token, consent_utterance: "Yes, that's right."}
+    expect: {status: pending_review, say_contains: "sent to the team for confirmation"}
+  - end_call: true
+# A simulated call with hub_test_orders off goes through the whole flow but stops before the create.
+expect_final: {order_status: pending_review, orders: 1, hub_status: NOT_SENT_TEST_CALL}
+expect_hub: {creates: 0}

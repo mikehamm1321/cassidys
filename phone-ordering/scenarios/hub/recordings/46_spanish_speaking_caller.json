@@ -1,0 +1,977 @@
+{
+ "exchanges": [
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-24T02:12:52.208Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {
+    "etag": "\"ai-menu-v1-01a2076c-c2ad-71b4-85f4-1c070b49df59-5cdb35ea1009e466fdcbafa2c8c413d4e8aed9c91d8482adf58457fcb15566ef\""
+   },
+   "method": "GET",
+   "path": "/integrations/ai/menu-schema",
+   "response": null,
+   "response_ref": "_menu_6a6165686ce3.json",
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "mushroom"
+        },
+        {
+         "modifierId": "pineapple"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "large"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Cheese Pizza $28.09",
+     "  Regular crust (default) no charge",
+     "  Mushroom +$3.10",
+     "  Pineapple +$3.10",
+     "Subtotal $28.09",
+     "Tax (Prepared food 9.75%) $2.74",
+     "Total $30.83",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Mushroom",
+        "modifierId": "mushroom",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Pineapple",
+        "modifierId": "pineapple",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 2809,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Mushroom",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "ADD",
+         "label": "Pineapple",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 2809,
+      "toppingCount": 2,
+      "unitCents": 2809,
+      "variantId": "large",
+      "variantName": "Large"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 2809,
+    "suggestions": [],
+    "taxCents": 274,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 274,
+      "taxableCents": 2809
+     }
+    ],
+    "totalCents": 3083,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "mushroom"
+        },
+        {
+         "modifierId": "pineapple"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "large"
+      },
+      {
+       "itemId": "soda_2l",
+       "modifiers": [
+        {
+         "modifierId": "orange"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Cheese Pizza $28.09",
+     "  Regular crust (default) no charge",
+     "  Mushroom +$3.10",
+     "  Pineapple +$3.10",
+     "Regular 2 Liter Soda $4.99",
+     "  Orange no charge",
+     "Subtotal $33.08",
+     "Tax (Beverage 9.75%) $0.49",
+     "Tax (Prepared food 9.75%) $2.74",
+     "Total $36.31",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Mushroom",
+        "modifierId": "mushroom",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Pineapple",
+        "modifierId": "pineapple",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 2809,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Mushroom",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "ADD",
+         "label": "Pineapple",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 2809,
+      "toppingCount": 2,
+      "unitCents": 2809,
+      "variantId": "large",
+      "variantName": "Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 499,
+        "kind": "BASE",
+        "label": "2 Liter Soda (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Orange",
+        "modifierId": "orange",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 499,
+      "itemId": "soda_2l",
+      "itemName": "2 Liter Soda",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Orange",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "2 Liter Soda"
+      },
+      "lineId": "line-2",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "beverage",
+      "taxableCents": 499,
+      "toppingCount": 0,
+      "unitCents": 499,
+      "variantId": "regular",
+      "variantName": "Regular"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 3308,
+    "suggestions": [],
+    "taxCents": 323,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "beverage",
+      "taxCents": 49,
+      "taxableCents": 499
+     },
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 274,
+      "taxableCents": 2809
+     }
+    ],
+    "totalCents": 3631,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "mushroom"
+        },
+        {
+         "modifierId": "pineapple"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "large"
+      },
+      {
+       "itemId": "soda_2l",
+       "modifiers": [
+        {
+         "modifierId": "orange"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Cheese Pizza $28.09",
+     "  Regular crust (default) no charge",
+     "  Mushroom +$3.10",
+     "  Pineapple +$3.10",
+     "Regular 2 Liter Soda $4.99",
+     "  Orange no charge",
+     "Subtotal $33.08",
+     "Tax (Beverage 9.75%) $0.49",
+     "Tax (Prepared food 9.75%) $2.74",
+     "Total $36.31",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Mushroom",
+        "modifierId": "mushroom",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Pineapple",
+        "modifierId": "pineapple",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 2809,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Mushroom",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "ADD",
+         "label": "Pineapple",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 2809,
+      "toppingCount": 2,
+      "unitCents": 2809,
+      "variantId": "large",
+      "variantName": "Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 499,
+        "kind": "BASE",
+        "label": "2 Liter Soda (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Orange",
+        "modifierId": "orange",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 499,
+      "itemId": "soda_2l",
+      "itemName": "2 Liter Soda",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Orange",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "2 Liter Soda"
+      },
+      "lineId": "line-2",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "beverage",
+      "taxableCents": 499,
+      "toppingCount": 0,
+      "unitCents": 499,
+      "variantId": "regular",
+      "variantName": "Regular"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 3308,
+    "suggestions": [],
+    "taxCents": 323,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "beverage",
+      "taxCents": 49,
+      "taxableCents": 499
+     },
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 274,
+      "taxableCents": 2809
+     }
+    ],
+    "totalCents": 3631,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "mushroom"
+        },
+        {
+         "modifierId": "pineapple"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "large"
+      },
+      {
+       "itemId": "soda_2l",
+       "modifiers": [
+        {
+         "modifierId": "orange"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Large Cheese Pizza $28.09",
+     "  Regular crust (default) no charge",
+     "  Mushroom +$3.10",
+     "  Pineapple +$3.10",
+     "Regular 2 Liter Soda $4.99",
+     "  Orange no charge",
+     "Subtotal $33.08",
+     "Tax (Beverage 9.75%) $0.49",
+     "Tax (Prepared food 9.75%) $2.74",
+     "Total $36.31",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2189,
+        "kind": "BASE",
+        "label": "Cheese Pizza (Large)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Mushroom",
+        "modifierId": "mushroom",
+        "portion": "WHOLE"
+       },
+       {
+        "action": "ADD",
+        "cents": 310,
+        "countedTwelfths": 12,
+        "kind": "MODIFIER",
+        "label": "Pineapple",
+        "modifierId": "pineapple",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 2809,
+      "itemId": "pizza_cheese",
+      "itemName": "Cheese Pizza",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Mushroom",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "ADD",
+         "label": "Pineapple",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "Large Cheese Pizza"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "large",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 2809,
+      "toppingCount": 2,
+      "unitCents": 2809,
+      "variantId": "large",
+      "variantName": "Large"
+     },
+     {
+      "components": [
+       {
+        "cents": 499,
+        "kind": "BASE",
+        "label": "2 Liter Soda (Regular)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "MODIFIER",
+        "label": "Orange",
+        "modifierId": "orange",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 499,
+      "itemId": "soda_2l",
+      "itemName": "2 Liter Soda",
+      "kitchen": {
+       "modifiers": [
+        {
+         "action": "ADD",
+         "label": "Orange",
+         "portion": "WHOLE"
+        }
+       ],
+       "name": "2 Liter Soda"
+      },
+      "lineId": "line-2",
+      "quantity": 1,
+      "sizeKey": "regular",
+      "taxCategoryId": "beverage",
+      "taxableCents": 499,
+      "toppingCount": 0,
+      "unitCents": 499,
+      "variantId": "regular",
+      "variantName": "Regular"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 3308,
+    "suggestions": [],
+    "taxCents": 323,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "beverage",
+      "taxCents": 49,
+      "taxableCents": 499
+     },
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 274,
+      "taxableCents": 2809
+     }
+    ],
+    "totalCents": 3631,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-24T02:12:54.323Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "caller": {
+     "name": "Rosa",
+     "phone": "+18315550146"
+    },
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_cheese",
+       "modifiers": [
+        {
+         "modifierId": "mushroom"
+        },
+        {
+         "modifierId": "pineapple"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "large"
+      },
+      {
+       "itemId": "soda_2l",
+       "modifiers": [
+        {
+         "modifierId": "orange"
+        }
+       ],
+       "quantity": 1,
+       "variantId": "regular"
+      }
+     ]
+    },
+    "externalOrderId": "call-3d9aa05a3377498dbfb4e86f1c98b089",
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders",
+   "response": {
+    "externalOrderId": "call-3d9aa05a3377498dbfb4e86f1c98b089",
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "orderId": "0cf36ef3-1ef9-8feb-b905-d866f30defab",
+    "quote": {
+     "adjustments": [],
+     "complimentary": [
+      {
+       "declined": false,
+       "label": "Ranch",
+       "quantity": 1,
+       "reasons": [
+        "1 with the pizza"
+       ],
+       "ruleId": "ranch"
+      }
+     ],
+     "discountCents": 0,
+     "explanation": [
+      "Large Cheese Pizza $28.09",
+      "  Regular crust (default) no charge",
+      "  Mushroom +$3.10",
+      "  Pineapple +$3.10",
+      "Regular 2 Liter Soda $4.99",
+      "  Orange no charge",
+      "Subtotal $33.08",
+      "Tax (Beverage 9.75%) $0.49",
+      "Tax (Prepared food 9.75%) $2.74",
+      "Total $36.31",
+      "Free: 1 \u00d7 Ranch (1 with the pizza)"
+     ],
+     "feeCents": 0,
+     "fees": [],
+     "lines": [
+      {
+       "components": [
+        {
+         "cents": 2189,
+         "kind": "BASE",
+         "label": "Cheese Pizza (Large)"
+        },
+        {
+         "action": "ADD",
+         "cents": 0,
+         "kind": "INCLUDED",
+         "label": "Regular crust (default)",
+         "modifierId": "crust_regular",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "ADD",
+         "cents": 310,
+         "countedTwelfths": 12,
+         "kind": "MODIFIER",
+         "label": "Mushroom",
+         "modifierId": "mushroom",
+         "portion": "WHOLE"
+        },
+        {
+         "action": "ADD",
+         "cents": 310,
+         "countedTwelfths": 12,
+         "kind": "MODIFIER",
+         "label": "Pineapple",
+         "modifierId": "pineapple",
+         "portion": "WHOLE"
+        }
+       ],
+       "discountCents": 0,
+       "extendedCents": 2809,
+       "itemId": "pizza_cheese",
+       "itemName": "Cheese Pizza",
+       "kitchen": {
+        "modifiers": [
+         {
+          "action": "ADD",
+          "label": "Mushroom",
+          "portion": "WHOLE"
+         },
+         {
+          "action": "ADD",
+          "label": "Pineapple",
+          "portion": "WHOLE"
+         }
+        ],
+        "name": "Large Cheese Pizza"
+       },
+       "lineId": "ai-1",
+       "quantity": 1,
+       "sizeKey": "large",
+       "taxCategoryId": "prepared_food",
+       "taxableCents": 2809,
+       "toppingCount": 2,
+       "unitCents": 2809,
+       "variantId": "large",
+       "variantName": "Large"
+      },
+      {
+       "components": [
+        {
+         "cents": 499,
+         "kind": "BASE",
+         "label": "2 Liter Soda (Regular)"
+        },
+        {
+         "action": "ADD",
+         "cents": 0,
+         "kind": "MODIFIER",
+         "label": "Orange",
+         "modifierId": "orange",
+         "portion": "WHOLE"
+        }
+       ],
+       "discountCents": 0,
+       "extendedCents": 499,
+       "itemId": "soda_2l",
+       "itemName": "2 Liter Soda",
+       "kitchen": {
+        "modifiers": [
+         {
+          "action": "ADD",
+          "label": "Orange",
+          "portion": "WHOLE"
+         }
+        ],
+        "name": "2 Liter Soda"
+       },
+       "lineId": "ai-2",
+       "quantity": 1,
+       "sizeKey": "regular",
+       "taxCategoryId": "beverage",
+       "taxableCents": 499,
+       "toppingCount": 0,
+       "unitCents": 499,
+       "variantId": "regular",
+       "variantName": "Regular"
+      }
+     ],
+     "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+     "ok": true,
+     "subtotalCents": 3308,
+     "suggestions": [],
+     "taxCents": 323,
+     "taxes": [
+      {
+       "rateBps": 975,
+       "taxCategoryId": "beverage",
+       "taxCents": 49,
+       "taxableCents": 499
+      },
+      {
+       "rateBps": 975,
+       "taxCategoryId": "prepared_food",
+       "taxCents": 274,
+       "taxableCents": 2809
+      }
+     ],
+     "totalCents": 3631,
+     "warnings": [
+      "Menu prices are placeholders (not yet verified by the owner)"
+     ]
+    },
+    "revision": 1,
+    "status": "WAITING_FOR_STAFF"
+   },
+   "status": 201
+  }
+ ],
+ "scenario": "46_spanish_speaking_caller"
+}

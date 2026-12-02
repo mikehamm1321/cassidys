@@ -1,0 +1,16 @@
+{
+ "body": {
+  "error": {
+   "code": "INTEGRATION_KEY_INVALID",
+   "message": "This integration key is not valid here",
+   "requestId": "01a2077e-0353-71f5-9e51-d0b126fc7785",
+   "retryable": false
+  }
+ },
+ "headers": {},
+ "request": {
+  "method": "GET",
+  "path": "/integrations/whoami"
+ },
+ "status": 401
+}

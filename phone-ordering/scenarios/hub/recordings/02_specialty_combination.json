@@ -1,0 +1,448 @@
+{
+ "exchanges": [
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-24T02:11:15.333Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {
+    "etag": "\"ai-menu-v1-01a2076c-c2ad-71b4-85f4-1c070b49df59-5cdb35ea1009e466fdcbafa2c8c413d4e8aed9c91d8482adf58457fcb15566ef\""
+   },
+   "method": "GET",
+   "path": "/integrations/ai/menu-schema",
+   "response": null,
+   "response_ref": "_menu_6a6165686ce3.json",
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_combination",
+       "quantity": 1,
+       "variantId": "medium"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Medium Combination $26.79",
+     "  Regular crust (default) no charge",
+     "Subtotal $26.79",
+     "Tax (Prepared food 9.75%) $2.61",
+     "Total $29.40",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2679,
+        "kind": "BASE",
+        "label": "Combination (Medium)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 2679,
+      "itemId": "pizza_combination",
+      "itemName": "Combination",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Medium Combination"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "medium",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 2679,
+      "toppingCount": 0,
+      "unitCents": 2679,
+      "variantId": "medium",
+      "variantName": "Medium"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 2679,
+    "suggestions": [],
+    "taxCents": 261,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 261,
+      "taxableCents": 2679
+     }
+    ],
+    "totalCents": 2940,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_combination",
+       "quantity": 1,
+       "variantId": "medium"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Medium Combination $26.79",
+     "  Regular crust (default) no charge",
+     "Subtotal $26.79",
+     "Tax (Prepared food 9.75%) $2.61",
+     "Total $29.40",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2679,
+        "kind": "BASE",
+        "label": "Combination (Medium)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 2679,
+      "itemId": "pizza_combination",
+      "itemName": "Combination",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Medium Combination"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "medium",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 2679,
+      "toppingCount": 0,
+      "unitCents": 2679,
+      "variantId": "medium",
+      "variantName": "Medium"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 2679,
+    "suggestions": [],
+    "taxCents": 261,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 261,
+      "taxableCents": 2679
+     }
+    ],
+    "totalCents": 2940,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_combination",
+       "quantity": 1,
+       "variantId": "medium"
+      }
+     ]
+    },
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders/quote",
+   "response": {
+    "adjustments": [],
+    "complimentary": [
+     {
+      "declined": false,
+      "label": "Ranch",
+      "quantity": 1,
+      "reasons": [
+       "1 with the pizza"
+      ],
+      "ruleId": "ranch"
+     }
+    ],
+    "discountCents": 0,
+    "explanation": [
+     "Medium Combination $26.79",
+     "  Regular crust (default) no charge",
+     "Subtotal $26.79",
+     "Tax (Prepared food 9.75%) $2.61",
+     "Total $29.40",
+     "Free: 1 \u00d7 Ranch (1 with the pizza)"
+    ],
+    "feeCents": 0,
+    "fees": [],
+    "lines": [
+     {
+      "components": [
+       {
+        "cents": 2679,
+        "kind": "BASE",
+        "label": "Combination (Medium)"
+       },
+       {
+        "action": "ADD",
+        "cents": 0,
+        "kind": "INCLUDED",
+        "label": "Regular crust (default)",
+        "modifierId": "crust_regular",
+        "portion": "WHOLE"
+       }
+      ],
+      "discountCents": 0,
+      "extendedCents": 2679,
+      "itemId": "pizza_combination",
+      "itemName": "Combination",
+      "kitchen": {
+       "modifiers": [],
+       "name": "Medium Combination"
+      },
+      "lineId": "line-1",
+      "quantity": 1,
+      "sizeKey": "medium",
+      "taxCategoryId": "prepared_food",
+      "taxableCents": 2679,
+      "toppingCount": 0,
+      "unitCents": 2679,
+      "variantId": "medium",
+      "variantName": "Medium"
+     }
+    ],
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "ok": true,
+    "subtotalCents": 2679,
+    "suggestions": [],
+    "taxCents": 261,
+    "taxes": [
+     {
+      "rateBps": 975,
+      "taxCategoryId": "prepared_food",
+      "taxCents": 261,
+      "taxableCents": 2679
+     }
+    ],
+    "totalCents": 2940,
+    "warnings": [
+     "Menu prices are placeholders (not yet verified by the owner)"
+    ]
+   },
+   "status": 200
+  },
+  {
+   "body": null,
+   "headers": {},
+   "method": "GET",
+   "path": "/integrations/ai-orders/status",
+   "response": {
+    "acceptingOrders": true,
+    "message": "We're open. We take orders until 9:50 PM.",
+    "now": "2026-11-24T02:11:16.788Z",
+    "status": "OPEN",
+    "timeZone": "America/Los_Angeles"
+   },
+   "status": 200
+  },
+  {
+   "body": {
+    "caller": {
+     "name": "Dana",
+     "phone": "+18315550102"
+    },
+    "cart": {
+     "lines": [
+      {
+       "itemId": "pizza_combination",
+       "quantity": 1,
+       "variantId": "medium"
+      }
+     ]
+    },
+    "externalOrderId": "call-78f5f20e439b4d16a12207fa79649305",
+    "fulfillment": {
+     "type": "PICKUP"
+    }
+   },
+   "headers": {},
+   "method": "POST",
+   "path": "/integrations/ai-orders",
+   "response": {
+    "externalOrderId": "call-78f5f20e439b4d16a12207fa79649305",
+    "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+    "orderId": "2e1ae868-bdf8-87ca-b22d-d48f1d54704b",
+    "quote": {
+     "adjustments": [],
+     "complimentary": [
+      {
+       "declined": false,
+       "label": "Ranch",
+       "quantity": 1,
+       "reasons": [
+        "1 with the pizza"
+       ],
+       "ruleId": "ranch"
+      }
+     ],
+     "discountCents": 0,
+     "explanation": [
+      "Medium Combination $26.79",
+      "  Regular crust (default) no charge",
+      "Subtotal $26.79",
+      "Tax (Prepared food 9.75%) $2.61",
+      "Total $29.40",
+      "Free: 1 \u00d7 Ranch (1 with the pizza)"
+     ],
+     "feeCents": 0,
+     "fees": [],
+     "lines": [
+      {
+       "components": [
+        {
+         "cents": 2679,
+         "kind": "BASE",
+         "label": "Combination (Medium)"
+        },
+        {
+         "action": "ADD",
+         "cents": 0,
+         "kind": "INCLUDED",
+         "label": "Regular crust (default)",
+         "modifierId": "crust_regular",
+         "portion": "WHOLE"
+        }
+       ],
+       "discountCents": 0,
+       "extendedCents": 2679,
+       "itemId": "pizza_combination",
+       "itemName": "Combination",
+       "kitchen": {
+        "modifiers": [],
+        "name": "Medium Combination"
+       },
+       "lineId": "ai-1",
+       "quantity": 1,
+       "sizeKey": "medium",
+       "taxCategoryId": "prepared_food",
+       "taxableCents": 2679,
+       "toppingCount": 0,
+       "unitCents": 2679,
+       "variantId": "medium",
+       "variantName": "Medium"
+      }
+     ],
+     "menuVersionId": "01a2076c-c2ad-71b4-85f4-1c070b49df59",
+     "ok": true,
+     "subtotalCents": 2679,
+     "suggestions": [],
+     "taxCents": 261,
+     "taxes": [
+      {
+       "rateBps": 975,
+       "taxCategoryId": "prepared_food",
+       "taxCents": 261,
+       "taxableCents": 2679
+      }
+     ],
+     "totalCents": 2940,
+     "warnings": [
+      "Menu prices are placeholders (not yet verified by the owner)"
+     ]
+    },
+    "revision": 1,
+    "status": "WAITING_FOR_STAFF"
+   },
+   "status": 201
+  }
+ ],
+ "scenario": "02_specialty_combination"
+}
