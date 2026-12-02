@@ -185,14 +185,14 @@ describe('report tabs: the address bar', () => {
 describe('report tabs: each tab loads only its own data', () => {
   const EXPECTED: [string, string[]][] = [
     ['Overview', ['overview', 'summary']],
-    ['Sales', ['sales', 'summary', 'trend']],
+    ['Sales', ['sales', 'summary', 'trend', 'hourly']],
     ['Menu', ['sales', 'summary', 'trend']],
     ['Labor', ['labor', 'labor/hourly']],
     ['Delivery', ['delivery', 'service']],
     ['Kitchen', ['service']],
     ['Loss prevention', ['operations', 'exceptions']],
     ['Customers', ['customers']],
-    ['Money & exports', ['sales']],
+    ['Money & exports', ['sales', 'till']],
   ];
   it.each(EXPECTED)('%s asks for %j and nothing else', async (name, reports) => {
     withEveryReport(hub, OWNER).install();

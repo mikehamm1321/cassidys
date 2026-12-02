@@ -1,12 +1,16 @@
-import { useState, type ReactNode } from 'react';
+import { Fragment, useId, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type {
   ReportCompareMode,
   SummaryChange,
+  SummaryChoiceRow,
+  SummaryGroupRow,
+  SummaryIngredientGroup,
   SummaryItemRow,
   SummaryReport,
   SummaryReportSection,
 } from '@cassidys/contracts';
+import { HubCsvButton } from './CsvButton';
 import { getSummaryCsv } from '../../api/report-summary';
 import { getComparedSummary } from '../../api/report-drill';
 import { saveCsv } from '../../api/reports';
@@ -25,6 +29,7 @@ import { DrillValue } from './DrillDialog';
 import type { DefinitionKey } from './definitions';
 import { useSort } from './sort';
 import './trend.css';
+import './summary-detail.css';
 
 const CHANNEL: Record<string, string> = {
   COUNTER: 'Counter',
@@ -120,6 +125,7 @@ export function SummarySection({
         <Groups r={r} />
         <Pizzas r={r} />
         <Toppings r={r} />
+        <Choices r={r} />
         <Items r={r} />
       </div>
     );
@@ -424,13 +430,173 @@ function OrderTypes({ r }: { r: SummaryReport }) {
   );
 }
 
+/** A price per unit: a dash when nothing was sold (the hub sends 0 then). */
+const priceText = (units: number, cents: number) => (units === 0 ? '—' : dollarsText(cents));
+/** Money charged for a topping or choice: a dash for none, as the count columns. */
+const chargedText = (cents: number) => (cents === 0 ? '—' : dollarsText(cents));
+
+/**
+ * RPT-S1/S2: which rows of a table are open to show their breakdown. Closed rows keep their
+ * breakdown in the page, hidden, so printing shows every one (summary-detail.css).
+ */
+function useOpenRows() {
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const base = useId();
+  return {
+    isOpen: (key: string) => open.has(key),
+    idOf: (index: number) => `${base}-detail-${String(index)}`,
+    toggle: (key: string) => {
+      setOpen((was) => {
+        const next = new Set(was);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+      });
+    },
+  };
+}
+
+/**
+ * A row's name that opens its breakdown: the whole name is the button (a large target for a
+ * finger); the arrow before it is drawn by CSS, so the name reads as it is.
+ */
+function OpenName({
+  name,
+  open,
+  controls,
+  onToggle,
+}: {
+  name: string;
+  open: boolean;
+  controls: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="summary-open"
+      aria-expanded={open}
+      aria-controls={controls}
+      onClick={onToggle}
+    >
+      {name}
+    </button>
+  );
+}
+
+/** The breakdown under a row, across the whole table; hidden until its row is opened. */
+function DetailRow({
+  id,
+  open,
+  span,
+  children,
+}: {
+  id: string;
+  open: boolean;
+  span: number;
+  children: ReactNode;
+}) {
+  return (
+    <tr id={id} className="summary-detail" hidden={!open}>
+      <td colSpan={span}>
+        <div className="summary-detail-body">{children}</div>
+      </td>
+    </tr>
+  );
+}
+
+/** One row of a group's breakdown: an order type or a size. */
+interface GroupPart {
+  key: string;
+  label: string;
+  units: number;
+  unitShareBps: number;
+  netCents: number;
+  shareBps: number;
+  averagePriceCents: number;
+}
+
+/** A menu group by order type or by size, with the shares of the group, as SelbySoft shows it. */
+function GroupPartTable({
+  caption,
+  first,
+  rows,
+}: {
+  caption: string;
+  first: string;
+  rows: readonly GroupPart[];
+}) {
+  return (
+    <table className="grid-table reports-table summary-subtable">
+      <caption>{caption}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{first}</th>
+          <Num>Units</Num>
+          <Num>Share of the group’s units</Num>
+          <Num>Net sales</Num>
+          <Num>Share of the group’s sales</Num>
+          <Num>Average price</Num>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((p) => (
+          <tr key={p.key}>
+            <th scope="row">{p.label}</th>
+            <td className="num">{p.units}</td>
+            <td className="num">{percentText(p.unitShareBps)}</td>
+            <td className="num">{dollarsText(p.netCents)}</td>
+            <td className="num">{percentText(p.shareBps)}</td>
+            <td className="num">{priceText(p.units, p.averagePriceCents)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+const hasGroupDetail = (g: SummaryGroupRow) =>
+  (g.byType?.length ?? 0) > 0 || (g.sizes?.length ?? 0) > 0;
+
+function GroupDetail({ g }: { g: SummaryGroupRow }) {
+  return (
+    <>
+      {g.byType !== undefined && g.byType.length > 0 && (
+        <GroupPartTable
+          caption={`${g.name} by order type`}
+          first="Order type"
+          rows={g.byType.map((t) => ({
+            ...t,
+            key: t.fulfillmentType,
+            label: ORDER_TYPE[t.fulfillmentType] ?? t.fulfillmentType,
+          }))}
+        />
+      )}
+      {g.sizes !== undefined && g.sizes.length > 0 && (
+        <GroupPartTable
+          caption={`${g.name} by size`}
+          first="Size"
+          rows={g.sizes.map((s) => ({ ...s, label: s.name }))}
+        />
+      )}
+    </>
+  );
+}
+
 function Groups({ r }: { r: SummaryReport }) {
   const { sorted, head } = useSort(r.groups, {
     units: (g) => g.units,
     unitShare: (g) => g.unitShareBps,
     net: (g) => g.netCents,
     share: (g) => g.shareBps,
+    average: (g) =>
+      g.averagePriceCents === undefined || g.units === 0 ? null : g.averagePriceCents,
   });
+  const rows = useOpenRows();
+  // RPT-S1: an older hub sends neither; the table is then as it was.
+  const average = r.groups.some((g) => g.averagePriceCents !== undefined);
+  const detail = r.groups.some(hasGroupDetail);
+  const span = average ? 6 : 5;
   return (
     <Table
       r={r}
@@ -438,7 +604,29 @@ function Groups({ r }: { r: SummaryReport }) {
       title="Menu groups"
       section="menu-groups"
       define="menuGroups"
-      note="What sold by the menu's groups. A half-and-half pizza is in its own pizza's group (build your own)."
+      note={`What sold by the menu's groups. A half-and-half pizza is in its own pizza's group (build your own).${
+        detail ? ' Choose a group to see it by order type and by size.' : ''
+      }`}
+      more={[
+        ...(r.groups.some((g) => g.byType !== undefined)
+          ? [
+              {
+                section: 'menu-group-types' as const,
+                title: 'Menu groups by order type',
+                label: 'By order type CSV',
+              },
+            ]
+          : []),
+        ...(r.groups.some((g) => g.sizes !== undefined)
+          ? [
+              {
+                section: 'menu-group-sizes' as const,
+                title: 'Menu groups by size',
+                label: 'By size CSV',
+              },
+            ]
+          : []),
+      ]}
     >
       <thead>
         <tr>
@@ -447,20 +635,97 @@ function Groups({ r }: { r: SummaryReport }) {
           {head('unitShare', 'Share of units')}
           {head('net', 'Net sales')}
           {head('share', 'Share of sales')}
+          {average && head('average', 'Average price')}
         </tr>
       </thead>
       <tbody>
-        {sorted.map((g) => (
-          <tr key={g.categoryId ?? 'other'}>
-            <td>{g.name}</td>
-            <td className="num">{g.units}</td>
-            <td className="num">{percentText(g.unitShareBps)}</td>
-            <td className="num">{dollarsText(g.netCents)}</td>
-            <ShareCell bps={g.shareBps} />
-          </tr>
-        ))}
+        {sorted.map((g) => {
+          const key = g.categoryId ?? 'other';
+          const id = rows.idOf(r.groups.indexOf(g));
+          const open = rows.isOpen(key);
+          const opens = hasGroupDetail(g);
+          return (
+            <Fragment key={key}>
+              <tr>
+                <td>
+                  {opens ? (
+                    <OpenName
+                      name={g.name}
+                      open={open}
+                      controls={id}
+                      onToggle={() => {
+                        rows.toggle(key);
+                      }}
+                    />
+                  ) : (
+                    g.name
+                  )}
+                </td>
+                <td className="num">{g.units}</td>
+                <td className="num">{percentText(g.unitShareBps)}</td>
+                <td className="num">{dollarsText(g.netCents)}</td>
+                <ShareCell bps={g.shareBps} />
+                {average && (
+                  <td className="num">
+                    {g.averagePriceCents === undefined
+                      ? '—'
+                      : priceText(g.units, g.averagePriceCents)}
+                  </td>
+                )}
+              </tr>
+              {opens && (
+                <DetailRow id={id} open={open} span={span}>
+                  <GroupDetail g={g} />
+                </DetailRow>
+              )}
+            </Fragment>
+          );
+        })}
       </tbody>
     </Table>
+  );
+}
+
+/**
+ * RPT-S2: a topping's or choice's times and charge by menu group, each group followed by its
+ * sizes (indented), as SelbySoft's ingredient report lists them.
+ */
+function IngredientDetail({
+  name,
+  groups,
+}: {
+  name: string;
+  groups: readonly SummaryIngredientGroup[];
+}) {
+  return (
+    <table className="grid-table reports-table summary-subtable">
+      <caption>{`${name} by menu group and size`}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Menu group and size</th>
+          <Num>Times</Num>
+          <Num>Charged</Num>
+        </tr>
+      </thead>
+      <tbody>
+        {groups.map((g) => (
+          <Fragment key={g.categoryId ?? 'other'}>
+            <tr className="summary-subgroup">
+              <th scope="row">{g.name}</th>
+              <td className="num">{countText(g.timesTwelfths)}</td>
+              <td className="num">{chargedText(g.chargedCents)}</td>
+            </tr>
+            {g.sizes.map((s) => (
+              <tr key={s.key} className="summary-subsize">
+                <th scope="row">{s.name}</th>
+                <td className="num">{countText(s.timesTwelfths)}</td>
+                <td className="num">{chargedText(s.chargedCents)}</td>
+              </tr>
+            ))}
+          </Fragment>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -519,8 +784,14 @@ function Toppings({ r }: { r: SummaryReport }) {
     extra: (i) => i.extraTwelfths,
     light: (i) => i.lightTwelfths,
     removed: (i) => i.removedTwelfths,
+    charged: (i) => i.chargedCents ?? null,
   });
+  const rows = useOpenRows();
   if (r.ingredients.length === 0) return null;
+  // RPT-S2: an older hub sends no charge and no breakdown; the table is then as it was.
+  const charged = r.ingredients.some((i) => i.chargedCents !== undefined);
+  const detail = r.ingredients.some((i) => (i.groups?.length ?? 0) > 0);
+  const span = charged ? 8 : 7;
   return (
     <Table
       r={r}
@@ -529,7 +800,22 @@ function Toppings({ r }: { r: SummaryReport }) {
       section="ingredients"
       define="toppings"
       shares={false}
-      note="Times each topping went on a pizza, in whole pizzas (a half is 0.5). In a recipe: a specialty's own topping. Added by the customer: added, swapped in, or made extra or light. Removed is counted apart."
+      note={`Times each topping went on a pizza, in whole pizzas (a half is 0.5). In a recipe: a specialty's own topping. Added by the customer: added, swapped in, or made extra or light. Removed is counted apart.${
+        charged
+          ? ' Charged: the topping’s price on the orders, before discounts (a topping in a recipe is in the pizza’s price).'
+          : ''
+      }${detail ? ' Choose a topping to see it by menu group and size.' : ''}`}
+      more={
+        r.ingredients.some((i) => i.groups !== undefined)
+          ? [
+              {
+                section: 'ingredient-sizes',
+                title: 'Toppings by menu group and size',
+                label: 'By group and size CSV',
+              },
+            ]
+          : []
+      }
     >
       <thead>
         <tr>
@@ -540,20 +826,123 @@ function Toppings({ r }: { r: SummaryReport }) {
           {head('extra', 'Extra')}
           {head('light', 'Light')}
           {head('removed', 'Removed')}
+          {charged && head('charged', 'Charged')}
         </tr>
       </thead>
       <tbody>
-        {sorted.map((i) => (
-          <tr key={i.modifierId}>
-            <td>{i.name}</td>
-            <td className="num">{countText(i.timesTwelfths)}</td>
-            <td className="num">{countText(i.recipeTwelfths)}</td>
-            <td className="num">{countText(i.addedTwelfths)}</td>
-            <td className="num">{countText(i.extraTwelfths)}</td>
-            <td className="num">{countText(i.lightTwelfths)}</td>
-            <td className="num">{countText(i.removedTwelfths)}</td>
-          </tr>
-        ))}
+        {sorted.map((i) => {
+          const id = rows.idOf(r.ingredients.indexOf(i));
+          const open = rows.isOpen(i.modifierId);
+          const groups = i.groups ?? [];
+          return (
+            <Fragment key={i.modifierId}>
+              <tr>
+                <td>
+                  {groups.length > 0 ? (
+                    <OpenName
+                      name={i.name}
+                      open={open}
+                      controls={id}
+                      onToggle={() => {
+                        rows.toggle(i.modifierId);
+                      }}
+                    />
+                  ) : (
+                    i.name
+                  )}
+                </td>
+                <td className="num">{countText(i.timesTwelfths)}</td>
+                <td className="num">{countText(i.recipeTwelfths)}</td>
+                <td className="num">{countText(i.addedTwelfths)}</td>
+                <td className="num">{countText(i.extraTwelfths)}</td>
+                <td className="num">{countText(i.lightTwelfths)}</td>
+                <td className="num">{countText(i.removedTwelfths)}</td>
+                {charged && <td className="num">{chargedText(i.chargedCents ?? 0)}</td>}
+              </tr>
+              {groups.length > 0 && (
+                <DetailRow id={id} open={open} span={span}>
+                  <IngredientDetail name={i.name} groups={groups} />
+                </DetailRow>
+              )}
+            </Fragment>
+          );
+        })}
+      </tbody>
+    </Table>
+  );
+}
+
+/**
+ * RPT-S2: every other choice on a line (crust, sauce, cheese, a drink's flavour, a dressing, a
+ * sandwich's extras and what it comes with), each opening to its menu groups and sizes. Left
+ * out for an older hub (no `choices`) and when there were none.
+ */
+function Choices({ r }: { r: SummaryReport }) {
+  const choices: readonly SummaryChoiceRow[] = r.choices ?? [];
+  const { sorted, head } = useSort(choices, {
+    times: (c) => c.timesTwelfths,
+    default: (c) => c.defaultTwelfths,
+    removed: (c) => c.removedTwelfths,
+    charged: (c) => c.chargedCents,
+  });
+  const rows = useOpenRows();
+  if (choices.length === 0) return null;
+  const detail = choices.some((c) => c.groups.length > 0);
+  return (
+    <Table
+      r={r}
+      id="summary-choices"
+      title="Other choices"
+      section="choices"
+      define="otherChoices"
+      shares={false}
+      note={`Every choice on an item that is not a pizza topping, in whole items (a half is 0.5). Came with it: the item's own choice, left as it comes; it is part of the times. Taken off is counted apart. Charged is before discounts.${
+        detail ? ' Choose one to see it by menu group and size.' : ''
+      }`}
+    >
+      <thead>
+        <tr>
+          <th scope="col">Choice</th>
+          {head('times', 'Times')}
+          {head('default', 'Came with it')}
+          {head('removed', 'Taken off')}
+          {head('charged', 'Charged')}
+        </tr>
+      </thead>
+      <tbody>
+        {sorted.map((c) => {
+          const id = rows.idOf(choices.indexOf(c));
+          const open = rows.isOpen(c.modifierId);
+          return (
+            <Fragment key={c.modifierId}>
+              <tr>
+                <td>
+                  {c.groups.length > 0 ? (
+                    <OpenName
+                      name={c.name}
+                      open={open}
+                      controls={id}
+                      onToggle={() => {
+                        rows.toggle(c.modifierId);
+                      }}
+                    />
+                  ) : (
+                    c.name
+                  )}
+                </td>
+                <td className="num">{countText(c.timesTwelfths)}</td>
+                <td className="num">{countText(c.defaultTwelfths)}</td>
+                <td className="num">{countText(c.removedTwelfths)}</td>
+                <td className="num">{chargedText(c.chargedCents)}</td>
+              </tr>
+              {c.groups.length > 0 && (
+                <DetailRow id={id} open={open} span={5}>
+                  <IngredientDetail name={c.name} groups={c.groups} />
+                </DetailRow>
+              )}
+            </Fragment>
+          );
+        })}
       </tbody>
     </Table>
   );
@@ -732,6 +1121,7 @@ function Table({
   note,
   define,
   shares = true,
+  more = [],
   children,
 }: {
   r: SummaryReport;
@@ -742,6 +1132,8 @@ function Table({
   define?: DefinitionKey;
   /** The table has a share column: say that rounded shares may not add to 100%. */
   shares?: boolean;
+  /** RPT-S1/S2: the table's breakdowns as their own CSV files, each with its own button. */
+  more?: readonly { section: SummaryReportSection; title: string; label: string }[];
   children: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
@@ -753,28 +1145,39 @@ function Table({
       note={note}
       define={define}
       actions={
-        <button
-          type="button"
-          className="btn btn-small btn-csv"
-          disabled={busy}
-          aria-label={`Download ${title} as CSV`}
-          onClick={() => {
-            setBusy(true);
-            setError(undefined);
-            getSummaryCsv(section, r.from, r.to)
-              .then((text) => {
-                saveCsv(text, `${section}-${r.from}-to-${r.to}.csv`);
-              })
-              .catch((cause: unknown) => {
-                setError(describeError(cause));
-              })
-              .finally(() => {
-                setBusy(false);
-              });
-          }}
-        >
-          {busy ? 'Preparing…' : 'Download CSV'}
-        </button>
+        <>
+          <button
+            type="button"
+            className="btn btn-small btn-csv"
+            disabled={busy}
+            aria-label={`Download ${title} as CSV`}
+            onClick={() => {
+              setBusy(true);
+              setError(undefined);
+              getSummaryCsv(section, r.from, r.to)
+                .then((text) => {
+                  saveCsv(text, `${section}-${r.from}-to-${r.to}.csv`);
+                })
+                .catch((cause: unknown) => {
+                  setError(describeError(cause));
+                })
+                .finally(() => {
+                  setBusy(false);
+                });
+            }}
+          >
+            {busy ? 'Preparing…' : 'Download CSV'}
+          </button>
+          {more.map((m) => (
+            <HubCsvButton
+              key={m.section}
+              title={m.title}
+              label={m.label}
+              fileName={`${m.section}-${r.from}-to-${r.to}.csv`}
+              load={() => getSummaryCsv(m.section, r.from, r.to)}
+            />
+          ))}
+        </>
       }
     >
       {error !== undefined && (

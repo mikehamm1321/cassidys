@@ -20,6 +20,7 @@ import type { Db } from '../db';
 import type { Database } from '../schema';
 import { OutboxQueue } from '../outbox/queue';
 import { DailyCloseStore } from './daily-close';
+import { tillView } from './till';
 
 type Trx = Transaction<Database>;
 type Closed = Selectable<Database['business_days']>;
@@ -137,7 +138,16 @@ async function closedView(
     readiness = ready();
   // Not in the saved report; worked out again from data that no longer changes (Q-79).
   const otherDays = await new DailyCloseStore(trx).otherDays(trx, row.location_id, report);
-  return { report, close, readiness, otherDays, reviewToken: token(report, readiness, otherDays) };
+  // RPT-S4: a closed day's till can no longer change (the migration's guard).
+  const till = await tillView(trx, row.location_id, row.business_date);
+  return {
+    report,
+    close,
+    readiness,
+    otherDays,
+    till,
+    reviewToken: token(report, readiness, otherDays),
+  };
 }
 
 export class BusinessDayStore {
@@ -192,6 +202,9 @@ export class BusinessDayStore {
       report,
       readiness,
       otherDays,
+      // RPT-S4: the till is typed by hand and changes nothing the review checks, so it is not
+      // part of the review token (saving it never makes a review stale).
+      till: await tillView(trx, locationId, date),
       reviewToken: token(report, readiness, otherDays),
       close: null,
     });
@@ -523,6 +536,15 @@ export class BusinessDayStore {
                   businessDate: request.businessDate,
                   reviewToken: request.reviewToken,
                   ...(kept.length > 0 ? { kept } : {}),
+                  // RPT-S4: the till as it stood when the day closed (it cannot change after).
+                  ...(view.till?.saved
+                    ? {
+                        till: {
+                          openingCents: view.till.saved.openingCents,
+                          closingCents: view.till.saved.closingCents,
+                        },
+                      }
+                    : {}),
                 }),
                 request_id: null,
               })

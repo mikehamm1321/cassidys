@@ -1,12 +1,14 @@
 import type {
   CustomersReport,
   DeliveryReport,
+  HourlyReport,
   LaborReport,
   OperationsReport,
   SalesReport,
   ServiceReport,
   SummaryChange,
   SummaryReport,
+  TillReport,
   TrendReport,
 } from '@cassidys/contracts';
 import { addDays } from '../src/api/reports';
@@ -471,6 +473,76 @@ export function labor(from: string, to: string): LaborReport {
   };
 }
 
+/**
+ * RPT-S3: hour by hour, the sales report's two hours above (6 PM: 2 orders, $79.06; 7 PM: 1,
+ * $34.29), every order a pickup in the Specialty Pizzas group.
+ */
+export function hourly(from: string, to: string): HourlyReport {
+  const half = (count: number, netCents: number) => ({ count, netCents });
+  const hour = (h: number, orders: number, netCents: number, shareBps: number, units: number) => ({
+    hour: h,
+    orders,
+    netCents,
+    shareBps,
+    first: half(orders, netCents),
+    second: half(0, 0),
+    groups: [
+      {
+        categoryId: 'specialty_pizza',
+        name: 'Specialty Pizzas',
+        fulfillmentType: 'PICKUP' as const,
+        units,
+        netCents,
+        unitShareBps: units === 2 ? 6667 : 3333,
+        first: half(units, netCents),
+        second: half(0, 0),
+      },
+    ],
+    tickets: [
+      {
+        fulfillmentType: 'PICKUP' as const,
+        orders,
+        netCents,
+        averageCents: Math.round(netCents / orders),
+        first: half(orders, netCents),
+        second: half(0, 0),
+      },
+    ],
+  });
+  return {
+    from,
+    to,
+    timeZone: 'America/Los_Angeles',
+    generatedAt: '2026-11-10T04:00:00.000Z',
+    totals: { orders: 3, netCents: 11335 },
+    hours: [hour(18, 2, 7906, 6975, 2), hour(19, 1, 3429, 3025, 1)],
+    untimed: { orders: 0, netCents: 0 },
+  };
+}
+
+/** RPT-S4: the till of the last day asked for ($200.00 in, $215.50 left), the rest missing. */
+export function till(from: string, to: string): TillReport {
+  const days = dates(from, to);
+  return {
+    from,
+    to,
+    generatedAt: '2026-11-10T04:00:00.000Z',
+    days: [
+      {
+        businessDate: to,
+        openingCents: 20000,
+        closingCents: 21550,
+        differenceCents: 1550,
+        updatedAt: '2026-11-10T04:00:00.000Z',
+        updatedByName: 'Ana',
+        closed: false,
+      },
+    ],
+    missing: days.slice(0, -1),
+    differenceCents: 1550,
+  };
+}
+
 /** A hub that answers every report with the small fixtures above, for the dates asked. */
 export function withEveryReport(hub: FakeHub, who: typeof OWNER = OWNER): FakeHub {
   const range = (url: string) => {
@@ -506,5 +578,7 @@ export function withEveryReport(hub: FakeHub, who: typeof OWNER = OWNER): FakeHu
       body: laborOvertime(new URL(call.url, 'http://hub').searchParams.get('week') ?? ''),
     }))
     .on('GET', '/v1/reports/time-edits', answer(timeEdits))
-    .on('GET', '/v1/reports/exceptions', answer(exceptions));
+    .on('GET', '/v1/reports/exceptions', answer(exceptions))
+    .on('GET', '/v1/reports/hourly', answer(hourly))
+    .on('GET', '/v1/reports/till', answer(till));
 }

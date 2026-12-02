@@ -3,6 +3,7 @@ import {
   DEFAULT_REPORT_DAYPARTS,
   MenuDocumentSchema,
   OrderSnapshotSchema,
+  PAN_CRUST_MODIFIER_ID,
   REPORT_DAYPARTS_SETTING,
   ReportDaypartsSettingsSchema,
   SummaryReportSchema,
@@ -34,7 +35,8 @@ import { businessDates } from './dates';
 import { countedOrder } from './counted';
 import { averageHalfUp, averageTenths, compareCountTenths, compareRangesOf } from './compare';
 import { SalesReportStore } from './sales';
-import { ToppingTally, TWELFTHS } from './toppings';
+import { ChoiceTally, ToppingTally, TWELFTHS } from './toppings';
+import { groupOf, groupSizeOf } from './group-sizes';
 
 type Trx = Transaction<Database>;
 type MenuParts = Pick<MenuDocument, 'items' | 'modifiers' | 'modifierGroups' | 'categories'>;
@@ -71,7 +73,8 @@ export type SummaryPart =
   | 'ingredients'
   | 'items'
   | 'dayparts'
-  | 'coupons';
+  | 'coupons'
+  | 'choices';
 const ALL_PARTS: readonly SummaryPart[] = [
   'figures',
   'channels',
@@ -81,6 +84,7 @@ const ALL_PARTS: readonly SummaryPart[] = [
   'items',
   'dayparts',
   'coupons',
+  'choices',
 ];
 /** The part each CSV file is made from. */
 export const SUMMARY_SECTION_PART: Record<SummaryReportSection, SummaryPart> = {
@@ -92,6 +96,10 @@ export const SUMMARY_SECTION_PART: Record<SummaryReportSection, SummaryPart> = {
   items: 'items',
   dayparts: 'dayparts',
   coupons: 'coupons',
+  'menu-group-types': 'groups',
+  'menu-group-sizes': 'groups',
+  'ingredient-sizes': 'ingredients',
+  choices: 'choices',
 };
 
 const NO_TOTALS: SalesTotals = {
@@ -238,7 +246,8 @@ export class SummaryReportStore {
     // off): the newest revision's snapshot, as the trend report reads it.
     const pizzas = want.has('specialties') ? new PizzaTally() : undefined;
     const toppings = want.has('ingredients') ? new ToppingTally() : undefined;
-    if (pizzas !== undefined || toppings !== undefined) {
+    const choices = want.has('choices') ? new ChoiceTally() : undefined;
+    if (pizzas !== undefined || toppings !== undefined || choices !== undefined) {
       for (const date of businessDates(range.from, range.to)) {
         const found = (
           await sql<{ menuVersionId: string; snapshot: unknown }>`
@@ -257,6 +266,7 @@ export class SummaryReportStore {
           const menu = await menus.get(row.menuVersionId);
           pizzas?.addOrder(snapshot.cart, snapshot.quote.lines, menu.doc, menu.version);
           toppings?.addOrder(snapshot.cart, snapshot.quote.lines, menu.doc, menu.version);
+          choices?.addOrder(snapshot.quote.lines, menu.doc, menu.version);
         }
       }
     }
@@ -281,6 +291,7 @@ export class SummaryReportStore {
       groups,
       specialties: pizzas?.rows() ?? [],
       ingredients: toppings?.rows() ?? [],
+      choices: choices?.rows() ?? [],
       items,
       dayparts,
       coupons,
@@ -430,7 +441,10 @@ export class SummaryReportStore {
     return { items: n(row?.items), deliveryFeeCents: n(row?.fees) };
   }
 
-  /** Units and net by menu category, found as the trend report finds them. */
+  /**
+   * Units and net by menu category, found as the trend report finds them; RPT-S1: each split
+   * by order type and by size (`group-sizes.ts`), from the same lines, so both add up to it.
+   */
   private async groups(
     trx: Trx,
     menus: MenuCache,
@@ -440,42 +454,93 @@ export class SummaryReportStore {
     units: number,
   ): Promise<SummaryGroupRow[]> {
     const lineGroups = (
-      await sql<{ menuVersionId: string; itemId: string; quantity: string; net: string }>`
-        SELECT o.menu_version_id AS "menuVersionId", l.menu_item_id AS "itemId",
-               sum(l.quantity) AS quantity, sum(l.extended_cents - l.discount_cents) AS net
-        FROM orders o JOIN order_lines l ON l.order_id = o.id
-        WHERE ${countedOrder('o', locationId, range)}
-        GROUP BY 1, 2`.execute(trx)
+      await sql<{
+        menuVersionId: string;
+        itemId: string;
+        itemName: string;
+        variantId: string;
+        variantName: string;
+        type: FulfillmentType;
+        pan: boolean;
+        quantity: string;
+        net: string;
+      }>`
+        WITH lines AS (
+          SELECT o.menu_version_id, o.fulfillment_type, l.menu_item_id, l.name_snapshot,
+                 l.variant_id, l.variant_name, l.quantity,
+                 l.extended_cents - l.discount_cents AS net,
+                 EXISTS (
+                   SELECT 1 FROM jsonb_array_elements(l.components) c
+                   WHERE c->>'modifierId' = ${PAN_CRUST_MODIFIER_ID}
+                     AND (c->>'action') IS DISTINCT FROM 'REMOVE'
+                 ) AS pan
+          FROM orders o JOIN order_lines l ON l.order_id = o.id
+          WHERE ${countedOrder('o', locationId, range)}
+        )
+        SELECT menu_version_id AS "menuVersionId", menu_item_id AS "itemId",
+               max(name_snapshot) AS "itemName", variant_id AS "variantId",
+               variant_name AS "variantName", fulfillment_type AS type, pan,
+               sum(quantity) AS quantity, sum(net) AS net
+        FROM lines
+        GROUP BY 1, 2, 4, 5, 6, 7`.execute(trx)
     ).rows;
-    const acc = new Map<
-      string,
-      { categoryId: string | null; name: string; version: number; units: number; net: number }
-    >();
+    interface Acc {
+      categoryId: string | null;
+      name: string;
+      version: number;
+      units: number;
+      net: number;
+      types: Map<string, { units: number; net: number }>;
+      sizes: Map<string, { name: string; version: number; units: number; net: number }>;
+    }
+    const acc = new Map<string, Acc>();
     for (const g of lineGroups) {
       const menu = await menus.get(g.menuVersionId);
-      const item = menu.doc.items.find((i) => i.id === g.itemId);
-      const category =
-        item === undefined ? undefined : menu.doc.categories.find((c) => c.id === item.categoryId);
-      const key = category?.id ?? '';
-      const seen = acc.get(key);
+      const group = groupOf(menu.doc, g.itemId);
+      const quantity = n(g.quantity);
+      const net = n(g.net);
+      const key = group.categoryId ?? '';
+      let seen = acc.get(key);
       if (seen === undefined) {
-        acc.set(key, {
-          categoryId: category?.id ?? null,
-          name: category?.name ?? 'Other',
+        seen = {
+          ...group,
           version: menu.version,
-          units: n(g.quantity),
-          net: n(g.net),
-        });
-        continue;
-      }
-      seen.units += n(g.quantity);
-      seen.net += n(g.net);
-      // The name from the newest menu, so a renamed group shows its current name.
-      if (category !== undefined && menu.version > seen.version) {
-        seen.name = category.name;
+          units: 0,
+          net: 0,
+          types: new Map(),
+          sizes: new Map(),
+        };
+        acc.set(key, seen);
+      } else if (group.categoryId !== null && menu.version > seen.version) {
+        // The name from the newest menu, so a renamed group shows its current name.
+        seen.name = group.name;
         seen.version = menu.version;
       }
+      seen.units += quantity;
+      seen.net += net;
+      const type = seen.types.get(g.type) ?? { units: 0, net: 0 };
+      type.units += quantity;
+      type.net += net;
+      seen.types.set(g.type, type);
+      const size = groupSizeOf(menu.doc.items, g, g.pan);
+      let s = seen.sizes.get(size.key);
+      if (s === undefined) {
+        s = { name: size.name, version: menu.version, units: 0, net: 0 };
+        seen.sizes.set(size.key, s);
+      } else if (menu.version > s.version) {
+        s.name = size.name;
+        s.version = menu.version;
+      }
+      s.units += quantity;
+      s.net += net;
     }
+    const part = (v: { units: number; net: number }, g: Acc) => ({
+      units: v.units,
+      unitShareBps: share(v.units, g.units),
+      netCents: v.net,
+      shareBps: share(v.net, g.net),
+      averagePriceCents: v.units === 0 ? 0 : roundHalfUp(v.net, v.units),
+    });
     return [...acc.values()]
       .map((g) => ({
         categoryId: g.categoryId,
@@ -484,6 +549,16 @@ export class SummaryReportStore {
         unitShareBps: share(g.units, units),
         netCents: g.net,
         shareBps: share(g.net, netCents),
+        averagePriceCents: g.units === 0 ? 0 : roundHalfUp(g.net, g.units),
+        // The shop's three order types always; catering only when there was some.
+        byType: [...ORDER_TYPES, 'CATERING' as const]
+          .filter((t) => ORDER_TYPES.includes(t) || g.types.has(t))
+          .map((t) => ({ fulfillmentType: t, ...part(g.types.get(t) ?? { units: 0, net: 0 }, g) })),
+        sizes: [...g.sizes.entries()]
+          .map(([key, s]) => ({ key, name: s.name, ...part(s, g) }))
+          .sort(
+            (a, b) => b.netCents - a.netCents || b.units - a.units || a.name.localeCompare(b.name),
+          ),
       }))
       .sort((a, b) => b.netCents - a.netCents || b.units - a.units || a.name.localeCompare(b.name));
   }

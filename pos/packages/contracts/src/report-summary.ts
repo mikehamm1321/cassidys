@@ -77,6 +77,12 @@ export const SummaryReportSectionSchema = z.enum([
   'items',
   'dayparts',
   'coupons',
+  // RPT-S1/S2 (2026-12-01): a row per group and order type, per group and size, per topping
+  // (or choice) and group and size.
+  'menu-group-types',
+  'menu-group-sizes',
+  'ingredient-sizes',
+  'choices',
 ]);
 export type SummaryReportSection = z.infer<typeof SummaryReportSectionSchema>;
 
@@ -173,6 +179,50 @@ export const SummaryOrderTypeRowSchema = z
 export type SummaryOrderTypeRow = z.infer<typeof SummaryOrderTypeRowSchema>;
 
 /**
+ * RPT-S1 (owner, 2026-12-01, as SelbySoft's business summary): one menu group's sales of one
+ * order type. Units are line quantities, net is the lines' net (after their share of
+ * discounts), as the group itself counts them, so the three add up to the group.
+ */
+export const SummaryGroupTypeSchema = z
+  .object({
+    fulfillmentType: FulfillmentTypeSchema,
+    units: Count,
+    /** Share of the group's units. */
+    unitShareBps: Bps,
+    netCents: Cents,
+    /** Share of the group's net. */
+    shareBps: Bps,
+    /** Net per unit, rounded half up; 0 with no units. */
+    averagePriceCents: Cents,
+  })
+  .strict();
+export type SummaryGroupType = z.infer<typeof SummaryGroupTypeSchema>;
+
+/**
+ * RPT-S1: one size inside a menu group (SelbySoft's "group size"). A pizza is listed by its
+ * size (the order line's size id, so every Large pizza is one row), with "Pan" after it when
+ * the line has the pan crust ("Large Pan"). Anything else is listed by its item, with the
+ * size in brackets when the item comes in more than one ("Garlic Twists (Large)"); an item
+ * sold in one size only is just its name ("Bread Sticks"). Names come from the newest menu
+ * the row was sold on. Rows add up to the group.
+ */
+export const SummaryGroupSizeSchema = z
+  .object({
+    /** Stable within the group: `size:<sizeId>`, `size:<sizeId>:pan` or `item:<itemId>[:<sizeId>]`. */
+    key: z.string(),
+    name: z.string(),
+    units: Count,
+    /** Share of the group's units. */
+    unitShareBps: Bps,
+    netCents: Cents,
+    /** Share of the group's net. */
+    shareBps: Bps,
+    averagePriceCents: Cents,
+  })
+  .strict();
+export type SummaryGroupSize = z.infer<typeof SummaryGroupSizeSchema>;
+
+/**
  * A menu group (the menu's category) of the line's item, from the menu version the order
  * was priced on, as the trend report finds it. A split pizza is its line's item (Cheese
  * Pizza: Build Your Own), as in the product mix. A line whose item is missing from that menu
@@ -188,6 +238,15 @@ export const SummaryGroupRowSchema = z
     netCents: Cents,
     /** Share of net sales. */
     shareBps: Bps,
+    /**
+     * RPT-S1: net per unit (rounded half up), the group by order type (pickup, delivery,
+     * dine-in, always all three, in that order, then catering only when there was some) and
+     * by size (largest net first). The hub
+     * always sends them; optional so a screen built before them still reads.
+     */
+    averagePriceCents: Cents.optional(),
+    byType: z.array(SummaryGroupTypeSchema).optional(),
+    sizes: z.array(SummaryGroupSizeSchema).optional(),
   })
   .strict();
 export type SummaryGroupRow = z.infer<typeof SummaryGroupRowSchema>;
@@ -234,6 +293,34 @@ export type SummarySpecialtyRow = z.infer<typeof SummarySpecialtyRowSchema>;
  * or light). `extraTwelfths` (extra or double) and `lightTwelfths` are part of the times.
  * `removedTwelfths` ("No onion") is its own count, never part of the times.
  */
+/**
+ * RPT-S2 (owner, 2026-12-01, as SelbySoft's ingredient report): a topping's or choice's count
+ * and the money charged for it inside one size of one menu group. Sizes are named and keyed
+ * as the menu group sizes (`SummaryGroupSize`).
+ */
+export const SummaryIngredientSizeSchema = z
+  .object({
+    key: z.string(),
+    name: z.string(),
+    timesTwelfths: Count,
+    chargedCents: Cents,
+  })
+  .strict();
+export type SummaryIngredientSize = z.infer<typeof SummaryIngredientSizeSchema>;
+
+/** RPT-S2: the same inside one menu group (the line's item's group), with its sizes. */
+export const SummaryIngredientGroupSchema = z
+  .object({
+    categoryId: z.string().nullable(),
+    name: z.string(),
+    timesTwelfths: Count,
+    chargedCents: Cents,
+    /** Most times first. */
+    sizes: z.array(SummaryIngredientSizeSchema),
+  })
+  .strict();
+export type SummaryIngredientGroup = z.infer<typeof SummaryIngredientGroupSchema>;
+
 export const SummaryIngredientRowSchema = z
   .object({
     modifierId: z.string(),
@@ -244,9 +331,41 @@ export const SummaryIngredientRowSchema = z
     extraTwelfths: Count,
     lightTwelfths: Count,
     removedTwelfths: Count,
+    /**
+     * RPT-S2: what the customer was charged for the topping (its price on the order line,
+     * times the quantity, before discounts; a recipe topping is in the pizza's price, so 0),
+     * and the times and charge by menu group and size (most times first). The groups add up
+     * to the row. The hub always sends them; optional for older clients.
+     */
+    chargedCents: Cents.optional(),
+    groups: z.array(SummaryIngredientGroupSchema).optional(),
   })
   .strict();
 export type SummaryIngredientRow = z.infer<typeof SummaryIngredientRowSchema>;
+
+/**
+ * RPT-S2: every other choice on a line, so the ingredient report covers what SelbySoft's does
+ * (a soda's flavour, a salad's dressing, a sandwich's extras and what it comes with, wing
+ * style, and a pizza's crust, sauce and cheese choices). A modifier named on a priced line
+ * that is not a pizza topping (those are `ingredients`). In twelfths: its portion (a whole is
+ * 12) times the line's quantity. `defaultTwelfths` is the part that came with the item
+ * without being asked for (a group's default, such as the mayo on a sandwich or the regular
+ * crust); it is part of `timesTwelfths`. A removal ("No mayo") is `removedTwelfths` only.
+ * A specialty pizza's own sauce in its recipe is not listed (it is part of that pizza).
+ */
+export const SummaryChoiceRowSchema = z
+  .object({
+    modifierId: z.string(),
+    name: z.string(),
+    timesTwelfths: Count,
+    defaultTwelfths: Count,
+    removedTwelfths: Count,
+    /** Charged on the line, times the quantity, before discounts. */
+    chargedCents: Cents,
+    groups: z.array(SummaryIngredientGroupSchema),
+  })
+  .strict();
+export type SummaryChoiceRow = z.infer<typeof SummaryChoiceRowSchema>;
 
 /** The product mix row (item and size), with its share of the items sold. */
 export const SummaryItemRowSchema = ProductMixRowSchema.extend({ unitShareBps: Bps }).strict();
@@ -351,6 +470,8 @@ export const SummaryReportSchema = z
     specialties: z.array(SummarySpecialtyRowSchema),
     /** Most times first. */
     ingredients: z.array(SummaryIngredientRowSchema),
+    /** RPT-S2: the other choices, most times first. Optional for older clients. */
+    choices: z.array(SummaryChoiceRowSchema).optional(),
     /** Largest net first, as the product mix. */
     items: z.array(SummaryItemRowSchema),
     /** Before lunch, lunch, afternoon, dinner, late, always all five. */

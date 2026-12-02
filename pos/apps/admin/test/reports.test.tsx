@@ -190,7 +190,7 @@ describe('sales reports (M9-T07b)', () => {
     const today = businessDate(new Date());
     fireEvent.click(within(page).getByRole('button', { name: 'Last 7 days' }));
     await waitFor(() => {
-      expect(hub.calls.at(-1)?.url).toBe(
+      expect(hub.calls.filter((c) => c.url.startsWith('/v1/reports/sales?')).at(-1)?.url).toBe(
         `/v1/reports/sales?from=${addDays(today, -6)}&to=${today}`,
       );
     });
@@ -258,7 +258,9 @@ describe('sales reports (M9-T07b)', () => {
     fireEvent.click(await within(page).findByRole('button', { name: 'Yesterday' }));
     const yesterday = addDays(businessDate(new Date()), -1);
     await waitFor(() => {
-      expect(hub.calls.at(-1)?.url).toBe(`/v1/reports/sales?from=${yesterday}&to=${yesterday}`);
+      expect(hub.calls.filter((c) => c.url.startsWith('/v1/reports/sales?')).at(-1)?.url).toBe(
+        `/v1/reports/sales?from=${yesterday}&to=${yesterday}`,
+      );
     });
     const block = await within(page).findByRole('region', { name: 'For ProfitPlus' });
     fireEvent.click(within(block).getByRole('button', { name: 'Download for ProfitPlus' }));

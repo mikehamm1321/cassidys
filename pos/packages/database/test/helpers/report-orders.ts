@@ -5,7 +5,9 @@ import type {
   DeliveryResolution,
   Fee,
   FulfillmentType,
+  ModifierAction,
   OrderSnapshot,
+  Portion,
   PricedLine,
 } from '@cassidys/contracts';
 import { systemIdGen } from '@cassidys/domain';
@@ -105,7 +107,23 @@ export interface OrderSpec {
   lines: {
     item: { id: string; name: string };
     size?: { id: string; name: string };
+    /** The base price of one; the line's total is (cents + its modifiers' cents) × quantity. */
     cents: number;
+    /** RPT-S1: more than one (default 1). */
+    quantity?: number;
+    /**
+     * RPT-S2: choices on the line, each priced per unit: a component and, unless it is a
+     * group's default (`included`, an INCLUDED component, as the engine adds them), a cart
+     * modifier, so the topping tally sees what was asked for.
+     */
+    modifiers?: {
+      id: string;
+      name: string;
+      cents?: number;
+      portion?: Portion;
+      action?: ModifierAction;
+      included?: boolean;
+    }[];
   }[];
   /** Discounts given (positive cents), all on the first line. */
   discounts?: { kind: Adjustment['kind']; label: string; cents: number }[];
@@ -128,6 +146,9 @@ export async function writeOrder(db: Db, shop: ReportShop, spec: OrderSpec): Pro
   const lines: PricedLine[] = spec.lines.map((l, i) => {
     const size = l.size ?? SIZES.large;
     const off = i === 0 ? discountCents : 0;
+    const quantity = l.quantity ?? 1;
+    const mods = l.modifiers ?? [];
+    const unit = l.cents + mods.reduce((s, m) => s + (m.cents ?? 0), 0);
     return {
       lineId: `l${String(i)}`,
       itemId: l.item.id,
@@ -135,13 +156,23 @@ export async function writeOrder(db: Db, shop: ReportShop, spec: OrderSpec): Pro
       variantId: size.id,
       variantName: size.name,
       sizeKey: size.id,
-      quantity: 1,
+      quantity,
       taxCategoryId: 'prepared_food',
-      components: [{ kind: 'BASE', label: l.item.name, cents: l.cents }],
-      unitCents: l.cents,
-      extendedCents: l.cents,
+      components: [
+        { kind: 'BASE', label: l.item.name, cents: l.cents },
+        ...mods.map((m) => ({
+          kind: m.included === true ? ('INCLUDED' as const) : ('MODIFIER' as const),
+          label: m.name,
+          cents: m.cents ?? 0,
+          modifierId: m.id,
+          portion: m.portion ?? 'WHOLE',
+          action: m.action ?? 'ADD',
+        })),
+      ],
+      unitCents: unit,
+      extendedCents: unit * quantity,
       discountCents: off,
-      taxableCents: l.cents - off,
+      taxableCents: unit * quantity - off,
       toppingCount: 0,
       kitchen: { name: l.item.name, modifiers: [] },
     };
@@ -150,8 +181,15 @@ export async function writeOrder(db: Db, shop: ReportShop, spec: OrderSpec): Pro
     lineId: `l${String(i)}`,
     itemId: l.item.id,
     variantId: (l.size ?? SIZES.large).id,
-    quantity: 1,
-    modifiers: [],
+    quantity: l.quantity ?? 1,
+    modifiers: (l.modifiers ?? [])
+      .filter((m) => m.included !== true)
+      .map((m) => ({
+        modifierId: m.id,
+        action: m.action ?? 'ADD',
+        portion: m.portion ?? 'WHOLE',
+        quantity: 1,
+      })),
   }));
   const fees = spec.fees ?? [];
   const feeCents = fees.reduce((s, f) => s + f.cents, 0);

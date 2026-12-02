@@ -90,6 +90,8 @@ export * from './reports/labor-detail';
 export * from './reports/usage';
 export * from './reports/overview';
 export * from './reports/drill';
+export * from './reports/hourly';
+export * from './reports/till';
 export * from './audit/search';
 export * from './audit/payment-reminders';
 export * from './support/index';
