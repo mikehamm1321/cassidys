@@ -1,0 +1,42 @@
+{
+  "id": "CM-SPEC-033",
+  "description": "Extra Large Pesto Lovers Delight (§3.5 Combination row)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:specialty", "specialty:included", "base:variant", "tax:half-up"],
+  "notes": [
+    "Pesto Lovers Delight uses the Combination price row (§3.5 rules): Extra Large 4149",
+    "Included toppings are part of the price; nothing added",
+    "Tax 9.75%: 4149 × 0.0975 = 404.5275 → 405; total 4554"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_pesto_lovers",
+        "variantId": "xlarge"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 4149,
+    "taxCents": 405,
+    "totalCents": 4554,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 4149
+      }
+    ]
+  }
+}

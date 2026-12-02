@@ -1,0 +1,36 @@
+{
+  "id": "SP-INCLUDED-006",
+  "description": "Large BBQ Chicken: adding the included premium chicken is free; adding feta (premium, not included) costs tier B",
+  "status": "placeholder",
+  "tags": ["specialty:included", "action:add"],
+  "notes": [
+    "BBQ Chicken large base 2199 (recipe: chicken [tier B], onion, bacon)",
+    "ADD chicken: included → 0 even though chicken is tier B",
+    "ADD feta: not in the recipe; tier B large 275",
+    "toppingCount: feta only → 1",
+    "Subtotal 2199 + 275 = 2474; placeholder tax 0 → total 2474"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_bbq_chicken",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "chicken" }, { "modifierId": "feta" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2474,
+    "taxCents": 0,
+    "totalCents": 2474,
+    "lines": [{ "lineId": "a", "unitCents": 2474, "toppingCount": 1 }]
+  }
+}

@@ -1,0 +1,20 @@
+[
+  {
+    "label": "E1 an open page keeps the old menu",
+    "dir": "apps/ordering",
+    "file": "src/App.tsx",
+    "from": "const stale = menu === null || (shopVersion !== null && shopVersion !== menuVersion);",
+    "to": "const stale = menu === null;",
+    "test": "test/app.test.tsx",
+    "pattern": "reads the menu again"
+  },
+  {
+    "label": "E2 the shop does not say which menu it has",
+    "dir": "packages/ordering",
+    "file": "src/app.ts",
+    "from": "      menuVersionId: menu?.versionId ?? null,\n    };\n  });",
+    "to": "      menuVersionId: null,\n    };\n  });",
+    "test": "test/ordering-api.test.ts",
+    "pattern": "fresh heartbeat"
+  }
+]

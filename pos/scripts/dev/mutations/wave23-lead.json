@@ -1,0 +1,128 @@
+[
+  {
+    "label": "P1 the driver back most recently takes the next run",
+    "dir": "packages/domain",
+    "file": "src/delivery/plan-dispatch.ts",
+    "from": "      a.freeSince.getTime() - b.freeSince.getTime() ||",
+    "to": "      b.freeSince.getTime() - a.freeSince.getTime() ||",
+    "test": "test/plan-dispatch.test.ts",
+    "pattern": "back at the shop longest"
+  },
+  {
+    "label": "P2 the planner adds an order to a run a manager set by hand",
+    "dir": "packages/domain",
+    "file": "src/delivery/plan-dispatch.ts",
+    "from": "        if (!plan || plan.locked || plan.members.length >= maxStops) continue;",
+    "to": "        if (!plan || plan.members.length >= maxStops) continue;",
+    "test": "test/plan-dispatch.test.ts",
+    "pattern": "set by hand"
+  },
+  {
+    "label": "P3 a fourth order joins a run that has not left",
+    "dir": "packages/domain",
+    "file": "src/delivery/plan-dispatch.ts",
+    "from": "        if (!plan || plan.locked || plan.members.length >= maxStops) continue;",
+    "to": "        if (!plan || plan.locked || plan.members.length > maxStops) continue;",
+    "test": "test/plan-dispatch.test.ts",
+    "pattern": "full run takes no more"
+  },
+  {
+    "label": "P4 the time guard never refuses a partner",
+    "dir": "packages/domain",
+    "file": "src/delivery/plan-dispatch.ts",
+    "from": "        if (direct <= stop.promisedAt.getTime()) return false;",
+    "to": "",
+    "test": "test/plan-dispatch.test.ts",
+    "pattern": "time guard"
+  },
+  {
+    "label": "P5 a held order stays on the run it was in",
+    "dir": "packages/domain",
+    "file": "src/delivery/plan-dispatch.ts",
+    "from": "      if (order && !heldOrderIds.has(id) && !taken.has(id)) {",
+    "to": "      if (order && !taken.has(id)) {",
+    "test": "test/plan-dispatch.test.ts",
+    "pattern": "held order"
+  },
+  {
+    "label": "P6 ready food waits without counting its time on the rack",
+    "dir": "packages/domain",
+    "file": "src/delivery/plan-dispatch.ts",
+    "from": "stoodMs(m) + longest <= maxWaitMinutes * MINUTE_MS",
+    "to": "longest <= maxWaitMinutes * MINUTE_MS",
+    "test": "test/plan-dispatch.test.ts",
+    "pattern": "wait limit"
+  },
+  {
+    "label": "P7 food still in the oven ties up a driver by itself",
+    "dir": "packages/domain",
+    "file": "src/delivery/plan-dispatch.ts",
+    "from": "      if (members.length === 1 && members[0] && !members[0].ready) {",
+    "to": "      if (members.length === 0 && members[0] && !members[0].ready) {",
+    "test": "test/plan-dispatch.test.ts",
+    "pattern": "never holds a driver"
+  },
+  {
+    "label": "P8 a driver who left the shop keeps the planned run",
+    "dir": "packages/domain",
+    "file": "src/delivery/plan-dispatch.ts",
+    "from": "    if (!inLine.has(plan.shiftId)) continue;",
+    "to": "",
+    "test": "test/plan-dispatch.test.ts",
+    "pattern": "every order is in exactly one place"
+  },
+  {
+    "label": "P9 a run the driver was shown is reordered on every pass",
+    "dir": "packages/domain",
+    "file": "src/delivery/plan-dispatch.ts",
+    "from": "        plan.locked || !plan.changed ? plan.members : dropOrder(shop, plan.members, rank);",
+    "to": "        plan.locked ? plan.members : dropOrder(shop, plan.members, rank);",
+    "test": "test/plan-dispatch.test.ts",
+    "pattern": "already sees"
+  },
+  {
+    "label": "P10 planning twice gives a different answer",
+    "dir": "packages/domain",
+    "file": "src/delivery/plan-dispatch.ts",
+    "from": "  while (join());",
+    "to": "",
+    "test": "test/plan-dispatch.test.ts",
+    "pattern": "left over from grouping"
+  },
+  {
+    "label": "S1 anyone who can see the menu can change automatic assignment",
+    "dir": "apps/api",
+    "file": "src/routes/store-settings.ts",
+    "from": "  autoDispatch: 'DELIVERY_RUN_MANAGE',",
+    "to": "  autoDispatch: 'MENU_VIEW',",
+    "test": "test/store-settings-auto-dispatch-pg.test.ts",
+    "pattern": "needs the delivery run right"
+  },
+  {
+    "label": "S2 the admin saves automatic assignment to the route suggestion address",
+    "dir": "apps/admin",
+    "file": "src/api/store-settings.ts",
+    "from": "await request<unknown>('PUT', '/v1/store-settings/auto-dispatch', {",
+    "to": "await request<unknown>('PUT', '/v1/store-settings/route-suggestions', {",
+    "test": "test/store-settings-auto-dispatch.test.tsx",
+    "pattern": "switches it off"
+  },
+  {
+    "label": "S3 the admin accepts zero kitchen minutes",
+    "dir": "apps/admin",
+    "file": "src/components/settings/AutoDispatchSection.tsx",
+    "from": "    min: 1,\n    max: 120,",
+    "to": "    min: 0,\n    max: 120,",
+    "test": "test/store-settings-auto-dispatch.test.tsx",
+    "pattern": "bad value"
+  },
+  {
+    "label": "S4 a missing number is quietly filled with the default",
+    "dir": "packages/contracts",
+    "file": "src/store-settings.ts",
+    "from": "    minutesPerStop: auto.minutesPerStop.unwrap(),",
+    "to": "    minutesPerStop: auto.minutesPerStop,",
+    "test": "test/store-settings.test.ts",
+    "pattern": "never fills a missing field"
+  }
+]

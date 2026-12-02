@@ -1,0 +1,28 @@
+{
+  "name": "@cassidys/payments",
+  "version": "0.0.1",
+  "private": true,
+  "description": "PaymentProvider interface, Stripe Terminal adapter and FakeProvider",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./sandbox": {
+      "types": "./src/sandbox.ts",
+      "default": "./src/sandbox.ts"
+    }
+  },
+  "dependencies": {
+    "@cassidys/contracts": "workspace:*",
+    "@cassidys/domain": "workspace:*",
+    "stripe": "23.1.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --passWithNoTests"
+  }
+}

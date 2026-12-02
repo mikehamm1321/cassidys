@@ -1,0 +1,25 @@
+group_id,modifier_id,name,price_small,price_medium,price_large,price_xlarge,allows_portions,allows_extra,counts_as_topping,tier,active
+crust,crust_original,Original,,,,,N,N,N,,Y
+crust,crust_thin,Thin,,,,,N,N,N,,Y
+crust,crust_stuffed,Stuffed Crust,2.00,2.50,3.00,3.50,N,N,N,,Y
+sauce,sauce_red,Red Sauce,,,,,N,Y,N,,Y
+sauce,sauce_white,Garlic White Sauce,,,,,N,Y,N,,Y
+sauce,sauce_bbq,BBQ Sauce,,,,,N,Y,N,,Y
+toppings,cheese,Cheese,1.50,1.75,2.00,2.50,Y,Y,Y,A,Y
+toppings,pepperoni,Pepperoni,1.50,1.75,2.00,2.50,Y,Y,Y,A,Y
+toppings,sausage,Italian Sausage,1.50,1.75,2.00,2.50,Y,Y,Y,A,Y
+toppings,mushroom,Mushroom,1.50,1.75,2.00,2.50,Y,Y,Y,A,Y
+toppings,onion,Red Onion,1.50,1.75,2.00,2.50,Y,Y,Y,A,Y
+toppings,black_olive,Black Olive,1.50,1.75,2.00,2.50,Y,Y,Y,A,Y
+toppings,bell_pepper,Bell Pepper,1.50,1.75,2.00,2.50,Y,Y,Y,A,Y
+toppings,tomato,Fresh Tomato,1.50,1.75,2.00,2.50,Y,Y,Y,A,Y
+toppings,grilled_chicken,Grilled Chicken,2.50,2.75,3.00,3.50,Y,Y,Y,B,Y
+toppings,bacon,Bacon,2.50,2.75,3.00,3.50,Y,Y,Y,B,Y
+toppings,artichoke,Artichoke Hearts,3.00,3.25,3.50,4.00,Y,Y,Y,C,Y
+bake,bake_well_done,Well Done,,,,,N,N,N,,Y
+bake,bake_light,Light Bake,,,,,N,N,N,,Y
+wing_sauce,wing_buffalo,Buffalo,,,,,N,Y,N,,Y
+wing_sauce,wing_bbq,BBQ,,,,,N,Y,N,,Y
+wing_sauce,wing_garlic_parm,Garlic Parmesan,,,,,N,Y,N,,Y
+dressing,dressing_ranch,Ranch,,,,,N,Y,N,,Y
+dressing,dressing_italian,Italian,,,,,N,Y,N,,Y

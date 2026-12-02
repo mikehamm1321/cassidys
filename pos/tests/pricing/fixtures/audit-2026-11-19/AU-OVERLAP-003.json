@@ -1,0 +1,50 @@
+{
+  "id": "AU-OVERLAP-003",
+  "description": "Large Cheese with pepperoni on the left half and on the right half is still accepted: 2499",
+  "status": "placeholder",
+  "tags": ["portion:half"],
+  "notes": [
+    "Halves do not overlap. FLAT_HALF: 310 × 1/2 = 155 per half; 2189 + 155 + 155 = 2499",
+    "Tax 9.75%: 2499 × 0.0975 = 243.6525 → 244; total 2499 + 244 = 2743"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-17T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni",
+            "portion": "LEFT"
+          },
+          {
+            "modifierId": "pepperoni",
+            "portion": "RIGHT"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2499,
+    "taxCents": 244,
+    "totalCents": 2743,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 2499,
+        "toppingCount": 1
+      }
+    ]
+  }
+}

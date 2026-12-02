@@ -1,0 +1,30 @@
+/* Main menu (Q-67): the big tiles first, the back office under them, the quick starts last.
+   Colours come from look.css; this file only lays the screen out. */
+.pos-app .pos-home {
+  max-width: 1000px;
+}
+.pos-app .pos-home .pos-home-take {
+  grid-column: span 2;
+}
+.pos-app .pos-home-glyph {
+  display: inline-block;
+  font-size: 44px;
+  line-height: 56px;
+}
+.pos-app .pos-home-office {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: var(--ui-space-sm);
+}
+.pos-app .pos-home-office-link {
+  min-height: 72px;
+  text-decoration: none;
+}
+.pos-app .pos-home-subtitle {
+  margin: 0 0 var(--ui-space-xs);
+  font-size: var(--ui-text-md);
+  font-weight: 600;
+}
+.pos-app .pos-home-office > .pos-home-subtitle {
+  grid-column: 1 / -1;
+}

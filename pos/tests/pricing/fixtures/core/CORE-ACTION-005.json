@@ -1,0 +1,35 @@
+{
+  "id": "CORE-ACTION-005",
+  "description": "DOUBLE on a choice that does not allow extra (plain wings)",
+  "status": "placeholder",
+  "tags": ["error:invalid-action", "action:double"],
+  "notes": ["wing_plain has allowsExtra false", "action DOUBLE → INVALID_ACTION"],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "w",
+        "itemId": "wings",
+        "variantId": "six",
+        "modifiers": [
+          {
+            "modifierId": "wing_plain",
+            "action": "DOUBLE"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["INVALID_ACTION"],
+    "messageIncludes": ["Plain cannot be ordered double"]
+  }
+}

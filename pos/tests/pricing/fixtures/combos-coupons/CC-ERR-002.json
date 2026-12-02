@@ -1,0 +1,46 @@
+{
+  "id": "CC-ERR-002",
+  "description": "Family Deal missing its drink slot",
+  "status": "placeholder",
+  "tags": ["error:combo"],
+  "notes": [
+    "Pizza (Meat Lover's large) and side (breadsticks) are filled; the 2-Liter slot is empty → the instance is incomplete"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_meat_lovers",
+        "variantId": "large",
+        "combo": {
+          "comboId": "family_deal",
+          "instance": "1",
+          "slotId": "pizza"
+        }
+      },
+      {
+        "lineId": "s",
+        "itemId": "breadsticks",
+        "variantId": "regular",
+        "combo": {
+          "comboId": "family_deal",
+          "instance": "1",
+          "slotId": "side"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COMBO_INVALID"],
+    "messageIncludes": ["missing"]
+  }
+}

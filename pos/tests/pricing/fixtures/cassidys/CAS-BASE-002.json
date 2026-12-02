@@ -1,0 +1,39 @@
+{
+  "id": "CAS-BASE-002",
+  "description": "Small cheese pizza (§3.2)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:base", "base:variant", "tax:half-up"],
+  "notes": ["Small cheese 1159 (§3.2)", "Tax 9.75%: 1159 × 0.0975 = 113.0025 → 113; total 1272"],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "small"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1159,
+    "taxCents": 113,
+    "totalCents": 1272,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 1159,
+        "toppingCount": 0
+      }
+    ]
+  }
+}

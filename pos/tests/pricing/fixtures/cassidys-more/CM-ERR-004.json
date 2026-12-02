@@ -1,0 +1,31 @@
+{
+  "id": "CM-ERR-004",
+  "description": "Strawberry Pizza ordered as a Medium is refused (§3.5: Large only)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["size:limited-topping", "error:variant-unknown"],
+  "notes": ["pizza_strawberry has a single variant, large → VARIANT_UNKNOWN for medium"],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_strawberry",
+        "variantId": "medium"
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["VARIANT_UNKNOWN"],
+    "messageIncludes": ["does not come in \"medium\""]
+  }
+}

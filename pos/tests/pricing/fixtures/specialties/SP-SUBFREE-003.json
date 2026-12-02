@@ -1,0 +1,38 @@
+{
+  "id": "SP-SUBFREE-003",
+  "description": "Small Meat Lover's, pineapple instead of ham, with equal-or-lower swaps set to FULL_PRICE",
+  "status": "placeholder",
+  "tags": ["specialty:substitute-free"],
+  "notes": [
+    "Policy override: substitutionEqualOrLowerTier = FULL_PRICE",
+    "Meat Lover's small base 1599 (ham included, tier A)",
+    "SUBSTITUTE pineapple (tier A) for ham (tier A): equal tier, but the policy charges the new topping in full → tier A small 125",
+    "toppingCount 0 (still a 1-for-1 swap)",
+    "Subtotal 1599 + 125 = 1724; placeholder tax 0 → total 1724"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "substitutionEqualOrLowerTier": "FULL_PRICE" } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_meat_lovers",
+        "variantId": "small",
+        "modifiers": [
+          { "modifierId": "pineapple", "action": "SUBSTITUTE", "replacesModifierId": "ham" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1724,
+    "taxCents": 0,
+    "totalCents": 1724,
+    "lines": [{ "lineId": "a", "unitCents": 1724, "toppingCount": 0 }]
+  }
+}

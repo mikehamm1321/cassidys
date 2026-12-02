@@ -1,0 +1,63 @@
+{
+  "id": "CAS-SPLIT-009",
+  "description": "Thirds: Combination / Hawaiian / pepperoni = 34.29 (§3.6 example 9)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["section:max", "section:thirds"],
+  "notes": [
+    "Sections 3429, 2809, 2344; max = 3429",
+    "Tax 9.75%: 3429 × 0.0975 = 334.3275 → 334; total 3763"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "sections": {
+          "style": "THIRDS",
+          "parts": [
+            {
+              "portion": "T1",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "T2",
+              "itemId": "pizza_hawaiian"
+            },
+            {
+              "portion": "T3",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3429,
+    "taxCents": 334,
+    "totalCents": 3763,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 3429
+      }
+    ]
+  }
+}

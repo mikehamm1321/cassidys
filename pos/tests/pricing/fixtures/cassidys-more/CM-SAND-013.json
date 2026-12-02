@@ -1,0 +1,46 @@
+{
+  "id": "CM-SAND-013",
+  "description": "Ham Sandwich, American, chips, no mayo: 9.89 (lettuce, tomato, mayo and mustard come with it; taking one off is free)",
+  "status": "placeholder",
+  "tags": ["cassidys:sandwich", "action:remove-default", "base:variant", "tax:half-up"],
+  "notes": [
+    "All sandwiches 989 (§7); owner 2026-11-14: a meat sandwich comes with lettuce, tomato, mayo and mustard, included in the price",
+    "The four are free defaults of the Comes with group; removing a default gives no credit and costs nothing: 989 + 0 = 989",
+    "The kitchen ticket says NO MAYO (packages/pricing/test/sandwich-comes-with.test.ts checks the label)",
+    "Tax 9.75%: 989 × 0.0975 = 96.4275 → 96; total 989 + 96 = 1085"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-14T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "s",
+        "itemId": "sandwich_ham",
+        "variantId": "regular",
+        "modifiers": [
+          { "modifierId": "sw_american" },
+          { "modifierId": "side_chips" },
+          { "modifierId": "sw_mayo", "action": "REMOVE" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 989,
+    "taxCents": 96,
+    "totalCents": 1085,
+    "lines": [
+      {
+        "lineId": "s",
+        "unitCents": 989
+      }
+    ]
+  }
+}

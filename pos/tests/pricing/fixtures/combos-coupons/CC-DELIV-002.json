@@ -1,0 +1,36 @@
+{
+  "id": "CC-DELIV-002",
+  "description": "FREEDELIV on a delivery under $30 → COUPON_NOT_ELIGIBLE",
+  "status": "placeholder",
+  "tags": ["coupon:free-delivery", "coupon:min-subtotal"],
+  "notes": ["Large 1599 + medium 1399 = 2998 < 3000 minimum"],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "zone_a"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "medium"
+      }
+    ],
+    "couponCodes": ["FREEDELIV"]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COUPON_NOT_ELIGIBLE"],
+    "messageIncludes": ["FREEDELIV"]
+  }
+}

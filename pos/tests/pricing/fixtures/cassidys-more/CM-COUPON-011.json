@@ -1,0 +1,34 @@
+{
+  "id": "CM-COUPON-011",
+  "description": "EMPLOYEE20 typed in on the website is refused: the percent discounts are staff-only",
+  "status": "placeholder",
+  "tags": ["cassidys:coupon", "coupon:percent", "rule:channel"],
+  "notes": [
+    "Owner, 2026-11-14: the 10%, 15% school, 15% business and 20% employee discounts are given at the counter",
+    "Each has channels COUNTER and PHONE; a WEB order fails eligibility with COUPON_NOT_ELIGIBLE",
+    "The quote fails as a whole, so no numbers"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "WEB",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ],
+    "couponCodes": ["EMPLOYEE20"]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COUPON_NOT_ELIGIBLE"],
+    "messageIncludes": ["EMPLOYEE20 cannot be used via WEB"]
+  }
+}

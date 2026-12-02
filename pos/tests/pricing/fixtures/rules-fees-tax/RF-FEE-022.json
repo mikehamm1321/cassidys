@@ -1,0 +1,58 @@
+{
+  "id": "RF-FEE-022",
+  "description": "Everything at once: taxable delivery fee, untaxed service fee, 8.25% food tax",
+  "status": "placeholder",
+  "tags": ["fee:delivery-taxable", "fee:service", "tax:per-category"],
+  "notes": [
+    "Saturday 19:00 PST, DELIVERY zone_a; feeTaxable true; serviceFeeBps 300; prepared_food 8.25%",
+    "Food 1599; delivery fee 300 (taxable, prepared_food); service fee 1599 × 3% = 47.97 → 48 (untaxed)",
+    "Tax base 1599 + 300 = 1899; 1899 × 8.25% = 156.6675 → 157",
+    "Total = 1599 − 0 + (300 + 48) + 157 = 2104"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "serviceFeeBps": 300
+    },
+    "patch": {
+      "delivery": {
+        "feeTaxable": true
+      },
+      "taxRatesBps": {
+        "prepared_food": 825
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "zone_a"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "feeCents": 348,
+    "taxCents": 157,
+    "totalCents": 2104,
+    "fees": [
+      {
+        "kind": "DELIVERY",
+        "cents": 300
+      },
+      {
+        "kind": "SERVICE",
+        "cents": 48
+      }
+    ]
+  }
+}

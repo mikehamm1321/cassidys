@@ -1,0 +1,33 @@
+{
+  "id": "RF-RULE-008",
+  "description": "A UTC timestamp is converted to local time before the lunch rule is checked",
+  "status": "placeholder",
+  "tags": ["rule:lunch", "time:utc-conversion"],
+  "notes": [
+    "2026-11-10T20:30:00Z; Los Angeles is UTC−8 on that date (PST) → 12:30 local",
+    "2026-11-10 is a Tuesday; Tuesday 12:30 is inside MON–FRI 11:00–14:00 → small cheese 799",
+    "Subtotal 799; tax 0 → total 799"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-10T20:30:00Z",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "small"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 799,
+    "totalCents": 799
+  }
+}

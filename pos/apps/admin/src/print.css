@@ -1,0 +1,171 @@
+/*
+ * Printing Daily close and Reports (and any other page): the figures only, black on white.
+ * Imported from components/reports/PrintHeading.tsx (main.tsx is the shell's), which the app
+ * always loads, so these rules are in the bundle on every page.
+ *
+ * test/print.test.ts reads the navigation class names from the components and fails if one
+ * of them is not hidden below.
+ */
+
+/* The print heading is for paper only. */
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  /* Navigation, the app's own header, the report jump links and every control. */
+  .side,
+  .side-nav,
+  .topbar,
+  .section-nav,
+  .reports-jump,
+  .reports-sticky,
+  .reports-tabs,
+  .reports-range,
+  .rc-info,
+  nav,
+  button,
+  input,
+  select,
+  textarea,
+  .btn,
+  .btn-csv {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  /* A figure that opens its orders (drill-down) and a sortable column heading are buttons on
+     screen: on paper they are the number and the heading, as plain text (screen check,
+     2026-11-29: they printed blank with every other button). */
+  button.rc-drill,
+  button.summary-sort {
+    display: inline !important;
+    border: 0 !important;
+    padding: 0 !important;
+    font: inherit !important;
+    text-decoration: none !important;
+  }
+
+  /* The page is only its content: no side column, no fixed heights, no scroll boxes. */
+  html,
+  body,
+  .app,
+  .shell,
+  .shell-body,
+  .main {
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .table-scroll {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+
+  /* Black on white, no shadows or tints, whatever the screen colours are. */
+  *,
+  *::before,
+  *::after {
+    color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  /* Bars and swatches carry their figures in text; keep their shapes as outlines. */
+  .reports-share-bar,
+  .rc-rank-bar {
+    border: 1px solid #000 !important;
+  }
+
+  /* Charts in black and white. The screen draws them with fills, which paper drops, so each
+     mark gets an outline: the chosen dates hatched, the dates before dashed and empty, the
+     busy-times cells a border and their order count. The y-axis values are text and print. */
+  .rc-column-now,
+  .reports-bar-fill,
+  .rc-key-now {
+    border: 1px solid #000 !important;
+    background-image: repeating-linear-gradient(
+      45deg,
+      #000 0,
+      #000 1px,
+      transparent 1px,
+      transparent 4px
+    ) !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .rc-column-before,
+  .rc-key-before {
+    border: 1px dashed #000 !important;
+  }
+  .rc-grid-line {
+    border-top: 1px dotted #000 !important;
+  }
+  .rc-heat td {
+    border: 1px solid #000 !important;
+  }
+  .rc-heat-figure {
+    display: block !important;
+    font-size: 8pt;
+    line-height: 28px;
+    text-align: center;
+  }
+  .rc-heat-strong .rc-heat-figure {
+    font-weight: 700;
+  }
+  /* A tip that was left open on screen does not print. */
+  .rc-column::after,
+  .reports-bar::after,
+  .rc-heat td::after {
+    display: none !important;
+  }
+
+  /* A row is never split across two pages; a table's header repeats on each page. */
+  table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+  thead {
+    display: table-header-group;
+  }
+  tr,
+  td,
+  th {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  h2,
+  h3,
+  h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  section {
+    break-inside: auto;
+  }
+
+  .print-heading {
+    margin: 0 0 6mm;
+    padding-bottom: 3mm;
+    border-bottom: 1px solid #000;
+  }
+  .print-heading p {
+    margin: 0;
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "id": "CM-ERR-007",
+  "description": "Half Pesto Chicken without the bacon answer: refused, the half must answer it (owner, 2026-11-09)",
+  "status": "verified",
+  "verifiedBy": "owner chat 2026-11-09 (the pesto needs to ask even if it's a half pizza)",
+  "verifiedOn": "2026-11-09",
+  "tags": ["cassidys:split", "section:own-forced-choice", "error:required-group"],
+  "notes": [
+    "Was: a half Pesto Chicken was not asked about bacon (the engine took whole-pizza answers only)"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-09T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_pesto_chicken"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["REQUIRED_GROUP_MISSING"]
+  }
+}

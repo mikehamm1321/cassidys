@@ -1,0 +1,101 @@
+[
+  {
+    "label": "D1 a web delivery is drafted as a pickup",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "fulfillment: { type: wantsDelivery ? 'DELIVERY' : 'PICKUP', note: webOrderNote(order) },",
+    "to": "fulfillment: { type: 'PICKUP', note: webOrderNote(order) },",
+    "test": "test/online-intake.test.ts",
+    "pattern": "waits as a DELIVERY draft"
+  },
+  {
+    "label": "D2 the typed address is not kept with the contact",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "        ? { address: order.request.address }\n",
+    "to": "        ? {}\n",
+    "test": "test/online-intake.test.ts",
+    "pattern": "waits as a DELIVERY draft"
+  },
+  {
+    "label": "D3 a delivery waiting for its address is handed back as unpriceable",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "if (!hub.quote.ok && untouched && !awaitingAddress) {",
+    "to": "if (!hub.quote.ok && untouched) {",
+    "test": "test/online-intake.test.ts",
+    "pattern": "waits as a DELIVERY draft"
+  },
+  {
+    "label": "D4 delivery is offered with no area on the menu",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "return menu?.document.delivery.zones.some((zone) => zone.active) === true;",
+    "to": "return menu !== undefined;",
+    "test": "test/online-intake.test.ts",
+    "pattern": "is offered only when"
+  },
+  {
+    "label": "D5 a dearer delivery cart becomes a draft",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "if (asPickup.totalCents > order.quotedTotalCents) {",
+    "to": "if (false) {",
+    "test": "test/online-intake.test.ts",
+    "pattern": "never becomes a draft"
+  },
+  {
+    "label": "D6 a cashier switches website delivery on",
+    "dir": "apps/api",
+    "file": "src/routes/online-ordering.ts",
+    "from": "if (body.delivery !== undefined && !staff.permissions.includes('DELIVERY_RUN_MANAGE'))",
+    "to": "if (false)",
+    "test": "test/online-intake-pg.test.ts",
+    "pattern": "web delivery waits"
+  },
+  {
+    "label": "D7 a web delivery can be turned into a pickup",
+    "dir": "apps/api",
+    "file": "src/orders/service.ts",
+    "from": "      state.fulfillment.type !== current.fulfillment.type\n    )\n      throw ApiError.unprocessable(\n        'WEB_ORDER_TYPE_FIXED',",
+    "to": "      false\n    )\n      throw ApiError.unprocessable(\n        'WEB_ORDER_TYPE_FIXED',",
+    "test": "test/online-intake-pg.test.ts",
+    "pattern": "web delivery waits"
+  },
+  {
+    "label": "D8 the sweep leaves the typed address",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/customers/privacy.ts",
+    "from": "    .set({ caller_name: null, caller_phone: null, caller_address: null })\n    .where('created_at', '<', before)",
+    "to": "    .set({ caller_name: null, caller_phone: null })\n    .where('created_at', '<', before)",
+    "test": "test/online-intake-pg.test.ts",
+    "pattern": "web delivery waits"
+  },
+  {
+    "label": "D9 a delivery is priced as a pickup on the storefront",
+    "dir": "apps/ordering",
+    "file": "src/App.tsx",
+    "from": "useQuote(deliver && zoneId === undefined ? null : shown, again, zoneId);",
+    "to": "useQuote(shown, again, undefined);",
+    "test": "test/app.test.tsx",
+    "pattern": "a delivery: area"
+  },
+  {
+    "label": "D10 a delivery is placed without an address",
+    "dir": "apps/ordering",
+    "file": "src/App.tsx",
+    "from": "                (deliver && (zoneId === undefined || !addressOk))))",
+    "to": "                false))",
+    "test": "test/app.test.tsx",
+    "pattern": "a delivery: area"
+  },
+  {
+    "label": "D11 the dearer total is not pointed out on the POS",
+    "dir": "apps/pos",
+    "file": "src/order/AiCallerCard.tsx",
+    "from": "totalCents > quoted;",
+    "to": "totalCents > quoted + 100000;",
+    "test": "test/ai-caller.test.tsx",
+    "pattern": "web delivery shows"
+  }
+]

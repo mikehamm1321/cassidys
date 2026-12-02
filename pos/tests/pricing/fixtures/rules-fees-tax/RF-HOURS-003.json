@@ -1,0 +1,32 @@
+{
+  "id": "RF-HOURS-003",
+  "description": "Order at exactly opening time (Tuesday 11:00) is accepted: open is inclusive",
+  "status": "placeholder",
+  "tags": ["hours:open-boundary"],
+  "notes": [
+    "2026-11-10T11:00-08:00 is Tuesday 11:00 PST; range [11:00, 22:00) includes 11:00 → open",
+    "Large cheese 1599; it is 11:00 Tuesday so the lunch rule does not matter for a large → total 1599"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-10T11:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "totalCents": 1599
+  }
+}

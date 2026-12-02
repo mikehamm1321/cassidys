@@ -1,0 +1,25 @@
+{
+  "id": "PA-TAX-004",
+  "description": "Tax is rounded once per category, not per line: two small pizzas give 181, not 182",
+  "status": "placeholder",
+  "tags": ["tax:per-category"],
+  "notes": [
+    "two separate lines of small cheese 1099 each; prepared_food subtotal 2198",
+    "per category: 2198 × 0.0825 = 181.335 → 181",
+    "(per line it would be 90.6675 → 91 twice = 182, which is wrong per §9.8)",
+    "total 2198 + 181 = 2379"
+  ],
+  "menu": { "kind": "placeholder", "patch": { "taxRatesBps": { "prepared_food": 825 } } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      { "lineId": "a", "itemId": "pizza_cheese", "variantId": "small" },
+      { "lineId": "b", "itemId": "pizza_cheese", "variantId": "small" }
+    ]
+  },
+  "expected": { "ok": true, "subtotalCents": 2198, "totalCents": 2379, "taxCents": 181 }
+}

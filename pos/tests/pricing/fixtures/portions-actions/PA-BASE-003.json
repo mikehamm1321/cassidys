@@ -1,0 +1,32 @@
+{
+  "id": "PA-BASE-003",
+  "description": "Line quantity multiplies the unit price: 3 medium cheese and 2 garlic knots",
+  "status": "placeholder",
+  "tags": ["base:quantity"],
+  "notes": [
+    "medium cheese 1399 × 3 = 4197",
+    "garlic_knots 549 × 2 = 1098",
+    "4197 + 1098 = 5295; tax 0 → total 5295"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      { "lineId": "p", "itemId": "pizza_cheese", "variantId": "medium", "quantity": 3 },
+      { "lineId": "k", "itemId": "garlic_knots", "variantId": "regular", "quantity": 2 }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 5295,
+    "totalCents": 5295,
+    "lines": [
+      { "lineId": "p", "unitCents": 1399, "extendedCents": 4197 },
+      { "lineId": "k", "unitCents": 549, "extendedCents": 1098 }
+    ]
+  }
+}

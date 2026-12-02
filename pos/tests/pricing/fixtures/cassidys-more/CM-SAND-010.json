@@ -1,0 +1,39 @@
+{
+  "id": "CM-SAND-010",
+  "description": "Salami Sandwich, American, side salad with Ranch and Blue Cheese: refused, one dressing (owner, 2026-11-13)",
+  "status": "verified",
+  "verifiedBy": "owner request 2026-11-13 (a forced dressing choice for the sandwich's salad)",
+  "verifiedOn": "2026-11-13",
+  "tags": ["cassidys:sandwich", "group:conditional", "error:max-selections"],
+  "notes": [
+    "The side salad asks sandwich_salad_dressing; once asked, its maxSelect 1 applies as usual",
+    "Two dressings: 2 > 1 → MAX_SELECTIONS_EXCEEDED"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-13T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "s",
+        "itemId": "sandwich_salami",
+        "variantId": "regular",
+        "modifiers": [
+          { "modifierId": "sw_american" },
+          { "modifierId": "side_salad" },
+          { "modifierId": "ranch_dressing" },
+          { "modifierId": "blue_cheese" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["MAX_SELECTIONS_EXCEEDED"]
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "id": "CM-SALAD-001",
+  "description": "Salad with ranch dressing (§6): 9.79",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:salad", "base:variant", "tax:half-up"],
+  "notes": [
+    "Salad 979 (§6: all salads); dressing is a free choice",
+    "Tax 9.75%: 979 × 0.0975 = 95.4525 → 95; total 1074"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "s",
+        "itemId": "salad",
+        "variantId": "regular",
+        "modifiers": [
+          {
+            "modifierId": "ranch_dressing"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 979,
+    "taxCents": 95,
+    "totalCents": 1074,
+    "lines": [
+      {
+        "lineId": "s",
+        "unitCents": 979
+      }
+    ]
+  }
+}

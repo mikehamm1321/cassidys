@@ -1,0 +1,33 @@
+{
+  "id": "PA-ERR-011",
+  "description": "DOUBLE plain wing sauce, and a pizza topping on wings",
+  "status": "placeholder",
+  "tags": ["error:invalid-action", "error:modifier-not-allowed", "error:multiple-collected"],
+  "notes": [
+    "Line 1: wing_plain has allowsExtra false, so DOUBLE → INVALID_ACTION",
+    "Line 2: pepperoni is in the toppings group, which wings do not have → MODIFIER_NOT_ALLOWED"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "wings",
+        "variantId": "six",
+        "modifiers": [{ "modifierId": "wing_plain", "action": "DOUBLE" }]
+      },
+      {
+        "lineId": "b",
+        "itemId": "wings",
+        "variantId": "twelve",
+        "modifiers": [{ "modifierId": "pepperoni" }]
+      }
+    ]
+  },
+  "expected": { "ok": false, "errorCodes": ["INVALID_ACTION", "MODIFIER_NOT_ALLOWED"] }
+}

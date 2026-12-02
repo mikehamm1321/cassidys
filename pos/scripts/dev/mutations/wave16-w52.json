@@ -1,0 +1,200 @@
+[
+  {
+    "label": "S1 cancelled orders counted in the pizza and topping detail",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "            AND o.fulfillment_status NOT IN ('DRAFT', 'CANCELLED')\n          ORDER BY o.id",
+    "to": "            AND o.fulfillment_status NOT IN ('DRAFT')\n          ORDER BY o.id",
+    "test": "test/report-summary.test.ts",
+    "pattern": "by pizza"
+  },
+  {
+    "label": "S2 another shop's orders in the pizza and topping detail (location filter dropped)",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "          WHERE o.location_id = ${locationId}\n            AND o.business_date = ${date}::date",
+    "to": "          WHERE o.business_date = ${date}::date",
+    "test": "test/report-summary.test.ts",
+    "pattern": "by pizza"
+  },
+  {
+    "label": "S3 the period before overlaps the first day (off by one)",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "to: addDays(range.from, -1) };",
+    "to": "to: addDays(range.from, 0) };",
+    "test": "test/report-summary.test.ts",
+    "pattern": "the day's sales"
+  },
+  {
+    "label": "S4 a change against nothing gets a percent (divides by zero)",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "    changeBps: before === 0 ? null :",
+    "to": "    changeBps: now === 0 ? null :",
+    "test": "test/report-summary.test.ts",
+    "pattern": "compares a figure"
+  },
+  {
+    "label": "S5 shares and averages round down instead of half up",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "  const rounded = 2 * r >= b ? q + 1 : q;",
+    "to": "  const rounded = q;",
+    "test": "test/report-summary.test.ts",
+    "pattern": "sales by channel"
+  },
+  {
+    "label": "S6 a split pizza's leftover cent goes to the last section",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "b.remainder - a.remainder || a.index - b.index",
+    "to": "b.remainder - a.remainder || b.index - a.index",
+    "test": "test/report-summary.test.ts",
+    "pattern": "shares an amount"
+  },
+  {
+    "label": "S7 each section of a split pizza gets the whole line's net",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "        const net = nets[i] ?? 0;",
+    "to": "        const net = line.extendedCents - line.discountCents;",
+    "test": "test/report-summary.test.ts",
+    "pattern": "by pizza"
+  },
+  {
+    "label": "S8 pizzas counted once per line, ignoring its quantity",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "        const twelfths = scope.twelfths * line.quantity;",
+    "to": "        const twelfths = scope.twelfths;",
+    "test": "test/report-summary.test.ts",
+    "pattern": "by pizza"
+  },
+  {
+    "label": "S9 a removed topping also counted as added",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "          row.removed += twelfths;\n          continue;\n",
+    "to": "          row.removed += twelfths;\n",
+    "test": "test/report-summary.test.ts",
+    "pattern": "by ingredient"
+  },
+  {
+    "label": "S10 light toppings not noted",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "        if (c.action === 'LIGHT') row.light += twelfths;\n",
+    "to": "",
+    "test": "test/report-summary.test.ts",
+    "pattern": "by ingredient"
+  },
+  {
+    "label": "S11 extra pepperoni on a Combination counted as two pepperonis",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "              if (c.modifierId === id) left -= TWELFTHS[c.portion ?? 'WHOLE'];",
+    "to": "              if (c.modifierId === id) left -= 0;",
+    "test": "test/report-summary.test.ts",
+    "pattern": "as the trend report does"
+  },
+  {
+    "label": "S12 items per order divided by one order too many",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "roundHalfUp(items * 100, t.orders);",
+    "to": "roundHalfUp(items * 100, t.orders + 1);",
+    "test": "test/report-summary.test.ts",
+    "pattern": "the day's sales"
+  },
+  {
+    "label": "S13 channels without sales left out",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "      CHANNELS.map((c) => [c, { orders: 0, net: 0 }]),",
+    "to": "      [],",
+    "test": "test/report-summary.test.ts",
+    "pattern": "sales by channel"
+  },
+  {
+    "label": "S14 a menu group's unit share taken against net sales",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "        unitShareBps: share(g.units, units),",
+    "to": "        unitShareBps: share(g.units, netCents),",
+    "test": "test/report-summary.test.ts",
+    "pattern": "menu mix by menu group"
+  },
+  {
+    "label": "S15 an item's unit share is its net share",
+    "dir": "packages/database",
+    "file": "src/reports/summary.ts",
+    "from": "      unitShareBps: share(p.quantity, allUnits),",
+    "to": "      unitShareBps: p.shareBps,",
+    "test": "test/report-summary.test.ts",
+    "pattern": "by item"
+  },
+  {
+    "label": "R1 a cashier may download the summary CSV",
+    "dir": "apps/api",
+    "file": "src/routes/report-summary.ts",
+    "from": "    '/reports/summary/:file',\n    { config: { auth: { permission: 'REPORTS_VIEW' } } },",
+    "to": "    '/reports/summary/:file',\n    { config: { auth: { permission: 'ORDER_CREATE' } } },",
+    "test": "test/report-summary-pg.test.ts",
+    "pattern": "is for managers"
+  },
+  {
+    "label": "R2 an unlimited range",
+    "dir": "apps/api",
+    "file": "src/routes/report-summary.ts",
+    "from": "    if (days > MAX_DAYS)",
+    "to": "    if (days > MAX_DAYS * 2)",
+    "test": "test/report-summary-pg.test.ts",
+    "pattern": "is for managers"
+  },
+  {
+    "label": "R3 the pizzas CSV gives twelfths, not whole pizzas",
+    "dir": "apps/api",
+    "file": "src/routes/report-summary.ts",
+    "from": "              quantityText(p.unitsTwelfths),",
+    "to": "              p.unitsTwelfths,",
+    "test": "test/report-summary-pg.test.ts",
+    "pattern": "downloads each table"
+  },
+  {
+    "label": "A1 a refused summary shows an error instead of nothing",
+    "dir": "apps/admin",
+    "file": "src/components/reports/SummarySection.tsx",
+    "from": "    if (summary.error instanceof ApiError && summary.error.status === 403) return null;\n",
+    "to": "",
+    "test": "test/report-summary.test.tsx",
+    "pattern": "is left out"
+  },
+  {
+    "label": "A2 ranking by units still ranks by net",
+    "dir": "apps/admin",
+    "file": "src/components/reports/SummarySection.tsx",
+    "from": "      ? b.quantity - a.quantity || b.netCents - a.netCents",
+    "to": "      ? b.netCents - a.netCents",
+    "test": "test/report-summary.test.tsx",
+    "pattern": "sortable"
+  },
+  {
+    "label": "A3 'No earlier sales to compare' shown the wrong way round",
+    "dir": "apps/admin",
+    "file": "src/components/reports/SummarySection.tsx",
+    "from": "      {!r.hadPreviousSales && (",
+    "to": "      {r.hadPreviousSales && (",
+    "test": "test/report-summary.test.tsx",
+    "pattern": "no earlier sales"
+  },
+  {
+    "label": "A4 the summary placed after the trends",
+    "dir": "apps/admin",
+    "file": "src/components/ReportsTab.tsx",
+    "from": "      {valid && <SummarySection from={from} to={to} />}\n      {valid && <TrendSection from={from} to={to} />}",
+    "to": "      {valid && <TrendSection from={from} to={to} />}\n      {valid && <SummarySection from={from} to={to} />}",
+    "test": "test/report-summary.test.tsx",
+    "pattern": "first section"
+  }
+]

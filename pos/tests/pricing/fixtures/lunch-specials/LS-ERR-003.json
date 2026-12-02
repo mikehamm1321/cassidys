@@ -1,0 +1,38 @@
+{
+  "id": "LS-ERR-003",
+  "description": "A specialty pizza is not part of a lunch special: a Personal Combination in the pizza slot is refused",
+  "status": "placeholder",
+  "tags": ["cassidys:lunch", "error:combo"],
+  "notes": [
+    "Owner default (logged by the lead): a specialty pizza is not part of a special; the slot takes pizza_cheese only",
+    "Two COMBO_INVALID: the Combination does not fit the pizza slot, then the special is missing its pizza"
+  ],
+  "menu": { "kind": "cassidys" },
+  "context": {
+    "at": "2026-11-16T12:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "pizza_combination",
+        "variantId": "personal",
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "pizza" }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "soda_16oz",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "coke" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "soda" }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COMBO_INVALID", "COMBO_INVALID"],
+    "messageIncludes": ["does not fit", "is missing: Personal one-topping pizza"]
+  }
+}

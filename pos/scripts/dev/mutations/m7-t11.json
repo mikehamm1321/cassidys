@@ -1,0 +1,38 @@
+[
+  {
+    "label": "T1 the text as sent is stored",
+    "dir": "apps/api",
+    "file": "src/routes/ai-transcripts.ts",
+    "from": "        text: redacted.lines[i] ?? '',",
+    "to": "        text: l.text,",
+    "test": "test/ai-transcripts-pg.test.ts",
+    "pattern": "stores only the redacted"
+  },
+  {
+    "label": "T2 transcripts are kept while switched off",
+    "dir": "apps/api",
+    "file": "src/routes/ai-transcripts.ts",
+    "from": "      if (!settings.enabled)\n",
+    "to": "      if (false)\n",
+    "test": "test/ai-transcripts-pg.test.ts",
+    "pattern": "switch is off"
+  },
+  {
+    "label": "T3 another agent's order takes a transcript",
+    "dir": "apps/api",
+    "file": "src/routes/ai-transcripts.ts",
+    "from": "      if (saved?.keyId !== who.keyId) throw ApiError.notFound('AI order');\n",
+    "to": "",
+    "test": "test/ai-transcripts-pg.test.ts",
+    "pattern": "wrong key"
+  },
+  {
+    "label": "T4 a manager switches transcripts on",
+    "dir": "apps/api",
+    "file": "src/routes/ai-transcripts.ts",
+    "from": "if (body.enabled && !staff.permissions.includes('STAFF_MANAGE')) {",
+    "to": "if (false) {",
+    "test": "test/ai-transcripts-pg.test.ts",
+    "pattern": "only the owner switches"
+  }
+]

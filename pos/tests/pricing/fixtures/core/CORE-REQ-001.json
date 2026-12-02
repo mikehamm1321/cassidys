@@ -1,0 +1,94 @@
+{
+  "id": "CORE-REQ-001",
+  "description": "A required group with no default and no choice made (wings without a sauce)",
+  "status": "placeholder",
+  "tags": ["error:required-group"],
+  "notes": [
+    "Inline wings menu: wing_sauce has minSelect 1 and no defaultModifierIds",
+    "The line picks no sauce → nothing fills the group → REQUIRED_GROUP_MISSING"
+  ],
+  "menu": {
+    "kind": "inline",
+    "document": {
+      "schemaVersion": 1,
+      "locationId": "loc_wings",
+      "currency": "USD",
+      "status": "placeholder",
+      "name": "Required-group test menu (fake prices)",
+      "taxCategories": [
+        {
+          "id": "prepared_food",
+          "name": "Prepared food",
+          "rateBps": 0
+        }
+      ],
+      "categories": [
+        {
+          "id": "wings",
+          "name": "Wings",
+          "sortOrder": 1
+        }
+      ],
+      "items": [
+        {
+          "id": "wings",
+          "categoryId": "wings",
+          "name": "Bone-In Wings",
+          "kind": "STANDARD",
+          "taxCategoryId": "prepared_food",
+          "variants": [
+            {
+              "id": "six",
+              "sizeKey": "six",
+              "name": "6 piece",
+              "priceCents": 899
+            }
+          ],
+          "modifierGroupIds": ["wing_sauce"]
+        }
+      ],
+      "modifierGroups": [
+        {
+          "id": "wing_sauce",
+          "name": "Wing Sauce",
+          "minSelect": 1,
+          "maxSelect": 1,
+          "modifierIds": ["wing_buffalo", "wing_bbq"]
+        }
+      ],
+      "modifiers": [
+        {
+          "id": "wing_buffalo",
+          "name": "Buffalo",
+          "allowsPortions": false,
+          "allowsExtra": false
+        },
+        {
+          "id": "wing_bbq",
+          "name": "BBQ",
+          "allowsPortions": false,
+          "allowsExtra": false
+        }
+      ]
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "w",
+        "itemId": "wings",
+        "variantId": "six"
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["REQUIRED_GROUP_MISSING"],
+    "messageIncludes": ["Bone-In Wings needs a wing sauce choice"]
+  }
+}

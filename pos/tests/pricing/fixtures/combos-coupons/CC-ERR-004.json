@@ -1,0 +1,48 @@
+{
+  "id": "CC-ERR-004",
+  "description": "Combo lines must be quantity 1: both Two Mediums lines carry quantity 2",
+  "status": "placeholder",
+  "tags": ["error:combo"],
+  "notes": [
+    "Each line with quantity ≠ 1 is rejected with COMBO_INVALID (two lines → two errors); no instance is formed so there is no missing-slot error"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "quantity": 2,
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_1"
+        }
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "quantity": 2,
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_2"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COMBO_INVALID", "COMBO_INVALID"],
+    "messageIncludes": ["quantity"]
+  }
+}

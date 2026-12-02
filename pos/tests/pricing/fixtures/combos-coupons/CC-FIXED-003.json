@@ -1,0 +1,89 @@
+{
+  "id": "CC-FIXED-003",
+  "description": "SAVE5 with a Two Mediums combo plus a can: combo lines are never discounted again, so $5 is capped at the can",
+  "status": "placeholder",
+  "tags": ["coupon:fixed", "combo:coverage"],
+  "notes": [
+    "Two Mediums (pepperoni on pizza 1): covered 1549 + 1399 = 2948, saving 649 (split 341 / 308 as in CC-COMBO-001)",
+    "Can of soda 149 is outside the combo",
+    "SAVE5 minimum is checked on the gross subtotal 2948 + 149 = 3097 ≥ 2500 → eligible",
+    "Only the can is eligible for the coupon (combo lines are excluded); FIXED 500 is capped at the eligible total 149",
+    "Subtotal 3097; discount 649 + 149 = 798 → total 2299 (the combo price; the can is free)"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ],
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_1"
+        }
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [],
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_2"
+        }
+      },
+      {
+        "lineId": "c",
+        "itemId": "soda_can",
+        "variantId": "regular"
+      }
+    ],
+    "couponCodes": ["SAVE5"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3097,
+    "discountCents": 798,
+    "totalCents": 2299,
+    "lines": [
+      {
+        "lineId": "a",
+        "discountCents": 341
+      },
+      {
+        "lineId": "b",
+        "discountCents": 308
+      },
+      {
+        "lineId": "c",
+        "unitCents": 149,
+        "discountCents": 149,
+        "taxableCents": 0
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "combo:two_mediums:1",
+        "cents": -649
+      },
+      {
+        "id": "coupon:save5",
+        "cents": -149
+      }
+    ]
+  }
+}

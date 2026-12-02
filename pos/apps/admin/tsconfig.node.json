@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Referenced from tsconfig.json so the ESLint project service owns vite.config.ts;
+    // references must be composite, so this emits declarations to a throwaway folder.
+    "composite": true,
+    "outDir": "dist/.tsconfig-node",
+    "types": ["node"]
+  },
+  "include": ["vite.config.ts"]
+}

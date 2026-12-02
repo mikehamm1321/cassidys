@@ -1,0 +1,20 @@
+[
+  {
+    "label": "A1 the pepperoni add-on is missing from the sandwich extras",
+    "dir": "packages/testing",
+    "file": "src/menu/cassidys-menu.ts",
+    "from": "  'sw_add_turkey',\n  'sw_add_pepperoni',\n] as const;",
+    "to": "  'sw_add_turkey',\n] as const;",
+    "test": "test/menu/poster-toppings.test.ts",
+    "pattern": "extras end with"
+  },
+  {
+    "label": "A2 root beer loses the Barq's logo",
+    "dir": "apps/pos",
+    "file": "src/pictures/index.ts",
+    "from": "root_beer: 'logo-barqs',",
+    "to": "root_beer: 'root-beer',",
+    "test": "test/food-pictures.test.tsx",
+    "pattern": "Barq"
+  }
+]

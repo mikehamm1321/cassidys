@@ -1,0 +1,61 @@
+{
+  "id": "CM-COUPON-007",
+  "description": "XL3OFF on two XL pizzas: $3 off once, on one pizza (owner, 2026-11-14)",
+  "status": "placeholder",
+  "tags": ["cassidys:coupon", "coupon:fixed", "coupon:one-unit", "tax:half-up"],
+  "notes": [
+    "Owner, 2026-11-14: \"if they have a $3 off XL, it only applies once per pizza\" and coupons do not stack: two XL pizzas get $3 off, not $3 each",
+    "XL cheese 2669 on line a and on line b; subtotal 2669 + 2669 = 5338",
+    "XL3OFF is amountOff ONE_UNIT: 300 off the dearest qualifying unit; both cost 2669, so the first by line id, a",
+    "Taxable: a 2669 - 300 = 2369; b 2669; sum 5038",
+    "Tax 9.75%: 5038 x 0.0975 = 491.2050 -> 491; total 5038 + 491 = 5529"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge"
+      },
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge"
+      }
+    ],
+    "couponCodes": ["XL3OFF"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 5338,
+    "discountCents": 300,
+    "taxCents": 491,
+    "totalCents": 5529,
+    "lines": [
+      {
+        "lineId": "a",
+        "discountCents": 300,
+        "taxableCents": 2369
+      },
+      {
+        "lineId": "b",
+        "discountCents": 0,
+        "taxableCents": 2669
+      }
+    ],
+    "adjustments": [
+      {
+        "code": "XL3OFF",
+        "cents": -300
+      }
+    ]
+  }
+}

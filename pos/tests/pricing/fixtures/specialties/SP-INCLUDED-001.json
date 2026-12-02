@@ -1,0 +1,35 @@
+{
+  "id": "SP-INCLUDED-001",
+  "description": "Large Combination with pepperoni added: pepperoni is already in the recipe, so nothing changes",
+  "status": "placeholder",
+  "tags": ["specialty:included"],
+  "notes": [
+    "Combination large base 2149 (recipe: pepperoni, sausage, mushroom, onion, green pepper, black olive)",
+    "ADD pepperoni: pepperoni is an included recipe topping → no charge (BLUEPRINT §9.4: recipe toppings are in the base price)",
+    "toppingCount counts only toppings beyond the recipe → 0",
+    "Subtotal 2149; placeholder tax 0 → total 2149"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_combination",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "pepperoni" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2149,
+    "taxCents": 0,
+    "totalCents": 2149,
+    "lines": [{ "lineId": "a", "unitCents": 2149, "toppingCount": 0 }]
+  }
+}

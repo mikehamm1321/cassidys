@@ -1,0 +1,97 @@
+{
+  "id": "AU-COUPON-003",
+  "description": "A manual 100% discount beside a lunch special frees only the à la carte pizza; the special still costs 899 + tax (total 987)",
+  "status": "placeholder",
+  "tags": ["lunch:special", "discount:manual"],
+  "notes": [
+    "Manual discounts skip combo lines. The special as LS-PIZZA-001: pizza 814 (discount 138, taxable 676), soda 269 (discount 46, taxable 223)",
+    "Large cheese 2189; manual 100% of 2189 = 2189 → taxable 0. Subtotal 3272; discount 184 + 2189 = 2373",
+    "Tax: food 676 × 0.0975 = 65.91 → 66; beverage 223 × 0.0975 = 21.7425 → 22; tax 88. Total 3272 − 2373 + 88 = 987"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-16T12:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "pizza_cheese",
+        "variantId": "personal",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ],
+        "combo": {
+          "comboId": "lunch_pizza_soda",
+          "instance": "1",
+          "slotId": "pizza"
+        }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "soda_16oz",
+        "variantId": "regular",
+        "modifiers": [
+          {
+            "modifierId": "coke"
+          }
+        ],
+        "combo": {
+          "comboId": "lunch_pizza_soda",
+          "instance": "1",
+          "slotId": "soda"
+        }
+      },
+      {
+        "lineId": "l3",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ],
+    "manualDiscount": {
+      "kind": "PERCENT",
+      "bps": 10000,
+      "reason": "comp"
+    }
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3272,
+    "discountCents": 2373,
+    "taxCents": 88,
+    "totalCents": 987,
+    "lines": [
+      {
+        "lineId": "l1",
+        "discountCents": 138,
+        "taxableCents": 676
+      },
+      {
+        "lineId": "l2",
+        "discountCents": 46,
+        "taxableCents": 223
+      },
+      {
+        "lineId": "l3",
+        "discountCents": 2189,
+        "taxableCents": 0
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "combo:lunch_pizza_soda:1",
+        "cents": -184
+      },
+      {
+        "id": "manual",
+        "cents": -2189
+      }
+    ]
+  }
+}

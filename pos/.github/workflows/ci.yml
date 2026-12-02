@@ -1,0 +1,214 @@
+# Cassidy's POS continuous integration (BLUEPRINT M1-T12).
+# One job runs the same checks `pnpm check` runs locally, plus `format:check` and the secret
+# scan, each as its own step so a red run points at the failing stage at a glance. A second
+# job asks whether anything the shop would run has a known vulnerability (R-83).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# The jobs only read the code: the run's token can change nothing in the repository
+# (security review of 2026-11-24, S-7).
+permissions:
+  contents: read
+
+# A new push to the same branch/PR cancels the run that is still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Which jobs a change needs (Actions minutes ran out in November 2026; a docs-only change
+  # ran the whole 19-minute suite twice). Markdown is skippable except the two files tests
+  # read (docs/BLUEPRINT.md, docs/design/PICTURE_CREDITS.md); docs/discovery/, .github/,
+  # scripts/ and every non-Markdown file always run everything. Fails closed: when the diff
+  # cannot be worked out (first push, force-push, missing base), everything runs. Skipped
+  # jobs count as passed for required checks, so a docs-only pull request never waits.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          code=true
+          if [ -n "$BASE" ] && ! echo "$BASE" | grep -qE '^0+$' && git cat-file -e "$BASE^{commit}" 2>/dev/null \
+             && files="$(git diff --no-renames --name-only "$BASE" HEAD)"; then
+            code=false
+            while IFS= read -r f; do
+              [ -z "$f" ] && continue
+              case "$f" in
+                docs/BLUEPRINT.md|docs/design/PICTURE_CREDITS.md|docs/discovery/*|.github/*|scripts/*) code=true ;;
+                *.md) ;;
+                *) code=true ;;
+              esac
+            done <<< "$files"
+            echo "Changed files:"; echo "$files" | head -50
+          else
+            echo "Could not work out the changed files; running everything."
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
+  # A docs-only change still gets the secret scan: a key pasted into a runbook is the
+  # realistic leak. The scanner uses Node built-ins only, so nothing is installed.
+  docs-secret-scan:
+    needs: changes
+    if: needs.changes.outputs.code != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - name: Secret scan
+        run: |
+          node scripts/hooks/pre-commit.mjs --all
+          node scripts/hooks/pre-commit.mjs --history
+
+  check:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    # The whole suite with its PostgreSQL tests takes a few minutes on a developer's PC and
+    # much longer on this two-core machine: 20 minutes cancelled the run (2026-11-15).
+    timeout-minutes: 75
+
+    services:
+      # Integration tests (from M1-T04 on) talk to this database through DATABASE_URL.
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: cassidys
+          POSTGRES_PASSWORD: cassidys
+          POSTGRES_DB: cassidys_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cassidys -d cassidys_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      CI: true
+      TURBO_TELEMETRY_DISABLED: 1
+
+    steps:
+      # The whole history: the secret scan reads every line any commit ever added.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Reads the exact pnpm version from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v6
+
+      # Node version comes from .node-version; the pnpm store is cached
+      # against pnpm-lock.yaml, so unchanged dependencies install in seconds.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The same scanner as the pre-commit hook (scripts/hooks/README.md), for a commit made
+      # without the hook: every tracked file, then every line in history. Hits are masked.
+      - name: Secret scan
+        run: |
+          node scripts/hooks/pre-commit.mjs --all
+          node scripts/hooks/pre-commit.mjs --history
+
+      # The packages, then the repo's own tools in scripts/ (R-83).
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      # The backup and restore test (scripts/backup/restore.e2e.test.mjs) dumps and restores
+      # this PostgreSQL 17 server. The runner's own pg_dump is older and refuses a newer
+      # server, so it is taken off the PATH and the scripts use the tools inside the database
+      # container, as they do on a dev PC (scripts/backup/pg-tools.mjs).
+      - name: Use the database container's pg_dump and pg_restore
+        run: |
+          sudo apt-get remove -y -q 'postgresql-client*' || true
+          container="$(docker ps --filter ancestor=postgres:17 --format '{{.Names}}' | head -n 1)"
+          test -n "$container"
+          echo "PG_CONTAINER=$container" >> "$GITHUB_ENV"
+          for tool in pg_dump pg_restore psql; do
+            if command -v "$tool"; then echo "$tool is still on the PATH"; exit 1; fi
+          done
+
+      # With CI set, the PostgreSQL suites use DATABASE_URL (packages/testing test-database.ts),
+      # so the money, order and payment tests do run here. TEST_DATABASE_URL and the suffix
+      # are what the restore test asks for: without them it is skipped, and it broke once
+      # (2026-11-19) with nothing to show it.
+      - name: Test
+        run: pnpm test
+        env:
+          DATABASE_URL: postgres://cassidys:cassidys@localhost:5432/cassidys_test
+          TEST_DATABASE_URL: postgres://cassidys:cassidys@localhost:5432/cassidys_test
+          TEST_DATABASE_SUFFIX: ci
+
+      - name: Dependency boundaries
+        run: pnpm check:boundaries
+
+      - name: Format
+        run: pnpm format:check
+
+      - name: Build
+        run: pnpm build
+
+  # Known vulnerabilities in what the hub and the screens run with (production dependencies,
+  # high and critical). Its own job: an advisory published overnight turns this one red
+  # without hiding whether the code itself still passes.
+  audit:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - name: Dependency audit
+        run: pnpm audit --prod --audit-level high
+
+  # The shop's hub is a Windows PC, and six tests written on Linux failed only on Windows for
+  # four days before anyone saw it (R-105, 2026-11-23). This job runs, on Windows, what needs
+  # no database: the script tests (backup, install, the hub's service wrapper) and the tests
+  # of the two services that run on the hub (their PostgreSQL suites skip themselves here).
+  # The whole suite with its database stays in the job above.
+  windows:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      CI: true
+      TURBO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Script tests
+        run: pnpm test:scripts
+      - name: Hub service tests that need no database
+        run: pnpm --filter @cassidys/service-worker --filter @cassidys/service-hardware test

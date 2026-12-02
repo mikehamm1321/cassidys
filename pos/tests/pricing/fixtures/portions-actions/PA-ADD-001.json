@@ -1,0 +1,38 @@
+{
+  "id": "PA-ADD-001",
+  "description": "One whole topping from each tier on a large",
+  "status": "placeholder",
+  "tags": ["action:add"],
+  "notes": [
+    "large prices: tier A pepperoni 200, tier B chicken 275, tier C artichoke 325",
+    "200 + 275 + 325 = 800",
+    "1599 + 800 = 2399; tax 0 → total 2399",
+    "toppingCount 3"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          { "modifierId": "pepperoni" },
+          { "modifierId": "chicken" },
+          { "modifierId": "artichoke" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2399,
+    "totalCents": 2399,
+    "lines": [{ "lineId": "a", "unitCents": 2399, "toppingCount": 3 }]
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "id": "PA-HALF-006",
+  "description": "The same topping on LEFT and RIGHT costs the same as one whole topping",
+  "status": "placeholder",
+  "tags": ["portion:half"],
+  "notes": [
+    "large pepperoni 200; left half 100 + right half 100 = 200",
+    "1599 + 200 = 1799; tax 0 → total 1799",
+    "toppingCount 0.5 + 0.5 = 1"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          { "modifierId": "pepperoni", "portion": "LEFT" },
+          { "modifierId": "pepperoni", "portion": "RIGHT" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1799,
+    "totalCents": 1799,
+    "lines": [{ "lineId": "h", "unitCents": 1799, "toppingCount": 1 }]
+  }
+}

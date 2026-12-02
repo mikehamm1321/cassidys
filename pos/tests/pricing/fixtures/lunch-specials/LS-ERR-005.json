@@ -1,0 +1,37 @@
+{
+  "id": "LS-ERR-005",
+  "description": "A 2 liter is not the special's soda: refused in the soda slot",
+  "status": "placeholder",
+  "tags": ["cassidys:lunch", "error:combo"],
+  "notes": [
+    "Owner default (logged by the lead): \"one soda\" is the 16 oz bottle or a fountain soda, not the 2 liter"
+  ],
+  "menu": { "kind": "cassidys" },
+  "context": {
+    "at": "2026-11-16T12:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "pizza_cheese",
+        "variantId": "personal",
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "pizza" }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "soda_2l",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "coke" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "soda" }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COMBO_INVALID", "COMBO_INVALID"],
+    "messageIncludes": ["is missing: Soda"]
+  }
+}

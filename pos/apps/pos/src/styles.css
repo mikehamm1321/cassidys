@@ -1,0 +1,1921 @@
+/*
+ * POS shell layout (M3-T06). Colours, spacing and type come from the kit's
+ * --ui-* tokens (packages/ui/src/tokens/tokens.css); nothing is imported here.
+ * Designed for a landscape tablet (>= 1024 px) with a phone-width fallback.
+ */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--ui-surface);
+  overscroll-behavior: none;
+}
+
+.pos-app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.pos-printer-alert {
+  padding: 8px 16px;
+  background: var(--ui-warning, #9a5b00);
+  color: #fff;
+  font-weight: 600;
+}
+/* D-1: one line and a Details button, where the warning took up to three lines. */
+.pos-printer-alert-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-sm, 8px);
+}
+.pos-printer-alert-line {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pos-printer-alert-details {
+  flex: none;
+  min-height: var(--ui-target);
+  min-width: 96px;
+  margin: -8px -16px -8px 0;
+  padding: 0 var(--ui-space-md, 16px);
+  border: 0;
+  border-left: 1px solid rgb(255 255 255 / 0.45);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.pos-printer-alert-details:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: -3px;
+}
+.pos-printer-alert-all {
+  margin: 8px 0 0;
+  font-weight: 500;
+}
+.pos-caller-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-md);
+  padding: 4px var(--ui-space-md);
+  flex-wrap: wrap;
+}
+.pos-caller-notice button,
+.pos-call-list button {
+  min-height: 56px;
+}
+.pos-call-list {
+  display: grid;
+  gap: var(--ui-space-sm);
+  margin: var(--ui-space-md) 0;
+}
+.pos-screen.pos-driver-shifts {
+  max-width: 960px;
+}
+.pos-driver-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--ui-space-md);
+}
+.pos-driver-card {
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-md);
+}
+.pos-driver-card h2 {
+  font-size: var(--ui-text-lg);
+  margin-top: 0;
+}
+.pos-driver-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-md);
+}
+.pos-driver-bank-label {
+  display: grid;
+  gap: var(--ui-space-sm);
+}
+.pos-driver-bank-label input,
+.pos-driver-shifts button {
+  min-height: 56px;
+}
+.pos-driver-bank-label input {
+  font: inherit;
+  padding: var(--ui-space-sm);
+  border: 2px solid var(--ui-line-strong);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface-raised);
+  color: var(--ui-text);
+}
+
+.pos-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--ui-space-lg) var(--ui-space-md);
+}
+
+.pos-screen {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-md);
+}
+.pos-order-type {
+  max-width: 960px;
+}
+
+.pos-title {
+  margin: 0;
+  font-size: var(--ui-text-xl);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.pos-muted {
+  margin: 0;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
+}
+.pos-mono {
+  font-family: var(--ui-font-mono);
+  overflow-wrap: anywhere;
+}
+.pos-centered {
+  text-align: center;
+  color: var(--ui-text-muted);
+  margin-top: var(--ui-space-xxl);
+}
+
+code {
+  font-family: var(--ui-font-mono);
+  font-size: 0.9em;
+  background: var(--ui-surface-sunken);
+  padding: 0 var(--ui-space-xs);
+  border-radius: var(--ui-radius-sm);
+}
+
+/* ---- banners (notice, warning, error) ---- */
+.pos-banner {
+  margin: 0;
+  padding: var(--ui-space-md);
+  border-radius: var(--ui-radius-md);
+  border: 2px solid var(--ui-line);
+  font-weight: 600;
+}
+.pos-banner-info {
+  background: var(--ui-info-soft);
+  border-color: var(--ui-info);
+}
+.pos-banner-warning {
+  background: var(--ui-warning-soft);
+  border-color: var(--ui-warning);
+}
+.pos-banner-error {
+  background: var(--ui-danger-soft);
+  border-color: var(--ui-danger);
+  color: var(--ui-danger);
+}
+
+/* ---- payment badge on the ticket (M6-T05e) ---- */
+.pos-ticket-paid-paid {
+  color: var(--ui-success);
+  font-weight: 700;
+}
+.pos-ticket-paid-partially_paid {
+  font-weight: 700;
+}
+.pos-ticket-paid-disputed {
+  color: var(--ui-danger);
+  font-weight: 700;
+}
+
+/* ---- card payment sheet (M6-T05b) ---- */
+.pos-card-amount {
+  margin: 0;
+  font-size: 2.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* Cash / Credit sheet (M6-T06): the amount, then large choices a thumb cannot miss. */
+.pos-pay-amount {
+  margin: 0 0 var(--ui-space-sm);
+  font-size: 2.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pos-pay-group h3 {
+  margin: var(--ui-space-sm) 0 var(--ui-space-xs);
+  font-size: var(--ui-text-md);
+}
+.pos-pay-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: var(--ui-gap);
+}
+.pos-pay-buttons > .ui-button {
+  min-height: 72px;
+  font-variant-numeric: tabular-nums;
+}
+/* Payment record (M6-T06b): what was recorded, and the undo. */
+.pos-payrec-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--ui-space-sm);
+}
+.pos-payrec-list > li {
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-sm);
+}
+.pos-payrec-line {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.pos-payrec-who {
+  margin: 2px 0 var(--ui-space-xs);
+  color: var(--ui-text-muted);
+}
+.pos-payrec-undone .pos-payrec-line strong {
+  text-decoration: line-through;
+  color: var(--ui-text-muted);
+}
+.pos-payrec-reasons,
+.pos-payrec-confirm {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--ui-gap);
+  margin-top: var(--ui-space-sm);
+}
+/* M6-T06c2: recording a refund: the amount pad, the reasons, the confirm row. */
+.pos-payrec-refund {
+  display: grid;
+  gap: var(--ui-space-sm);
+}
+.pos-payrec-refund .pos-payrec-reasons,
+.pos-payrec-refund .pos-payrec-confirm {
+  margin-top: 0;
+}
+/* The whole form on one 1024x768 screen: a tighter pad, and the confirm row always in view. */
+.pos-payrec-refund .ui-numpad {
+  gap: var(--ui-space-sm);
+}
+.pos-payrec-refund .ui-numpad-keys > button {
+  min-height: 56px;
+  height: 56px;
+}
+.pos-payrec-refund .pos-payrec-reasons > .ui-button {
+  min-height: 56px;
+}
+.pos-payrec-refund .pos-payrec-help {
+  min-height: 2lh;
+}
+.pos-payrec-refund .pos-payrec-confirm {
+  position: sticky;
+  bottom: 0;
+  padding: var(--ui-space-sm) 0;
+  background: var(--ui-surface, #fff);
+}
+.pos-payrec-reasons > .ui-button,
+.pos-payrec-confirm > .ui-button {
+  min-height: 64px;
+}
+/* One wide Credit button: as easy to hit as the row of cash amounts above it. */
+.pos-pay-credit {
+  grid-template-columns: 1fr;
+}
+.pos-pay-hint {
+  margin: var(--ui-space-xs) 0 0;
+  color: var(--ui-text-muted);
+}
+/* ADR-0019: the customer credit amount above what can be used, said in the danger colour. */
+.pos-pay-hint.pos-error {
+  color: var(--ui-danger);
+  font-weight: 700;
+}
+.pos-payrec-help {
+  min-height: 3lh;
+}
+.pos-pay-result {
+  margin-top: var(--ui-space-md);
+  font-size: 1.25rem;
+}
+.pos-pay-change {
+  margin: 0 0 var(--ui-space-xs);
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+.pos-pay-change strong {
+  display: block;
+  font-size: 3.5rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-success);
+}
+.pos-pay-other {
+  display: grid;
+  gap: var(--ui-space-sm);
+  justify-items: start;
+}
+/* Split check (M6-T07b): which part this is, what is still due, who pays which line. */
+.pos-pay-part {
+  margin: 0;
+  font-size: var(--ui-text-md);
+  font-weight: 700;
+}
+.pos-pay-still {
+  margin: var(--ui-space-sm) 0 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pos-split-items {
+  display: grid;
+  gap: var(--ui-space-sm);
+}
+.pos-split-guests,
+.pos-split-pick {
+  display: flex;
+  gap: var(--ui-gap);
+}
+.pos-split-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--ui-space-xs);
+}
+.pos-split-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-gap);
+}
+.pos-split-line small {
+  color: var(--ui-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.pos-split-pick > .ui-button {
+  min-width: 56px;
+}
+.pos-card-amount small {
+  font-size: 1rem;
+  font-weight: 500;
+}
+.pos-card-phase {
+  margin: 0;
+  min-height: 3em;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.pos-card-captured {
+  color: var(--ui-success);
+}
+.pos-card-declined,
+.pos-card-reader_unavailable {
+  color: var(--ui-danger);
+}
+
+/* ---- fields ---- */
+.pos-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-xs);
+}
+.pos-field-label {
+  font-size: var(--ui-text-sm);
+  font-weight: 600;
+  color: var(--ui-text-muted);
+}
+.pos-input {
+  min-height: var(--ui-target);
+  padding: 0 var(--ui-space-md);
+  font: inherit;
+  font-size: var(--ui-text-lg);
+  color: var(--ui-text);
+  background: var(--ui-surface-raised);
+  border: 2px solid var(--ui-line-strong);
+  border-radius: var(--ui-radius-md);
+}
+.pos-input:focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+/* ---- actions ---- */
+.pos-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-gap);
+  justify-content: flex-end;
+}
+
+/* ---- login ---- */
+.pos-picker {
+  margin-bottom: var(--ui-space-sm);
+}
+
+/* ---- order type ---- */
+.pos-tiles .ui-tile {
+  min-height: 144px;
+  align-items: center;
+  text-align: center;
+  font-size: var(--ui-text-xl);
+}
+/* Start screen (POS_LAYOUT.md): every menu group on one row, the order types under it. */
+.pos-tiles.pos-start-groups .ui-tile {
+  min-height: 112px;
+  font-size: var(--ui-text-md);
+}
+.pos-tiles.pos-start-types .ui-tile {
+  min-height: 72px;
+  font-size: var(--ui-text-md);
+}
+
+/* ---- order placeholder ---- */
+.pos-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--ui-space-xs) var(--ui-space-md);
+  margin: 0;
+  padding: var(--ui-space-md);
+  background: var(--ui-surface-raised);
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+}
+.pos-facts dt {
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
+}
+.pos-facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* ---- landscape tablet: room to breathe, tiles in one row ---- */
+@media (min-width: 1024px) {
+  .pos-main {
+    padding: var(--ui-space-xl) var(--ui-space-lg);
+  }
+  .pos-tiles .ui-tile {
+    min-height: 200px;
+  }
+}
+
+/* ---- phone width: the same screens, stacked ---- */
+@media (max-width: 599px) {
+  .pos-main {
+    padding: var(--ui-space-md) var(--ui-space-sm);
+  }
+  .pos-title {
+    font-size: var(--ui-text-lg);
+  }
+  .pos-facts {
+    grid-template-columns: 1fr;
+  }
+  .pos-actions .ui-button {
+    flex: 1 1 100%;
+  }
+  /* The kit header is one row; at phone width the lights and Sign out wrap under the name. */
+  .ui-status-header {
+    flex-wrap: wrap;
+    row-gap: var(--ui-space-sm);
+  }
+  .ui-status-header .ui-lights {
+    margin-left: 0;
+  }
+}
+
+/* ---- order entry (POS_LAYOUT.md, as SP-1): the ticket always on the left; menu group
+   tabs across the top of the work area, the items under them ---- */
+.pos-entry {
+  display: grid;
+  grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--ui-gap);
+  height: 100%;
+  min-height: 0;
+}
+.pos-entry > .pos-ticket {
+  grid-column: 1;
+  grid-row: 1 / -1;
+}
+.pos-entry > .pos-categories {
+  grid-column: 2;
+  grid-row: 1;
+  overflow: visible;
+}
+.pos-entry > .pos-items {
+  grid-column: 2;
+  grid-row: 2;
+}
+.pos-categories,
+.pos-items,
+.pos-ticket {
+  min-height: 0;
+  overflow: auto;
+}
+.pos-items {
+  padding-right: var(--ui-space-xs);
+}
+.pos-entry > .pos-ticket {
+  overflow: hidden;
+}
+.pos-ticket-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.pos-ticket {
+  display: flex;
+  flex-direction: column;
+  background: var(--ui-surface-raised);
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-sm);
+}
+.pos-ticket-head {
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+  border-bottom: 1px solid var(--ui-line);
+}
+.pos-ticket-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1 0 auto;
+  /* Always room for a few lines: the ticket is the point of the left column. */
+  min-height: 8rem;
+}
+.pos-ticket-line {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr) auto;
+  gap: var(--ui-space-sm);
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--ui-line);
+  padding: var(--ui-space-sm);
+  font: inherit;
+  color: inherit;
+}
+.pos-ticket-line small {
+  display: block;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
+}
+.pos-ticket-cents,
+.pos-ticket-totals dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pos-ticket-totals {
+  margin: 0;
+  padding: var(--ui-space-sm);
+  border-top: 2px solid var(--ui-line);
+}
+.pos-ticket-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--ui-space-sm);
+  padding: 2px 0;
+}
+.pos-ticket-row dd {
+  margin: 0;
+}
+.pos-ticket-total {
+  font-size: var(--ui-text-xl);
+  font-weight: 700;
+  border-top: 1px solid var(--ui-line);
+  margin-top: var(--ui-space-xs);
+  padding-top: var(--ui-space-xs);
+}
+.pos-ticket-actions {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--ui-gap);
+  padding-top: var(--ui-space-sm);
+}
+/* Card buttons take their own full row so the two main actions keep their widths. */
+.pos-ticket-actions > .pos-ticket-wide {
+  grid-column: 1 / -1;
+}
+.pos-option-group {
+  margin-bottom: var(--ui-space-md);
+}
+.pos-option-group h3 {
+  margin: 0 0 var(--ui-space-xs);
+  font-size: var(--ui-text-md);
+}
+.pos-qty {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--ui-gap);
+  margin-bottom: var(--ui-space-md);
+}
+.pos-qty-value {
+  font-size: var(--ui-text-xl);
+  font-weight: 700;
+  min-width: 3ch;
+  text-align: center;
+}
+.pos-line-mods {
+  margin: var(--ui-space-sm) 0 0;
+  padding-left: var(--ui-space-lg);
+}
+@media (max-width: 1023px) {
+  .pos-entry {
+    grid-template-columns: minmax(250px, 300px) minmax(0, 1fr);
+  }
+}
+@media (max-width: 599px) {
+  .pos-entry {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .pos-entry > .pos-categories,
+  .pos-entry > .pos-items,
+  .pos-entry > .pos-ticket {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .pos-entry > .pos-ticket {
+    max-height: 45vh;
+  }
+  .pos-categories .ui-tile-grid {
+    overflow-x: auto;
+  }
+}
+
+/* ---- pizza builder opens over the order screen ---- */
+.pos-builder-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: var(--ui-surface);
+  overflow: auto;
+}
+
+/* Terminal outbox (M3-T13): what waits for the hub. */
+.pos-queue {
+  display: grid;
+  gap: 4px;
+  padding: 4px 12px 0;
+}
+.pos-queue .pos-banner {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+/* R-76: a payment taken and not recorded. The words beside its two actions (56 px, 8 px apart). */
+.pos-taken-line > p {
+  margin: 0;
+  flex: 1 1 auto;
+}
+.pos-taken-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--ui-space-sm);
+}
+/* The Pay sheet while changes wait for the hub: "Cash taken" and "Credit taken". */
+.pos-pay-taken-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ui-space-sm);
+  margin-top: var(--ui-space-sm);
+}
+.pos-ticket-pending {
+  font-weight: 400;
+  color: var(--ui-warning);
+}
+
+/* w84: when things go wrong. Plain banners from the shared tokens; the restyle may move them. */
+.pos-ticket-stale,
+.pos-update-ready {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ui-gap);
+}
+.pos-ticket-stale-text,
+.pos-update-ready-text {
+  margin: 0;
+  flex: 1 1 12rem;
+}
+.pos-update-ready {
+  margin: var(--ui-space-xs) var(--ui-space-md) 0;
+  font-weight: 400;
+}
+.pos-storage-problem {
+  display: grid;
+  gap: var(--ui-space-md);
+  justify-items: center;
+  max-width: 40rem;
+  margin: var(--ui-space-xl) auto;
+  text-align: center;
+}
+.pos-storage-problem p {
+  margin: 0;
+}
+.pos-storage-problem-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ui-gap);
+}
+.pos-memory-only {
+  margin: var(--ui-space-xs) var(--ui-space-md) 0;
+}
+.pos-remove-confirm p {
+  margin: 0 0 var(--ui-space-sm);
+}
+
+/* Open orders board (M3-T14). */
+.pos-board {
+  max-width: 1100px;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.pos-board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+/* Status chips, then type and time beside each other: two rows at 1024 px, one on a wider
+   screen. Every chip keeps the kit's 56 px target. */
+.pos-board-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-sm) var(--ui-space-lg);
+}
+.pos-board-filters-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-sm) var(--ui-space-lg);
+}
+/* Orders from earlier business days: their own section, with the date easy to read. */
+.pos-board-group {
+  padding: var(--ui-space-sm) 0 0;
+}
+.pos-board-group-earlier {
+  margin-top: var(--ui-space-md);
+  padding-top: var(--ui-space-md);
+  border-top: 3px solid var(--ui-line-strong);
+}
+.pos-board-group-title {
+  margin: 0;
+  font-size: var(--ui-text-lg);
+}
+.pos-board-group p {
+  margin: var(--ui-space-xs) 0 0;
+}
+.pos-board-row-earlier {
+  border-left: 6px solid var(--ui-warning);
+}
+.pos-board-day {
+  display: block;
+  font-size: var(--ui-text-md);
+}
+/* Money still owed on an order (wave 18): "Unpaid" and "Partly paid", the word itself carries
+   the meaning; the weight only makes it easy to spot down the list. */
+.pos-board-owed {
+  font-weight: 700;
+}
+.pos-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pos-chip {
+  border: 1px solid var(--ui-line);
+  border-radius: 999px;
+  background: var(--ui-surface, #fff);
+  padding: 0 16px;
+  font: inherit;
+  cursor: pointer;
+}
+.pos-chip[aria-pressed='true'],
+.pos-chip[aria-checked='true'] {
+  background: var(--ui-text);
+  color: var(--ui-surface, #fff);
+  border-color: var(--ui-text);
+}
+.pos-board-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.pos-board-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 4.5rem 6rem minmax(7rem, 1fr) minmax(13rem, 1.5fr) 4rem 6rem;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  border: 1px solid var(--ui-line);
+  border-radius: 12px;
+  background: var(--ui-surface, #fff);
+  padding: 0 16px;
+  font: inherit;
+  cursor: pointer;
+}
+.pos-board-number {
+  font-weight: 700;
+  font-size: 1.25rem;
+}
+.pos-board-total {
+  text-align: right;
+  font-weight: 600;
+}
+.pos-board-schedule {
+  display: block;
+  white-space: normal;
+}
+@media (max-width: 799px) {
+  .pos-board-row {
+    grid-template-columns: 1fr 1fr 1fr;
+    padding: 12px 16px;
+  }
+  .pos-board-time {
+    grid-column: span 2;
+  }
+}
+.pos-status-ready {
+  color: var(--ui-success, #1f7a3a);
+  font-weight: 600;
+}
+.pos-status-in_production {
+  color: var(--ui-warning, #9a5b00);
+}
+.pos-board-detail-lines {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.pos-board-detail-lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pos-board-detail-lines small {
+  display: block;
+  opacity: 0.75;
+}
+.pos-order-type-more {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-gap);
+}
+/* M6-T11: which printer this terminal's cash drawer hangs on (Print manager). */
+.pos-print-drawer {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* Sent orders, notes and approvals (M3-T10/T11). */
+.pos-ticket-note {
+  margin: 0 0 8px;
+  font-style: italic;
+  opacity: 0.85;
+}
+/* One compact row: order type, its switch, and the note button at the end (the row itself
+   is .pos-ticket-head-row in order/ticket-lines.css); waiting changes wrap under it. */
+.pos-ticket-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-xs);
+}
+/* Menu group tabs: whole words, centred, a little smaller than item tiles. */
+.pos-categories .ui-tile {
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+  font-size: var(--ui-text-sm);
+  text-align: center;
+  min-height: 3.5rem;
+}
+.pos-categories .ui-tile-label {
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: auto;
+}
+.pos-override-what {
+  margin: 0 0 12px;
+}
+.pos-field textarea {
+  width: 100%;
+  font: inherit;
+  padding: 8px;
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+}
+.pos-ticket-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.pos-print-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 1100px;
+  margin: auto;
+}
+.pos-print-manager h2,
+.pos-print-manager h3,
+.pos-print-manager p {
+  margin: 0;
+}
+.pos-print-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pos-print-actions h1 {
+  margin-right: auto;
+}
+.pos-card-attention {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 1100px;
+  margin: auto;
+}
+.pos-card-attention-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pos-card-attention-item {
+  padding: var(--ui-space-md);
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+}
+.pos-card-attention-item h2,
+.pos-card-attention-item p {
+  margin: 0 0 4px;
+}
+/* Manager tools on a stuck payment or refund (M6-T10b). */
+.pos-card-attention-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.pos-card-attention-tools .pos-banner {
+  flex: 1 0 100%;
+}
+.pos-card-attention-exception {
+  border-color: var(--ui-danger);
+  background: var(--ui-danger-soft);
+}
+.pos-card-attention-reader_held,
+.pos-card-attention-waiting_long {
+  border-color: var(--ui-warning);
+  background: var(--ui-warning-soft);
+}
+.pos-print-printers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+.pos-print-jobs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pos-print-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  padding: 16px;
+  background: var(--ui-surface-raised);
+}
+.pos-print-unknown,
+.pos-print-failed {
+  border-color: var(--ui-warning);
+}
+
+/* M5 customer lookup: the existing sheet/touch kit, with scrollable profile editing. */
+.pos-customer,
+.pos-customer-editor,
+.pos-customer-card,
+.pos-customer-results {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.pos-customer p,
+.pos-customer h3,
+.pos-ticket-customer p {
+  margin: 0;
+}
+.pos-customer-editor {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.pos-customer-card {
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  padding: 12px;
+  margin: 0;
+}
+.pos-customer-card .ui-button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pos-customer-results {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.pos-customer small,
+.pos-ticket-customer small {
+  display: block;
+  font-size: var(--ui-text-sm);
+}
+.pos-customer-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px;
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.pos-customer-choice input {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+.pos-customer-choice:has(input:checked) {
+  border-color: var(--ui-focus);
+  background: var(--ui-surface-raised);
+}
+.pos-customer-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pos-customer-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.pos-customer-fields .pos-input {
+  min-width: 0;
+  width: 100%;
+}
+.pos-customer-notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pos-customer-flags {
+  color: var(--ui-warning);
+  font-weight: 700;
+}
+/* ADR-0019: the Credit section of a customer's file and its Add / Remove credit sheet. */
+.pos-credit-balance {
+  font-size: var(--ui-text-lg);
+}
+.pos-credit-history {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pos-credit-entry {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pos-credit-error,
+.pos-credit-hint.pos-error {
+  color: var(--ui-danger);
+  font-weight: 700;
+}
+.pos-credit-over {
+  margin: 0;
+  font-weight: 700;
+}
+.pos-credit-change {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.pos-credit-reason {
+  display: grid;
+  gap: 8px;
+}
+.pos-credit-starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pos-ticket-customer .pos-ticket-credit {
+  font-weight: 700;
+}
+/* V-3: the profile form's phone box names a number already on file and lists matches. */
+.pos-customer-phone-notice p {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-left: 4px solid var(--ui-warning);
+  font-weight: 700;
+}
+.pos-customer-phone-matches {
+  gap: 8px;
+  margin-top: 8px;
+}
+.pos-customer-phone-matches .ui-button {
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* N-2: phone boxes in the (831) 555-0142 pattern; even-width digits keep the caret steady. */
+.pos-customer-phone-input {
+  font-variant-numeric: tabular-nums;
+}
+.pos-ticket-customer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.pos-ticket-customer .ui-button {
+  white-space: normal;
+}
+/* Q-94: the name and phone typed while the hub is away. */
+.pos-typed-customer {
+  display: grid;
+  gap: 12px;
+}
+.pos-typed-customer p,
+.pos-typed-customer-problems {
+  margin: 0;
+}
+.pos-typed-customer-problems {
+  padding-left: 20px;
+  color: var(--ui-danger);
+  font-weight: 700;
+}
+/* D-5: the name (it takes the room) and Order history side by side. */
+.pos-ticket-customer-row {
+  display: flex;
+  gap: 8px;
+}
+.pos-ticket-customer-row > .ui-button:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.pos-ticket-customer-row > .ui-button + .ui-button {
+  flex: 0 0 auto;
+  padding-inline: 12px;
+}
+.pos-ticket-customer-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+/* One line, cut with "…": the whole of it is in the customer sheet. */
+.pos-ticket-customer .pos-ticket-customer-line {
+  display: block;
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* D-5: "8 more below", at the foot of the ticket's list while it scrolls. */
+.pos-ticket-more {
+  position: sticky;
+  bottom: 0;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 3px 0;
+  border-top: 1px solid var(--ui-line);
+  background: var(--ui-surface-sunken, #f4f0ee);
+  font-size: var(--ui-text-sm);
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+.pos-history-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.pos-history-totals {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin: 0;
+}
+.pos-history-totals dd {
+  margin: 0;
+  text-align: right;
+}
+.pos-order-history {
+  overflow-wrap: anywhere;
+}
+.pos-delivery-details {
+  overflow-wrap: anywhere;
+}
+.pos-delivery-details h3 {
+  margin-top: 20px;
+}
+.pos-delivery-details p {
+  margin: 8px 0;
+}
+@media (max-width: 600px) {
+  .pos-customer-fields,
+  .pos-history-comparison {
+    grid-template-columns: 1fr;
+  }
+}
+/* Dispatch keeps the selected route beside ready tickets at terminal width. */
+.pos-screen.pos-dispatch {
+  max-width: 1440px;
+}
+.pos-dispatch-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.pos-dispatch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+.pos-dispatch-card,
+.pos-dispatch-run {
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+  padding: 16px;
+  margin: 16px 0;
+}
+.pos-dispatch-card h3,
+.pos-dispatch-run h3 {
+  margin-top: 0;
+}
+.pos-dispatch-selection {
+  padding-left: 28px;
+}
+.pos-dispatch-selection li {
+  margin: 16px 0;
+}
+.pos-dispatch-driver {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+}
+.pos-dispatch-filter {
+  display: grid;
+  gap: 8px;
+}
+.pos-dispatch-filter select {
+  min-height: 56px;
+  font: inherit;
+  padding: 8px;
+  border: 2px solid var(--ui-line);
+  border-radius: 8px;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+}
+.pos-dispatch-run li {
+  margin-bottom: 24px;
+}
+.pos-dispatch-readiness {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  margin-top: 16px;
+  cursor: pointer;
+}
+.pos-dispatch-readiness input {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+@media (max-width: 800px) {
+  .pos-dispatch-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---- Brand (POS_LAYOUT.md): the menu's maroon band with its double gold rule carries the
+   identity; everything under it stays white and quiet, maroon only where staff act. ---- */
+.pos-app .ui-status-header {
+  background: var(--ui-brand);
+  color: #ffffff;
+  border-bottom: 6px double var(--ui-gold);
+}
+.pos-app .ui-status-location,
+.pos-app .ui-status-title {
+  color: #ffffff;
+}
+.pos-app .ui-status-employee {
+  color: var(--ui-gold);
+}
+.pos-app .ui-status-right .ui-button-ghost {
+  color: #ffffff;
+}
+.pos-app .ui-status-header :focus-visible {
+  outline-color: var(--ui-gold);
+}
+.ui-status-logo {
+  flex: none;
+}
+.pos-logo {
+  display: block;
+  height: 52px;
+  width: auto;
+}
+/* The selected menu group: maroon with a gold bar, like a heading on the menu. */
+.pos-categories .ui-tile-selected {
+  box-shadow: inset 0 -5px 0 var(--ui-gold);
+}
+/* Menu names fit a tile in Bahnschrift's semi-condensed width; prices line up. */
+.pos-app .ui-tile {
+  font-stretch: semi-condensed;
+}
+.pos-app .ui-tile-detail,
+.pos-ticket-cents,
+.pos-ticket-totals dd {
+  font-variant-numeric: tabular-nums;
+}
+/* At 1024 px the band holds the logo, who is signed in, four status lights and two
+   buttons: tighter gaps so nothing is pushed off the right edge. */
+.pos-app .ui-status-header {
+  gap: var(--ui-space-sm);
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+}
+.pos-app .ui-lights {
+  gap: var(--ui-space-xs);
+}
+.pos-app .ui-light {
+  padding: 0 var(--ui-space-sm) 0 var(--ui-space-xs);
+}
+.pos-app .ui-status-right .ui-button {
+  padding-left: var(--ui-space-sm);
+  padding-right: var(--ui-space-sm);
+}
+
+/* ---- The ticket as a printed slip (POS_LAYOUT.md): quantity column, item, price on the
+   right; each change on its own indented line; dashed rules as on a receipt; a tear line
+   above the totals. The pizza still being built sits on a tinted row, not yet printed. ---- */
+.pos-entry > .pos-ticket {
+  border: 1px solid var(--ui-line);
+  box-shadow: 0 2px 8px rgba(36, 25, 26, 0.12);
+}
+.pos-ticket-line,
+.pos-ticket-draft {
+  display: grid;
+  grid-template-columns: 2.5ch minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--ui-space-sm);
+  padding: var(--ui-space-sm) var(--ui-space-xs);
+  border-bottom: 1px dashed var(--ui-line-strong);
+}
+.pos-ticket-qty {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pos-ticket-name {
+  font-weight: 600;
+}
+.pos-ticket-mods {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+}
+.pos-ticket-mods > span {
+  display: block;
+  padding-left: var(--ui-space-sm);
+}
+.pos-ticket-cents {
+  font-weight: 600;
+}
+.pos-ticket-draft {
+  list-style: none;
+  margin-top: var(--ui-space-xs);
+  background: var(--ui-accent-soft);
+  border: 1px dashed var(--ui-accent);
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-accent);
+  animation: pos-draft-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.pos-ticket-draft .pos-ticket-mods {
+  color: var(--ui-accent);
+}
+@keyframes pos-draft-in {
+  from {
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pos-ticket-draft {
+    animation: none;
+  }
+}
+.pos-entry .pos-ticket-totals {
+  border-top: 2px dashed var(--ui-line-strong);
+}
+.pos-entry .pos-ticket-total {
+  border-top: 0;
+}
+
+/* ---- Options inline (SP-1, POS_LAYOUT.md): under the item tiles, beside the ticket; the
+   chosen item stays highlighted above, its options below, Cancel and Add always in reach. ---- */
+.pos-options-inline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-sm);
+  margin-top: var(--ui-space-md);
+  padding-top: var(--ui-space-sm);
+  border-top: 2px solid var(--ui-line);
+  outline: none;
+  animation: pb-reveal 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pos-options-inline {
+    animation: none;
+  }
+}
+.pos-options-title {
+  margin: 0;
+  font-size: var(--ui-text-lg);
+  font-weight: 700;
+}
+.pos-options-inline .pos-option-group h3 {
+  color: var(--ui-accent);
+}
+.pos-options-bar {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--ui-gap);
+  padding: var(--ui-space-sm) 0;
+  border-top: 2px solid var(--ui-line);
+  background: var(--ui-surface);
+}
+/* Start screen picture tiles (UX-4): the picture leads, in the brand maroon. */
+.pos-start-groups .ui-tile-icon {
+  color: var(--ui-accent);
+}
+.pos-start-groups .ui-tile-icon svg {
+  width: 44px;
+  height: 44px;
+}
+
+/* ---- Time clock on the sign-in screen (M9-T08d) ---- */
+.pos-login-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-md);
+}
+.pos-timeclock {
+  display: grid;
+  gap: var(--ui-space-md);
+}
+.pos-timeclock-card {
+  display: grid;
+  gap: var(--ui-space-sm);
+  padding: var(--ui-space-lg);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface-raised);
+}
+.pos-timeclock-name {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.pos-timeclock-status {
+  margin: 0;
+  font-size: 1.125rem;
+  color: var(--ui-text-muted);
+}
+.pos-timeclock-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--ui-space-sm);
+}
+
+/* ---- The action corner (owner photos 2026-11-09, as SP-1): the order's own buttons
+   in one row at the bottom right, under the work area, beside the ticket; the next
+   item's quantity sits at its left while the menu is showing. ---- */
+.pos-entry-sp1 {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.pos-entry-sp1 > .pos-corner {
+  grid-column: 2;
+  grid-row: 3;
+  display: flex;
+  align-items: stretch;
+  gap: var(--ui-gap);
+  padding-top: var(--ui-space-xs);
+  border-top: 2px solid var(--ui-line);
+}
+.pos-corner-items {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-xs);
+  margin-right: auto;
+}
+.pos-corner-hint {
+  font-size: var(--ui-text-sm);
+  font-weight: 700;
+  color: var(--ui-text-muted);
+}
+.pos-corner-qty {
+  min-width: 3ch;
+  text-align: center;
+  font-size: var(--ui-text-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* Three buttons with card payments on (Discard, Send & pay by card, Send to kitchen) plus
+   the quantity stepper must fit beside the ticket at 1024 wide: the buttons keep their
+   sizes where there is room and give way evenly where there is not (labels wrap). */
+.pos-corner-order {
+  display: flex;
+  gap: var(--ui-gap);
+  margin-left: auto;
+  min-width: 0;
+}
+.pos-corner-order > .ui-button {
+  flex: 0 1 160px;
+  min-width: 128px;
+}
+.pos-corner-order > .ui-button:first-child {
+  flex: 0 2 128px;
+  min-width: 92px;
+}
+.pos-corner-order > .pos-corner-main {
+  flex: 0 1 200px;
+  min-width: 150px;
+}
+@media (max-width: 599px) {
+  .pos-entry-sp1 > .pos-corner {
+    grid-column: 1;
+    grid-row: auto;
+    flex-wrap: wrap;
+  }
+}
+
+/* ---- Other groups as SP-1 (owner photos, 2026-11-09): the items in a fixed row that
+   pages, the chosen item's choices in one grid under it (a forced choice alone first),
+   the item's buttons in the corner. The bands borrow the pizza builder's (.pb-sp1). ---- */
+.pos-entry > .pos-items.pos-items-sp1 {
+  overflow: hidden;
+  padding-right: 0;
+}
+.pos-items-band {
+  flex: 0 0 128px;
+  height: 128px;
+}
+.pos-sp1-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 0;
+  min-height: 0;
+  outline: none;
+}
+.pos-sp1-options-price {
+  color: var(--ui-text-muted);
+  font-weight: 600;
+}
+.pos-sp1-hint {
+  flex: 1 1 0;
+}
+/* An item's corner: Cancel, Item note, −, +, Next; the primary keeps the widest cell. Editing a
+   ticket line adds Remove after Cancel. (Was inline in ItemOptionsPanel; wave 18.) */
+.pb-sp1 .pb-corner.pos-item-corner {
+  grid-template-columns:
+    minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 0.7fr)
+    minmax(0, 1.6fr);
+}
+.pb-sp1 .pb-corner.pos-item-corner.pos-item-corner-edit {
+  grid-template-columns:
+    minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 0.7fr)
+    minmax(0, 1.6fr);
+}
+.pb-sp1 .pb-corner.pos-item-corner .ui-button {
+  min-height: var(--ui-target, 56px);
+}
+/* The step chips over an item's choices: a plain list of touch-sized chips. */
+.pos-step-chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pos-step-chips .pos-chip {
+  min-height: var(--ui-target, 56px);
+}
+/* A forced choice stands out: it is the one question before anything else. */
+.pos-forced > .pb-band-title {
+  color: var(--ui-danger, #b42318);
+  font-size: var(--ui-text-md);
+}
+
+/* ---- card refund sheet (M6-T09) ---- */
+.pos-refund-group {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 20px;
+  padding: 0;
+  border: 0;
+}
+.pos-refund-group legend {
+  margin: 0 0 8px;
+  padding: 0;
+  font-weight: 700;
+}
+.pos-chip:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.pos-refund-payment {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+}
+.pos-refund-payment {
+  padding: 8px 16px;
+  border-radius: 12px;
+}
+.pos-refund-payment span {
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+.pos-refund-success {
+  color: var(--ui-success);
+}
+.pos-refund-warning {
+  color: var(--ui-text);
+}
+.pos-refund-error {
+  color: var(--ui-danger);
+}
+.pos-refund-hint {
+  margin: 0;
+  color: var(--ui-text-muted);
+}
+
+/* M5-T13: suggested runs, a quiet strip above the dispatch lists. */
+.pos-dispatch-suggestions {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+  background: var(--ui-surface-sunken);
+}
+.pos-dispatch-suggestions .pos-dispatch-actions {
+  justify-content: space-between;
+  align-items: center;
+  margin: 0;
+}
+
+/* M9-T09a: My shifts, the signed-in person's published shifts (read-only). */
+.pos-screen.pos-my-shifts {
+  max-width: 760px;
+}
+.pos-my-shifts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-md);
+}
+.pos-my-shifts-problem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ui-space-md);
+  padding: var(--ui-space-md);
+  border: 2px solid var(--ui-danger);
+  border-radius: var(--ui-radius-md);
+}
+.pos-my-shifts-problem p {
+  margin: 0;
+}
+.pos-my-shifts-week h2 {
+  margin: 0 0 var(--ui-space-sm);
+  font-size: var(--ui-text-lg);
+}
+.pos-my-shifts-days,
+.pos-my-shifts-list {
+  display: grid;
+  gap: var(--ui-space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pos-my-shifts-day h3 {
+  margin: var(--ui-space-sm) 0 4px;
+  font-size: var(--ui-text-md);
+}
+.pos-my-shifts-shift {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px var(--ui-space-md);
+  min-height: 56px;
+  padding: var(--ui-space-sm) var(--ui-space-md);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-raised);
+}
+.pos-my-shifts-times {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pos-my-shifts-role {
+  color: var(--ui-text);
+}
+.pos-my-shifts-note {
+  flex-basis: 100%;
+  color: var(--ui-text-muted);
+}
+
+/* w12: the header marker for web and AI phone orders waiting, on every signed-in screen. */
+.pos-arrivals {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-xs);
+}
+.pos-arrival.ui-button {
+  min-height: 56px;
+  min-width: 72px;
+  border: 2px solid var(--ui-info);
+  background: var(--ui-info-soft);
+  color: var(--ui-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pos-arrival-pulse {
+  animation: pos-arrival-pulse 1s ease-in-out 4;
+}
+@keyframes pos-arrival-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 6px var(--ui-info);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pos-arrival-pulse {
+    animation: none;
+  }
+}
+.pos-arrival-sound {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Sold out sheet (M8-T08b): name left, button right; the sheet body scrolls the list. */
+.pos-soldout-list {
+  list-style: none;
+  margin: 0 0 var(--ui-space-md);
+  padding: 0;
+  display: grid;
+  gap: var(--ui-space-sm);
+}
+.pos-soldout-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-md);
+  min-height: 56px;
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+}
+.pos-soldout-row strong {
+  margin-left: var(--ui-space-sm);
+  padding: 2px var(--ui-space-sm);
+  border: 2px solid currentColor;
+  border-radius: var(--ui-radius-md);
+  text-transform: uppercase;
+}
+.pos-sheet-note {
+  margin: 0 0 var(--ui-space-md);
+  padding: var(--ui-space-sm);
+  border: 2px solid currentColor;
+  border-radius: var(--ui-radius-md);
+  font-weight: 600;
+}
+/* Split pay sheet: "Use this split" stays on one line at 1024 px wide. */
+.pos-pay-buttons.pos-pay-buttons-split {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+.pos-pay-buttons-split > .ui-button {
+  min-height: 56px;
+  white-space: nowrap;
+}
+
+/* The Receipt result stays next to the button until the next press or the sheet closes. */
+.pos-receipt-button {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.pos-receipt-result {
+  font-size: 0.95rem;
+  max-width: 28rem;
+}
+.pos-receipt-result.is-failed {
+  color: var(--ui-danger, #b3261e);
+}
+/* Q-80: Items / Sizes / Toppings in the sold out sheet; big enough for a thumb. */
+.pos-soldout-tabs {
+  display: flex;
+  gap: var(--ui-space-sm);
+  margin: 0 0 var(--ui-space-md);
+}
+.pos-soldout-note {
+  display: block;
+  color: var(--ui-text-muted);
+}
+
+/* Note presets (owner's note 2): one or two compact rows of big buttons above a note box. */
+.pos-note-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-xs);
+}
+.pos-note-preset {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 56px;
+  padding: 0 var(--ui-space-sm);
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-raised);
+  color: inherit;
+  font: inherit;
+  font-size: var(--ui-text-sm);
+  font-weight: 600;
+  line-height: 1.1;
+}
+.pos-note-preset-on {
+  background: var(--ui-selected);
+  border-color: var(--ui-selected);
+  color: var(--ui-selected-text);
+}

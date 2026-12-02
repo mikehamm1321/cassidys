@@ -1,0 +1,56 @@
+[
+  {
+    "label": "W1 anyone signed in can pause the website",
+    "dir": "apps/api",
+    "file": "src/routes/online-ordering.ts",
+    "from": "{ config: { auth: { permission: 'ORDER_EDIT' } } },",
+    "to": "{ config: { auth: {} } },",
+    "test": "test/online-intake-pg.test.ts",
+    "pattern": "pause and resume"
+  },
+  {
+    "label": "W2 a pause never reaches the website",
+    "dir": "apps/api",
+    "file": "src/app.ts",
+    "from": "        !(await onlineOrderingPaused(db, app.locationId)) &&\n",
+    "to": "",
+    "test": "test/online-intake-pg.test.ts",
+    "pattern": "pause and resume"
+  },
+  {
+    "label": "W3 a pause is not on the audit log",
+    "dir": "apps/api",
+    "file": "src/routes/online-ordering.ts",
+    "from": "action: body.paused ? 'ONLINE_ORDERING_PAUSED' : 'ONLINE_ORDERING_RESUMED',",
+    "to": "action: 'X',",
+    "test": "test/online-intake-pg.test.ts",
+    "pattern": "pause and resume"
+  },
+  {
+    "label": "W4 a hub without a website still polls for web orders",
+    "dir": "apps/pos",
+    "file": "src/shell/Shell.tsx",
+    "from": "session !== null && screen.kind === 'orderType' && location?.onlineOrdering === true,",
+    "to": "session !== null && screen.kind === 'orderType',",
+    "test": "test/shell.test.tsx",
+    "pattern": "without a website"
+  },
+  {
+    "label": "W5 the web card reads like an AI phone order",
+    "dir": "apps/pos",
+    "file": "src/order/OrderEntryScreen.tsx",
+    "from": "source={order.snapshot.channel === 'WEB' ? 'WEB' : 'AI_PHONE'}",
+    "to": "source=\"AI_PHONE\"",
+    "test": "test/order-entry.test.tsx",
+    "pattern": "customer on a web order"
+  },
+  {
+    "label": "W6 the switch shows on a hub without a website",
+    "dir": "apps/pos",
+    "file": "src/online/OnlineOrderingSwitch.tsx",
+    "from": "if (!state?.configured) return null;",
+    "to": "if (state === null) return null;",
+    "test": "test/web-orders.test.tsx",
+    "pattern": "stays quiet"
+  }
+]

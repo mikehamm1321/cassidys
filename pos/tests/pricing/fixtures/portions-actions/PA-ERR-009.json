@@ -1,0 +1,55 @@
+{
+  "id": "PA-ERR-009",
+  "description": "Three different mistakes across a four-line cart come back in line order",
+  "status": "placeholder",
+  "tags": [
+    "error:invalid-portion",
+    "error:required-group",
+    "error:max-selections",
+    "error:multiple-collected"
+  ],
+  "notes": [
+    "Line 1 (large pepperoni) is fine",
+    "Line 2: bake_well_done on LEFT; bake options are whole-pizza only → INVALID_PORTION",
+    "Line 3: wings with wing_buffalo removed and no other sauce → REQUIRED_GROUP_MISSING",
+    "Line 4: salad with two dressings (max 1) → MAX_SELECTIONS_EXCEEDED"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "pepperoni" }]
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [{ "modifierId": "bake_well_done", "portion": "LEFT" }]
+      },
+      {
+        "lineId": "c",
+        "itemId": "wings",
+        "variantId": "six",
+        "modifiers": [{ "modifierId": "wing_buffalo", "action": "REMOVE" }]
+      },
+      {
+        "lineId": "d",
+        "itemId": "salad_garden",
+        "variantId": "small",
+        "modifiers": [{ "modifierId": "dressing_ranch" }, { "modifierId": "dressing_italian" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["INVALID_PORTION", "REQUIRED_GROUP_MISSING", "MAX_SELECTIONS_EXCEEDED"]
+  }
+}

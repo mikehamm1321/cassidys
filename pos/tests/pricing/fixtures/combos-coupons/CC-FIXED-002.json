@@ -1,0 +1,58 @@
+{
+  "id": "CC-FIXED-002",
+  "description": "SAVE5 spread over two lines in proportion to their prices",
+  "status": "placeholder",
+  "tags": ["coupon:fixed"],
+  "notes": [
+    "Large cheese 1599 + medium cheese 1399 = 2998 ≥ 2500",
+    "Split 500: large 500 × 1599 / 2998 = 266.68 → 267; medium 500 × 1399 / 2998 = 233.32 → 233; 267 + 233 = 500",
+    "Taxable 1599 − 267 = 1332 and 1399 − 233 = 1166; total 2998 − 500 = 2498"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "medium"
+      }
+    ],
+    "couponCodes": ["SAVE5"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2998,
+    "discountCents": 500,
+    "totalCents": 2498,
+    "lines": [
+      {
+        "lineId": "a",
+        "discountCents": 267,
+        "taxableCents": 1332
+      },
+      {
+        "lineId": "b",
+        "discountCents": 233,
+        "taxableCents": 1166
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "coupon:save5",
+        "cents": -500
+      }
+    ]
+  }
+}

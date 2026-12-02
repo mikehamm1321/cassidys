@@ -1,0 +1,54 @@
+{
+  "id": "PA-FULLP-002",
+  "description": "halfPortionFactor 1/1: a quarter costs half the topping price",
+  "status": "placeholder",
+  "tags": ["portion:full-price-policy", "portion:quarter"],
+  "notes": [
+    "multiplier = (1/1) ÷ (1/2) = 2",
+    "large pepperoni Q1: 200 × 1/4 × 2 = 100",
+    "1599 + 100 = 1699; tax 0 → total 1699"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "halfPortionFactor": {
+        "numerator": 1,
+        "denominator": 1
+      },
+      "portionModes": ["WHOLE", "LEFT", "RIGHT", "Q1", "Q2", "Q3", "Q4"],
+      "partialToppingPricing": "BY_FRACTION"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "q",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni",
+            "portion": "Q1"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1699,
+    "totalCents": 1699,
+    "lines": [
+      {
+        "lineId": "q",
+        "unitCents": 1699,
+        "toppingCount": 0.25
+      }
+    ]
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "id": "CC-ERR-001",
+  "description": "Lines tagged with a combo id that is not on the menu",
+  "status": "placeholder",
+  "tags": ["error:combo"],
+  "notes": [
+    "\"mega_deal\" is not a combo; both lines carry the same unknown combo instance so it is reported once"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "combo": {
+          "comboId": "mega_deal",
+          "instance": "1",
+          "slotId": "pizza_1"
+        }
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "combo": {
+          "comboId": "mega_deal",
+          "instance": "1",
+          "slotId": "pizza_2"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COMBO_INVALID"],
+    "messageIncludes": ["mega_deal"]
+  }
+}

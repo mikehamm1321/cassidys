@@ -1,0 +1,47 @@
+{
+  "id": "CM-SAND-012",
+  "description": "Ham Sandwich, American, chips, pastrami added: 9.89 (the meat add-ons are free until the owner prices them)",
+  "status": "verified",
+  "verifiedBy": "owner request 2026-11-14 (the sandwich meats: pastrami, salami, ham, turkey; a button for pepperoni)",
+  "verifiedOn": "2026-11-14",
+  "tags": ["cassidys:sandwich", "base:variant", "tax:half-up"],
+  "notes": [
+    "All sandwiches 989 (§7); the owner named no price for a meat add-on, so it is free like the other sandwich extras (Q-28) until he names one",
+    "The kitchen ticket says ADD PASTRAMI (packages/pricing/test/sandwiches.test.ts checks the label)",
+    "Tax 9.75%: 989 × 0.0975 = 96.4275 → 96; total 1085"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-14T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "s",
+        "itemId": "sandwich_ham",
+        "variantId": "regular",
+        "modifiers": [
+          { "modifierId": "sw_american" },
+          { "modifierId": "side_chips" },
+          { "modifierId": "sw_add_pastrami" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 989,
+    "taxCents": 96,
+    "totalCents": 1085,
+    "lines": [
+      {
+        "lineId": "s",
+        "unitCents": 989
+      }
+    ]
+  }
+}

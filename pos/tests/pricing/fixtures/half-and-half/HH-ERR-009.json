@@ -1,0 +1,57 @@
+{
+  "id": "HH-ERR-009",
+  "description": "Chicken instead of pepperoni inside the Combination half with higher-tier swaps NOT_ALLOWED: rejected",
+  "status": "placeholder",
+  "tags": ["specialty:substitute-not-allowed", "error:invalid-action", "half:in-half-changes"],
+  "notes": [
+    "Policy override: substitutionHigherTier = NOT_ALLOWED",
+    "LEFT half SUBSTITUTE chicken (tier B) for pepperoni (tier A) is a step up → INVALID_ACTION",
+    "No total is produced"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "substitutionHigherTier": "NOT_ALLOWED",
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination",
+              "modifiers": [
+                {
+                  "modifierId": "chicken",
+                  "action": "SUBSTITUTE",
+                  "replacesModifierId": "pepperoni"
+                }
+              ]
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["INVALID_ACTION"],
+    "messageIncludes": ["higher tier"]
+  }
+}

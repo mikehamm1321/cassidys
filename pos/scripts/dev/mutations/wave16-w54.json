@@ -1,0 +1,119 @@
+[
+  {
+    "label": "L1 every hover tip opens rightward (the right half's tips widen the page)",
+    "dir": "apps/admin",
+    "file": "src/components/reports/charts.tsx",
+    "from": "return index >= count / 2;",
+    "to": "return false;",
+    "test": "test/look.test.tsx",
+    "pattern": "left half"
+  },
+  {
+    "label": "L2 the halves swapped (left-hand tips open off the chart)",
+    "dir": "apps/admin",
+    "file": "src/components/reports/charts.tsx",
+    "from": "return index >= count / 2;",
+    "to": "return index < count / 2;",
+    "test": "test/look.test.tsx",
+    "pattern": "right-hand columns"
+  },
+  {
+    "label": "L3 the column chart loses its rc-tip-end class",
+    "dir": "apps/admin",
+    "file": "src/components/reports/charts.tsx",
+    "from": "className={`rc-column${tipEnd(i, points.length) ? ' rc-tip-end' : ''}`}",
+    "to": "className=\"rc-column\"",
+    "test": "test/look.test.tsx",
+    "pattern": "right-hand columns"
+  },
+  {
+    "label": "L4 the busy grid's cells lose their rc-tip-end class",
+    "dir": "apps/admin",
+    "file": "src/components/reports/charts.tsx",
+    "from": "tipEnd(i, r.cells.length) ? 'rc-tip-end' : '',",
+    "to": "'',",
+    "test": "test/look.test.tsx",
+    "pattern": "busy grid"
+  },
+  {
+    "label": "L5 the busy grid goes back into a sideways scroll box",
+    "dir": "apps/admin",
+    "file": "src/components/reports/charts.tsx",
+    "from": "<div className=\"rc-heat-wrap\">",
+    "to": "<div className=\"table-scroll\">",
+    "test": "test/look.test.tsx",
+    "pattern": "busy grid"
+  },
+  {
+    "label": "L6 a CSV button loses the quiet look",
+    "dir": "apps/admin",
+    "file": "src/components/reports/CsvButton.tsx",
+    "from": "className=\"btn btn-small btn-csv\"",
+    "to": "className=\"btn btn-small\"",
+    "test": "test/look.test.tsx",
+    "pattern": "CSV download"
+  },
+  {
+    "label": "L7 the sales report's CSV buttons lose the quiet look",
+    "dir": "apps/admin",
+    "file": "src/components/ReportsTab.tsx",
+    "from": "className=\"btn btn-small btn-csv\"",
+    "to": "className=\"btn btn-small\"",
+    "test": "test/reports.test.tsx",
+    "pattern": "hover text"
+  },
+  {
+    "label": "L8 the hourly chart goes back inside the table's scroll box",
+    "dir": "apps/admin",
+    "file": "src/components/ReportsTab.tsx",
+    "from": "<Section title=\"Sales by hour\" section=\"hourly\" r={r} scroll={false}>",
+    "to": "<Section title=\"Sales by hour\" section=\"hourly\" r={r}>",
+    "test": "test/reports.test.tsx",
+    "pattern": "hover text"
+  },
+  {
+    "label": "L9 the hourly bars lose their rc-tip-end class",
+    "dir": "apps/admin",
+    "file": "src/components/ReportsTab.tsx",
+    "from": "className={`reports-bar${tipEnd(i, hours.length) ? ' rc-tip-end' : ''}`}",
+    "to": "className=\"reports-bar\"",
+    "test": "test/reports.test.tsx",
+    "pattern": "hover text"
+  },
+  {
+    "label": "L10 an empty drivers table shows its header alone again",
+    "dir": "apps/admin",
+    "file": "src/components/reports/DeliverySection.tsx",
+    "from": "{r.drivers.length === 0 && (",
+    "to": "{false && (",
+    "test": "test/report-delivery.test.tsx",
+    "pattern": "one plain line"
+  },
+  {
+    "label": "L11 the empty line spans too few columns",
+    "dir": "apps/admin",
+    "file": "src/components/reports/DeliverySection.tsx",
+    "from": "<EmptyRow columns={7}",
+    "to": "<EmptyRow columns={6}",
+    "test": "test/report-delivery.test.tsx",
+    "pattern": "one plain line"
+  },
+  {
+    "label": "L12 the empty line loses its class (styled as a data row)",
+    "dir": "apps/admin",
+    "file": "src/components/reports/DeliverySection.tsx",
+    "from": "<td colSpan={columns} className=\"table-empty\">",
+    "to": "<td colSpan={columns}>",
+    "test": "test/report-delivery.test.tsx",
+    "pattern": "one plain line"
+  },
+  {
+    "label": "L13 an empty zones table shows its header alone",
+    "dir": "apps/admin",
+    "file": "src/components/reports/DeliverySection.tsx",
+    "from": "{r.zones.length === 0 && <EmptyRow",
+    "to": "{false && <EmptyRow",
+    "test": "test/report-delivery.test.tsx",
+    "pattern": "one plain line"
+  }
+]

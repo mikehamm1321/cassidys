@@ -1,0 +1,11 @@
+item_id,size_id,size_name,base_price,sort_order
+pizza_cheese,small,Small 10 in,10.99,1
+pizza_cheese,medium,Medium 12 in,13.99,2
+pizza_cheese,large,Large 14 in,15.99,3
+pizza_cheese,xlarge,X-Large 16 in,18.99,4
+wings_bone_in,6pc,6 piece,8.99,1
+wings_bone_in,12pc,12 piece,15.99,2
+breadsticks,regular,Regular,5.99,1
+salad_garden,regular,Regular,6.99,1
+soda_2l,regular,Regular,3.49,1
+tshirt_logo,regular,One size,15.00,1

@@ -1,0 +1,32 @@
+import {
+  LaborReportSchema,
+  PayRateSchema,
+  PayRatesSchema,
+  type LaborReport,
+  type PayRate,
+  type PayRateAdd,
+  type PayRates,
+} from '@cassidys/contracts';
+import { request } from './menu-admin';
+
+/** M9-T09: pay rates (the owner, PAY_RATES_MANAGE). */
+export async function getPayRates(): Promise<PayRates> {
+  return PayRatesSchema.parse(await request<unknown>('GET', '/v1/staff/pay-rates'));
+}
+
+export async function addPayRate(employeeId: string, add: PayRateAdd): Promise<PayRate> {
+  return PayRateSchema.parse(
+    await request<unknown>('POST', `/v1/staff/${employeeId}/pay-rates`, {
+      body: JSON.stringify(add),
+    }),
+  );
+}
+
+/** M9-T09: labor % by business day (REPORTS_VIEW), at most 62 days. */
+export async function getLaborReport(from: string, to: string): Promise<LaborReport> {
+  const query = new URLSearchParams({ from, to }).toString();
+  return LaborReportSchema.parse(await request<unknown>('GET', `/v1/reports/labor?${query}`));
+}
+
+// Hourly rates are typed in a MoneyField and read by model/money.ts `parseMoney`, the one
+// parser for amounts in the back office (it used to have its own, which refused "1,000").

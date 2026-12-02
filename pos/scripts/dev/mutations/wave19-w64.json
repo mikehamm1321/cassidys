@@ -1,0 +1,29 @@
+[
+  {
+    "label": "R1 the bin does nothing",
+    "dir": "apps/pos",
+    "file": "src/order/Ticket.tsx",
+    "from": "        event.stopPropagation();\n        onRemove();",
+    "to": "        event.stopPropagation();",
+    "test": "test/ticket-remove.test.tsx",
+    "pattern": "removes that one line"
+  },
+  {
+    "label": "R2 the discard sheet does not name the whole order",
+    "dir": "apps/pos",
+    "file": "src/order/OrderEntryScreen.tsx",
+    "from": "title=\"Discard the whole order?\"",
+    "to": "title=\"Discard?\"",
+    "test": "test/ticket-remove.test.tsx",
+    "pattern": "opens on Keep order"
+  },
+  {
+    "label": "R3 the order button still reads Discard",
+    "dir": "apps/pos",
+    "file": "src/order/OrderActions.tsx",
+    "from": "            Discard order\n",
+    "to": "            Discard\n",
+    "test": "test/ticket-remove.test.tsx",
+    "pattern": "opens on Keep order"
+  }
+]

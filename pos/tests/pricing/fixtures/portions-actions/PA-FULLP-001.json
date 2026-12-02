@@ -1,0 +1,37 @@
+{
+  "id": "PA-FULLP-001",
+  "description": "halfPortionFactor 1/1: a half topping costs the full topping price",
+  "status": "placeholder",
+  "tags": ["portion:full-price-policy", "portion:half"],
+  "notes": [
+    "Portion price = price × fraction × (halfPortionFactor ÷ 1/2); with factor 1/1 the multiplier is 2",
+    "large pepperoni 200 × 1/2 × 2 = 200",
+    "1599 + 200 = 1799; tax 0 → total 1799",
+    "toppingCount is still 0.5: the policy changes price, not coverage"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": { "halfPortionFactor": { "numerator": 1, "denominator": 1 } }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "pepperoni", "portion": "LEFT" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1799,
+    "totalCents": 1799,
+    "lines": [{ "lineId": "h", "unitCents": 1799, "toppingCount": 0.5 }]
+  }
+}

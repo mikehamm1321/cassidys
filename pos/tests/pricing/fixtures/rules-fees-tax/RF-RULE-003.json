@@ -1,0 +1,39 @@
+{
+  "id": "RF-RULE-003",
+  "description": "Lunch rule ends at exactly 14:00 (end is exclusive): full price again",
+  "status": "placeholder",
+  "tags": ["rule:lunch", "rule:boundary-end"],
+  "notes": [
+    "2026-11-10T14:00-08:00 is Tuesday 14:00 PST",
+    "Window is [11:00, 14:00): 14:00 is NOT inside → regular small cheese 1099",
+    "Subtotal 1099; tax 0 → total 1099"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-10T14:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "small"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1099,
+    "totalCents": 1099,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 1099
+      }
+    ]
+  }
+}

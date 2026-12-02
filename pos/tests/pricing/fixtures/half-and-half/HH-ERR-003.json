@@ -1,0 +1,48 @@
+{
+  "id": "HH-ERR-003",
+  "description": "Wings with halves: only a pizza line can be split in halves",
+  "status": "placeholder",
+  "tags": ["error:half-and-half"],
+  "notes": [
+    "The line item is Bone-In Wings (kind STANDARD) with a halves block → HALF_AND_HALF_INVALID",
+    "No total is produced"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "w",
+        "itemId": "wings",
+        "variantId": "six",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_cheese"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["SECTIONS_INVALID"],
+    "messageIncludes": ["cannot be split"]
+  }
+}

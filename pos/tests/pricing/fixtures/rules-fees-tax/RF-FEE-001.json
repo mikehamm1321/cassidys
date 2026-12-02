@@ -1,0 +1,43 @@
+{
+  "id": "RF-FEE-001",
+  "description": "Delivery to zone A adds the $3.00 zone fee",
+  "status": "placeholder",
+  "tags": ["fee:delivery"],
+  "notes": [
+    "Saturday 2026-11-07 19:00 PST, DELIVERY, zone_a (fee 300, minimum 1500)",
+    "Food: large cheese 1599 ≥ 1500 → allowed",
+    "Fee 300 (not taxable, Q-06 default); tax 0",
+    "Total 1599 + 300 = 1899"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "zone_a"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "feeCents": 300,
+    "taxCents": 0,
+    "totalCents": 1899,
+    "fees": [
+      {
+        "kind": "DELIVERY",
+        "cents": 300
+      }
+    ]
+  }
+}

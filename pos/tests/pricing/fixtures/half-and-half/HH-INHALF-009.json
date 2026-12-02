@@ -1,0 +1,68 @@
+{
+  "id": "HH-INHALF-009",
+  "description": "Small half Hawaiian (artichoke instead of pineapple) / half cheese, charging the difference: half prices are rounded before subtracting",
+  "status": "placeholder",
+  "tags": ["half:in-half-changes", "specialty:substitute-higher-difference"],
+  "notes": [
+    "Policy override: substitutionHigherTier = CHARGE_DIFFERENCE",
+    "HIGHER_HALF: Hawaiian small 1349 vs cheese small 1099 → 1349",
+    "Inside a half the swap uses half-portion prices: new artichoke tier C small 250 × 1/2 = 125; old pineapple tier A small 125 × 1/2 = 62.5 → 63",
+    "Difference max(0, 125 − 63) = 62 (note: half of the whole-pizza difference would be 62.5 → 63; the half-portion reading gives 62)",
+    "toppingCount 0",
+    "Subtotal 1349 + 62 = 1411; placeholder tax 0 → total 1411"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "substitutionHigherTier": "CHARGE_DIFFERENCE",
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_hawaiian",
+              "modifiers": [
+                {
+                  "modifierId": "artichoke",
+                  "action": "SUBSTITUTE",
+                  "replacesModifierId": "pineapple"
+                }
+              ]
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1411,
+    "taxCents": 0,
+    "totalCents": 1411,
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 1411,
+        "toppingCount": 0
+      }
+    ]
+  }
+}

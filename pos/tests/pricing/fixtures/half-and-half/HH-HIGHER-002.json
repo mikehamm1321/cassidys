@@ -1,0 +1,59 @@
+{
+  "id": "HH-HIGHER-002",
+  "description": "Large half Combination / half Meat Lover's: two specialties, priced as the dearer one",
+  "status": "placeholder",
+  "tags": ["half:higher-half"],
+  "notes": [
+    "Default halfAndHalfPricing HIGHER_HALF (BLUEPRINT §9.5, Q-03)",
+    "Combination large 2149 vs Meat Lover's large 2249 → the higher, 2249",
+    "No toppings beyond either recipe → toppingCount 0",
+    "Subtotal 2249; placeholder tax 0 → total 2249"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_meat_lovers"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2249,
+    "taxCents": 0,
+    "totalCents": 2249,
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 2249,
+        "toppingCount": 0
+      }
+    ],
+    "explanationIncludes": ["½ Combination / ½ Meat Lover's"]
+  }
+}

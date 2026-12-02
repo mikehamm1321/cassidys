@@ -1,0 +1,174 @@
+{
+  "id": "SO-RECIPE-001",
+  "description": "Mushroom sold out: a Large Veggie is still sold, mushroom left off and said (Q-80)",
+  "status": "placeholder",
+  "tags": ["specialty:included", "soldout:recipe-left-off"],
+  "notes": [
+    "Large Veggie Pizza base 2000 (recipe mushroom + onion included)",
+    "Mushroom is out: left off as a removal; removalCreditCents 0 \u2192 credit 0",
+    "Sauce default Red Sauce 0; Extras default Ranch Cup 50",
+    "Subtotal 2000 \u2212 0 + 50 = 2050; tax 0"
+  ],
+  "menu": {
+    "kind": "inline",
+    "document": {
+      "schemaVersion": 1,
+      "locationId": "loc_so_inline",
+      "currency": "USD",
+      "status": "placeholder",
+      "name": "Sold-out inline menu (fake prices, Q-80)",
+      "taxCategories": [
+        {
+          "id": "food",
+          "name": "Food",
+          "rateBps": 0
+        }
+      ],
+      "categories": [
+        {
+          "id": "pizza",
+          "name": "Pizza",
+          "sortOrder": 1
+        }
+      ],
+      "items": [
+        {
+          "id": "pizza_cheese",
+          "categoryId": "pizza",
+          "name": "Cheese Pizza",
+          "kind": "PIZZA",
+          "taxCategoryId": "food",
+          "variants": [
+            {
+              "id": "small",
+              "sizeKey": "small",
+              "name": "Small",
+              "priceCents": 1000,
+              "sortOrder": 1
+            },
+            {
+              "id": "large",
+              "sizeKey": "large",
+              "name": "Large",
+              "priceCents": 1500,
+              "sortOrder": 2
+            }
+          ],
+          "modifierGroupIds": ["sauce", "toppings", "extras"]
+        },
+        {
+          "id": "pizza_veggie",
+          "categoryId": "pizza",
+          "name": "Veggie Pizza",
+          "kind": "PIZZA",
+          "taxCategoryId": "food",
+          "variants": [
+            {
+              "id": "small",
+              "sizeKey": "small",
+              "name": "Small",
+              "priceCents": 1300,
+              "sortOrder": 1
+            },
+            {
+              "id": "large",
+              "sizeKey": "large",
+              "name": "Large",
+              "priceCents": 2000,
+              "sortOrder": 2
+            }
+          ],
+          "modifierGroupIds": ["sauce", "toppings", "extras"],
+          "recipe": {
+            "includedModifierIds": ["mushroom", "onion"]
+          }
+        }
+      ],
+      "modifierGroups": [
+        {
+          "id": "sauce",
+          "name": "Sauce",
+          "minSelect": 1,
+          "maxSelect": 1,
+          "defaultModifierIds": ["red_sauce"],
+          "modifierIds": ["red_sauce", "white_sauce"],
+          "sortOrder": 1
+        },
+        {
+          "id": "toppings",
+          "name": "Toppings",
+          "minSelect": 0,
+          "maxSelect": null,
+          "modifierIds": ["mushroom", "onion"],
+          "portionable": true,
+          "sortOrder": 2
+        },
+        {
+          "id": "extras",
+          "name": "Extras",
+          "minSelect": 0,
+          "maxSelect": null,
+          "defaultModifierIds": ["ranch_cup"],
+          "modifierIds": ["ranch_cup"],
+          "sortOrder": 3
+        }
+      ],
+      "modifiers": [
+        {
+          "id": "red_sauce",
+          "name": "Red Sauce"
+        },
+        {
+          "id": "white_sauce",
+          "name": "White Sauce"
+        },
+        {
+          "id": "mushroom",
+          "name": "Mushroom",
+          "pricesBySize": {
+            "small": 100,
+            "large": 200
+          },
+          "allowsPortions": true,
+          "countsAsTopping": true,
+          "available": false
+        },
+        {
+          "id": "onion",
+          "name": "Onion",
+          "pricesBySize": {
+            "small": 100,
+            "large": 200
+          },
+          "allowsPortions": true,
+          "countsAsTopping": true
+        },
+        {
+          "id": "ranch_cup",
+          "name": "Ranch Cup",
+          "defaultPriceCents": 50
+        }
+      ]
+    }
+  },
+  "context": {
+    "at": "2026-11-21T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_veggie",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2050,
+    "totalCents": 2050,
+    "explanationIncludes": ["No Mushroom (sold out)"]
+  }
+}

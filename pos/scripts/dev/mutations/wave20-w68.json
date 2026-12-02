@@ -1,0 +1,47 @@
+[
+  {
+    "label": "T1 the counter is refused after the last-order time",
+    "dir": "packages/pricing",
+    "file": "src/engine/last-order.ts",
+    "from": "new Set(['WEB', 'AI_PHONE', 'MARKETPLACE'])",
+    "to": "new Set(['WEB', 'AI_PHONE', 'MARKETPLACE', 'COUNTER'])",
+    "test": "test/last-order.test.ts",
+    "pattern": "never refused"
+  },
+  {
+    "label": "T2 an order at exactly the time is still taken",
+    "dir": "packages/pricing",
+    "file": "src/engine/last-order.ts",
+    "from": "return rank(local.time) >= rank(limit.time) ? limit : undefined;",
+    "to": "return rank(local.time) > rank(limit.time) ? limit : undefined;",
+    "test": "test/last-order.test.ts",
+    "pattern": "refused from 9:50"
+  },
+  {
+    "label": "T3 delivery uses the all-orders time",
+    "dir": "packages/pricing",
+    "file": "src/engine/last-order.ts",
+    "from": "    return { day, time: entry.delivery, kind: 'DELIVERY' };",
+    "to": "    return { day, time: entry.allOrders, kind: 'ALL' };",
+    "test": "test/last-order.test.ts",
+    "pattern": "delivery stops at 9:00"
+  },
+  {
+    "label": "T4 the menu update overwrites last-order times the owner set",
+    "dir": "packages/database",
+    "file": "src/menu/menu-update.ts",
+    "from": "if (Object.keys(doc.lastOrder).length === 0 && Object.keys(target.lastOrder).length > 0) {",
+    "to": "if (Object.keys(target.lastOrder).length > 0) {",
+    "test": "test/menu-update.test.ts",
+    "pattern": "last-order times only"
+  },
+  {
+    "label": "T5 tomorrow's order is refused by tonight's clock",
+    "dir": "packages/ordering",
+    "file": "src/app.ts",
+    "from": "wanted ?? clock.nowIso()",
+    "to": "clock.nowIso()",
+    "test": "test/online-orders.test.ts",
+    "pattern": "last"
+  }
+]

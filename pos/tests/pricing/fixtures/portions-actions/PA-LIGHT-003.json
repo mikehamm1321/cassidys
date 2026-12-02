@@ -1,0 +1,33 @@
+{
+  "id": "PA-LIGHT-003",
+  "description": "LIGHT on a half portion is priced like a normal half (112.5 → 113)",
+  "status": "placeholder",
+  "tags": ["action:light", "portion:half"],
+  "notes": [
+    "medium chicken (tier B) 225; half = 112.5 → 113; LIGHT is the same price as normal",
+    "1399 + 113 = 1512; tax 0 → total 1512",
+    "toppingCount 0.5"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [{ "modifierId": "chicken", "action": "LIGHT", "portion": "LEFT" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1512,
+    "totalCents": 1512,
+    "lines": [{ "lineId": "l", "unitCents": 1512, "toppingCount": 0.5 }]
+  }
+}

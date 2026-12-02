@@ -1,0 +1,39 @@
+{
+  "id": "RF-HOURS-016",
+  "description": "Closed store plus a line error: both are reported, STORE_CLOSED first",
+  "status": "placeholder",
+  "tags": ["hours:closed", "error:modifier-not-allowed", "error:multiple-collected"],
+  "notes": [
+    "2026-11-09T10:00-08:00 is Monday 10:00 PST; Monday opens 11:00 → STORE_CLOSED",
+    "Line w: pepperoni is a pizza topping, not in any wings group → MODIFIER_NOT_ALLOWED",
+    "Store check comes first, then line errors in line order",
+    "Channel WEB since Q-27 (owner, 2026-11-23): opening hours refuse the website and the phone agent only; the counter is never blocked (RF-HOURS-018 to 020)"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-09T10:00:00-08:00",
+    "channel": "WEB",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "w",
+        "itemId": "wings",
+        "variantId": "six",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["STORE_CLOSED", "MODIFIER_NOT_ALLOWED"],
+    "messageIncludes": ["it is 10:00 now", "Pepperoni is not an option for Bone-In Wings"]
+  }
+}

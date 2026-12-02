@@ -1,0 +1,7 @@
+group_id,name,min_select,max_select,default_modifier_id,applies_to
+crust,Crust,1,1,crust_original,pizzas;specialty_pizzas
+sauce,Sauce,1,1,sauce_red,pizzas;specialty_pizzas
+toppings,Toppings,0,,,pizzas;specialty_pizzas
+bake,Bake,0,1,,pizzas;specialty_pizzas
+wing_sauce,Wing Sauce,1,1,wing_buffalo,wings_bone_in
+dressing,Dressing,1,1,dressing_ranch,salad_garden

@@ -1,0 +1,47 @@
+{
+  "id": "RF-HOURS-015",
+  "description": "Split hours: the second range reopens at 17:00",
+  "status": "placeholder",
+  "tags": ["hours:split", "hours:open-boundary"],
+  "notes": [
+    "Hours patched to WED 11:00–14:00 and 17:00–22:00",
+    "2026-11-11T17:00-08:00 is Wednesday 17:00 PST; second range [17:00, 22:00) includes 17:00 → open",
+    "Large cheese 1599 → total 1599"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "hours": {
+        "WED": [
+          {
+            "open": "11:00",
+            "close": "14:00"
+          },
+          {
+            "open": "17:00",
+            "close": "22:00"
+          }
+        ]
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-11T17:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "totalCents": 1599
+  }
+}

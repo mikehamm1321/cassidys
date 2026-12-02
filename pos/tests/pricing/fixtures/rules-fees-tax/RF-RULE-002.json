@@ -1,0 +1,40 @@
+{
+  "id": "RF-RULE-002",
+  "description": "Lunch rule starts at exactly 11:00 (start is inclusive)",
+  "status": "placeholder",
+  "tags": ["rule:lunch", "rule:boundary-start"],
+  "notes": [
+    "2026-11-10T11:00-08:00 is Tuesday 11:00 PST",
+    "Window is [11:00, 14:00): 11:00 is inside → small cheese 799",
+    "Store opens Tuesday 11:00 as well, so the order is allowed",
+    "Subtotal 799; tax 0 → total 799"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-10T11:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "small"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 799,
+    "totalCents": 799,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 799
+      }
+    ]
+  }
+}

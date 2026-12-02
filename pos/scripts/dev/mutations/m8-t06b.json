@@ -1,0 +1,56 @@
+[
+  {
+    "label": "A1 an order for a time too soon is taken",
+    "dir": "packages/ordering",
+    "file": "src/app.ts",
+    "from": "if (ahead < (options.scheduleLeadMs ?? 20 * 60_000))",
+    "to": "if (false)",
+    "test": "test/online-orders.test.ts",
+    "pattern": "an order for later"
+  },
+  {
+    "label": "A2 an order for a time the shop is closed is taken",
+    "dir": "packages/ordering",
+    "file": "src/app.ts",
+    "from": "if (!isStoreOpen(menu.document.hours, localParts(wanted, menu.timeZone)))",
+    "to": "if (false)",
+    "test": "test/online-orders.test.ts",
+    "pattern": "an order for later"
+  },
+  {
+    "label": "A3 the hub drops the chosen time",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": ": { scheduledAt: order.request.fulfillment.scheduledAt }),",
+    "to": ": {}),",
+    "test": "test/online-intake.test.ts",
+    "pattern": "an order for later keeps its time"
+  },
+  {
+    "label": "A4 the small hours of a day count as that night's range",
+    "dir": "packages/pricing",
+    "file": "src/engine/rules.ts",
+    "from": "r.close < r.open ? local.time >= r.open : inTimeWindow(local.time, r.open, r.close),",
+    "to": "inTimeWindow(local.time, r.open, r.close),",
+    "test": "test/rules-hours.test.ts",
+    "pattern": "past midnight"
+  },
+  {
+    "label": "A5 the storefront offers times while the shop is closed",
+    "dir": "apps/ordering",
+    "file": "src/menuView.ts",
+    "from": "    if (!openAt(hours, local)) continue;\n",
+    "to": "",
+    "test": "test/menu-view.test.ts",
+    "pattern": "offers quarter hours"
+  },
+  {
+    "label": "A6 the chosen time is not sent",
+    "dir": "apps/ordering",
+    "file": "src/App.tsx",
+    "from": "          ...(scheduledAt === undefined ? {} : { scheduledAt }),\n",
+    "to": "",
+    "test": "test/app.test.tsx",
+    "pattern": "an order for a later time"
+  }
+]

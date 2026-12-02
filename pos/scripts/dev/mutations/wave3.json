@@ -1,0 +1,38 @@
+[
+  {
+    "label": "W1 a non-owner makes an owner",
+    "dir": "apps/api",
+    "file": "src/auth/service.ts",
+    "from": "    if (roleId === 'OWNER' && by.employee.roleId !== 'OWNER')",
+    "to": "    if (false)",
+    "test": "test/staff-manage-pg.test.ts",
+    "pattern": "only an owner makes an owner"
+  },
+  {
+    "label": "W2 you can change your own role",
+    "dir": "apps/api",
+    "file": "src/auth/service.ts",
+    "from": "      throw ApiError.conflict('CANNOT_CHANGE_OWN_ROLE', 'Ask another owner to change your role');",
+    "to": "",
+    "test": "test/staff-manage-pg.test.ts",
+    "pattern": "refuses changing your own role"
+  },
+  {
+    "label": "W3 reactivating keeps a PIN someone else uses",
+    "dir": "apps/api",
+    "file": "src/auth/service.ts",
+    "from": "    this.assertOwnerFor(by, employee.roleId);\n    await this.assertPinUnused(pin, employee.id);\n    const now = clock.now();\n    await store.setEmployeePin(employee.id, await hashPin(pin), now);\n    await store.setEmployeeActive(employee.id, true, now);",
+    "to": "    this.assertOwnerFor(by, employee.roleId);\n    const now = clock.now();\n    await store.setEmployeePin(employee.id, await hashPin(pin), now);\n    await store.setEmployeeActive(employee.id, true, now);",
+    "test": "test/staff-manage-pg.test.ts",
+    "pattern": "reactivates with a new PIN"
+  },
+  {
+    "label": "W4 the staffing section is shown to someone without its right",
+    "dir": "apps/api",
+    "file": "src/routes/store-settings.ts",
+    "from": "  staffing: 'TIME_MANAGE',",
+    "to": "  staffing: 'DELIVERY_RUN_MANAGE',",
+    "test": "test/store-settings-staffing-pg.test.ts",
+    "pattern": "only"
+  }
+]

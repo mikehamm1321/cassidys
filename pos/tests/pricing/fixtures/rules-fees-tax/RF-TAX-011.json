@@ -1,0 +1,114 @@
+{
+  "id": "RF-TAX-011",
+  "description": "50% of three cents = 1.5 → 2 (half-up)",
+  "status": "placeholder",
+  "tags": ["tax:half-up", "tax:rounding"],
+  "notes": [
+    "Inline tax menu: three_cents costs 3 in category t_half (5000 bps)",
+    "3 × 50% = 1.5 exactly → half-up → 2",
+    "Total 3 + 2 = 5"
+  ],
+  "menu": {
+    "kind": "inline",
+    "document": {
+      "schemaVersion": 1,
+      "locationId": "loc_tax",
+      "currency": "USD",
+      "status": "placeholder",
+      "name": "Tax rounding test menu (fake prices)",
+      "taxCategories": [
+        {
+          "id": "t_food",
+          "name": "Food 8.25%",
+          "rateBps": 825
+        },
+        {
+          "id": "t_low",
+          "name": "Low 7.50%",
+          "rateBps": 750
+        },
+        {
+          "id": "t_half",
+          "name": "Half 50%",
+          "rateBps": 5000
+        }
+      ],
+      "categories": [
+        {
+          "id": "misc",
+          "name": "Misc",
+          "sortOrder": 1
+        }
+      ],
+      "items": [
+        {
+          "id": "thing_1234",
+          "categoryId": "misc",
+          "name": "Twelve Thirty-Four",
+          "kind": "STANDARD",
+          "taxCategoryId": "t_food",
+          "variants": [
+            {
+              "id": "regular",
+              "sizeKey": "regular",
+              "name": "Regular",
+              "priceCents": 1234
+            }
+          ]
+        },
+        {
+          "id": "penny",
+          "categoryId": "misc",
+          "name": "One Cent Thing",
+          "kind": "STANDARD",
+          "taxCategoryId": "t_low",
+          "variants": [
+            {
+              "id": "regular",
+              "sizeKey": "regular",
+              "name": "Regular",
+              "priceCents": 1
+            }
+          ]
+        },
+        {
+          "id": "three_cents",
+          "categoryId": "misc",
+          "name": "Three Cent Thing",
+          "kind": "STANDARD",
+          "taxCategoryId": "t_half",
+          "variants": [
+            {
+              "id": "regular",
+              "sizeKey": "regular",
+              "name": "Regular",
+              "priceCents": 3
+            }
+          ]
+        }
+      ],
+      "modifierGroups": [],
+      "modifiers": []
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "t",
+        "itemId": "three_cents",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3,
+    "taxCents": 2,
+    "totalCents": 5
+  }
+}

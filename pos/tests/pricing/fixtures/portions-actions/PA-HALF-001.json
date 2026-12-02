@@ -1,0 +1,33 @@
+{
+  "id": "PA-HALF-001",
+  "description": "Pepperoni on the left half of a large: half the whole-pizza price",
+  "status": "placeholder",
+  "tags": ["portion:half", "action:add"],
+  "notes": [
+    "large tier A topping 200; half portion = 200 × 1/2 = 100 (default halfPortionFactor 1/2)",
+    "1599 + 100 = 1699; tax 0 → total 1699",
+    "toppingCount: a half counts 6/12 = 0.5"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "pepperoni", "portion": "LEFT" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1699,
+    "totalCents": 1699,
+    "lines": [{ "lineId": "h", "unitCents": 1699, "toppingCount": 0.5 }]
+  }
+}

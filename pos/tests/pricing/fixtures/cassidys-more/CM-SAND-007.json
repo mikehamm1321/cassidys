@@ -1,0 +1,34 @@
+{
+  "id": "CM-SAND-007",
+  "description": "Ham Sandwich, American, side salad and no dressing said: refused, the salad's dressing is forced (owner, 2026-11-13)",
+  "status": "verified",
+  "verifiedBy": "owner request 2026-11-13 (the salad option for the sandwich has a forced dressing choice)",
+  "verifiedOn": "2026-11-13",
+  "tags": ["cassidys:sandwich", "group:conditional", "error:required-group"],
+  "notes": [
+    "sandwich_salad_dressing (min 1, max 1) is asked only when side_salad is on the line (requiresModifierIds)",
+    "side_salad is chosen, so the group applies and nothing answers it: 0 < 1 → REQUIRED_GROUP_MISSING (the only error; cheese and side are answered)"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-13T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "s",
+        "itemId": "sandwich_ham",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "sw_american" }, { "modifierId": "side_salad" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["REQUIRED_GROUP_MISSING"]
+  }
+}

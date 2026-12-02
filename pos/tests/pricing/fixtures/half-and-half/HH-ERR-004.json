@@ -1,0 +1,51 @@
+{
+  "id": "HH-ERR-004",
+  "description": "A LEFT portion written inside a half: toppings inside a half already cover that half, so an explicit portion is rejected",
+  "status": "placeholder",
+  "tags": ["error:half-and-half", "error:invalid-portion"],
+  "notes": ["LEFT half pepperoni with portion LEFT → INVALID_PORTION", "No total is produced"],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni",
+                  "portion": "LEFT"
+                }
+              ]
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_combination"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["INVALID_PORTION"],
+    "messageIncludes": ["leave portion out"]
+  }
+}

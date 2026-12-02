@@ -1,0 +1,46 @@
+{
+  "id": "CAS-ERR-002",
+  "description": "One split style per pizza (§3.6): halves cannot carry a third",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["section:style-invalid", "error:half-and-half"],
+  "notes": [
+    "style HALVES with parts LEFT + T2 → the section set does not match the style → SECTIONS_INVALID"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_cheese"
+            },
+            {
+              "portion": "T2",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["SECTIONS_INVALID"],
+    "messageIncludes": ["LEFT, RIGHT"]
+  }
+}

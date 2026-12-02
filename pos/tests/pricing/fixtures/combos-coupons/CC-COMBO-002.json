@@ -1,0 +1,79 @@
+{
+  "id": "CC-COMBO-002",
+  "description": "Two Mediums combo with one topping on each pizza: both toppings included, customer pays the combo price",
+  "status": "placeholder",
+  "tags": ["combo:coverage"],
+  "notes": [
+    "Pizza 1: 1399 + pepperoni 150 = 1549 (1 topping included → fully covered)",
+    "Pizza 2: 1399 + mushroom 150 = 1549 (fully covered)",
+    "Covered total 3098; combo 2299; saving 799",
+    "Both covered amounts are equal, so each line is owed 399.5 of the saving; the engine must give one line 400 and the other 399 so the split still sums to 799 — per-line amounts are not asserted here, only the total",
+    "Subtotal 3098; discount 799 → total 2299"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ],
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_1"
+        }
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [
+          {
+            "modifierId": "mushroom"
+          }
+        ],
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_2"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3098,
+    "discountCents": 799,
+    "totalCents": 2299,
+    "lines": [
+      {
+        "lineId": "a",
+        "unitCents": 1549,
+        "toppingCount": 1
+      },
+      {
+        "lineId": "b",
+        "unitCents": 1549,
+        "toppingCount": 1
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "combo:two_mediums:1",
+        "cents": -799
+      }
+    ]
+  }
+}

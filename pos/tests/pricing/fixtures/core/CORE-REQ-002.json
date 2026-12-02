@@ -1,0 +1,38 @@
+{
+  "id": "CORE-REQ-002",
+  "description": "Removing the only default from a required group leaves it empty (wings, no buffalo)",
+  "status": "placeholder",
+  "tags": ["error:required-group", "action:remove-default"],
+  "notes": [
+    "Placeholder wings: wing_sauce minSelect 1, default wing_buffalo",
+    "REMOVE wing_buffalo with no other sauce chosen → 0 selections < 1 → REQUIRED_GROUP_MISSING"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "w",
+        "itemId": "wings",
+        "variantId": "six",
+        "modifiers": [
+          {
+            "modifierId": "wing_buffalo",
+            "action": "REMOVE"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["REQUIRED_GROUP_MISSING"],
+    "messageIncludes": ["needs a wing sauce choice"]
+  }
+}

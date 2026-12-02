@@ -1,0 +1,285 @@
+[
+  {
+    "label": "T1 the fourth text in 24 hours to one number is still queued (limit off by one)",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/messages/store.ts",
+    "from": "      if (recent.n >= rule.limit) return null;",
+    "to": "      if (recent.n > rule.limit) return null;",
+    "test": "test/customer-messages-pg.test.ts",
+    "pattern": "at most 3 texts"
+  },
+  {
+    "label": "T2 the per-number limit is counted without the lock: enqueues at once pass it together",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/messages/store.ts",
+    "from": "      await sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`.execute(trx);\n",
+    "to": "",
+    "test": "test/customer-messages-pg.test.ts",
+    "pattern": "five enqueues at once"
+  },
+  {
+    "label": "T3 the 24-hour window never slides: every text ever sent to the number counts",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/messages/store.ts",
+    "from": "        .where('queued_at', '>', since)\n",
+    "to": "",
+    "test": "test/customer-messages-pg.test.ts",
+    "pattern": "the window slides"
+  },
+  {
+    "label": "T4 a row a live sender holds right now is failed as OUTCOME_UNKNOWN (stale filter dropped)",
+    "dir": "packages/database",
+    "file": "src/messages/store.ts",
+    "from": "      .where('status', '=', 'SENDING')\n      .where('locked_at', '<', staleBefore)\n",
+    "to": "      .where('status', '=', 'SENDING')\n",
+    "test": "test/customer-messages.test.ts",
+    "pattern": "SENDING|holds right now|fenced"
+  },
+  {
+    "label": "T5 claim no longer drops a crashed sender's rows first (only the sender's own pass does)",
+    "dir": "packages/database",
+    "file": "src/messages/store.ts",
+    "from": "      await this.failStale(now, lockTimeoutMs, trx);\n",
+    "to": "",
+    "test": "test/customer-messages.test.ts",
+    "pattern": "past the lock timeout"
+  },
+  {
+    "label": "T6 a send that never answers is retried (the at-most-once timeout made retryable)",
+    "dir": "apps/api",
+    "file": "src/messages/sender.ts",
+    "from": "        resolve({ ok: false, code: 'OUTCOME_UNKNOWN', retryable: false });",
+    "to": "        resolve({ ok: false, code: 'OUTCOME_UNKNOWN', retryable: true });",
+    "test": "test/customer-messages-pg.test.ts",
+    "pattern": "never answers"
+  },
+  {
+    "label": "T7 Twilio's body stalling past the deadline counts as sent (second deadline check dropped)",
+    "dir": "apps/api",
+    "file": "src/messages/twilio-provider.ts",
+    "from": "    if (json === TIMED_OUT) return OUTCOME_UNKNOWN_TIMEOUT;\n",
+    "to": "",
+    "test": "test/twilio-provider.test.ts",
+    "pattern": "one deadline covers the whole request"
+  },
+  {
+    "label": "T8 a dropped connection to Twilio is retried and can text twice",
+    "dir": "apps/api",
+    "file": "src/messages/twilio-provider.ts",
+    "from": "          : { ok: false, code: 'TWILIO_NETWORK_OUTCOME_UNKNOWN', retryable: false };",
+    "to": "          : { ok: false, code: 'TWILIO_NETWORK_OUTCOME_UNKNOWN', retryable: true };",
+    "test": "test/twilio-provider.test.ts",
+    "pattern": "a network failure"
+  },
+  {
+    "label": "T9 a cancelled order is texted even when the intake cancelled it itself (who cancelled is ignored)",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "        byPerson ? { kind: 'NOT_TAKEN' } : null,",
+    "to": "        { kind: 'NOT_TAKEN' },",
+    "test": "test/online-intake.test.ts",
+    "pattern": "no text for a refusal nobody at the shop caused"
+  },
+  {
+    "label": "T10 a text is queued although the service never took the answer",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "      if (taken === 'OK' && text !== null) await this.text(order, text);",
+    "to": "      if (text !== null) await this.text(order, text);",
+    "test": "test/online-intake.test.ts",
+    "pattern": "no text before the service has the answer|no longer wants"
+  },
+  {
+    "label": "A1 the audit search forgets the shop: another shop's entries are listed",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/audit/search.ts",
+    "from": "      sql<SqlBool>`a.location_id = ${locationId}`,\n",
+    "to": "",
+    "test": "test/audit-pg.test.ts",
+    "pattern": "another shop"
+  },
+  {
+    "label": "A2 owner-only entries go to anyone holding STAFF_MANAGE again (list)",
+    "dir": "apps/api",
+    "file": "src/routes/audit.ts",
+    "from": "      includeOwnerOnly: isOwner(staff),",
+    "to": "      includeOwnerOnly: staff.permissions.includes('STAFF_MANAGE'),",
+    "test": "test/owner-only-role-pg.test.ts",
+    "pattern": "the audit log"
+  },
+  {
+    "label": "A3 a direct look-up opens an owner-only entry to anyone with the audit right",
+    "dir": "apps/api",
+    "file": "src/routes/audit.ts",
+    "from": "    const row = await store().get(app.locationId, id, isOwner(staff));",
+    "to": "    const row = await store().get(app.locationId, id, true);",
+    "test": "test/audit-pg.test.ts",
+    "pattern": "a manager sees the shop"
+  },
+  {
+    "label": "A4 a long opaque token under an innocent key name is shown, not withheld",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/audit/search.ts",
+    "from": "    if ((key !== undefined && secretKey(key) && value !== null) || secretValue(value)) {",
+    "to": "    if (key !== undefined && secretKey(key) && value !== null) {",
+    "test": "test/audit-pg.test.ts",
+    "pattern": "withholds and names"
+  },
+  {
+    "label": "A5 the cursor includes its own row: the next page repeats the last entry",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/audit/search.ts",
+    "from": "sql<SqlBool>`(a.occurred_at, a.id) < (",
+    "to": "sql<SqlBool>`(a.occurred_at, a.id) <= (",
+    "test": "test/audit-pg.test.ts",
+    "pattern": "pages newest first"
+  },
+  {
+    "label": "P1 a disputed order counts as closed: erasure and the sweep take its caller",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/customers/privacy.ts",
+    "from": "  if (o.payment_status === 'DISPUTED') return true;\n",
+    "to": "",
+    "test": "test/privacy-web-text-pg.test.ts",
+    "pattern": "disputed order",
+    "note": "Survived the first run (no test had a disputed order); gap closed by 'the sweep leaves a disputed order and its caller for a later run, even when cancelled'."
+  },
+  {
+    "label": "P2 the caller sweep clears typed text on orders still open",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/customers/privacy.ts",
+    "from": "  const closed = due.rows.filter((o) => !isOpen(o)).map((o) => o.order_id);",
+    "to": "  const closed = due.rows.map((o) => o.order_id);",
+    "test": "test/privacy-web-text-pg.test.ts",
+    "pattern": "the sweep removes"
+  },
+  {
+    "label": "P3 item notes stay on the kitchen items (second update of clearLineNotes dropped)",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/customers/privacy.ts",
+    "from": "AND t.order_id = ANY(${orderIds}::uuid[]) AND i.kitchen ? 'note'",
+    "to": "AND t.order_id = ANY(${orderIds}::uuid[]) AND false",
+    "test": "test/privacy-web-text-pg.test.ts",
+    "pattern": "the sweep removes|erasure by a matching phone"
+  },
+  {
+    "label": "P4 the sweep keeps the stored copy of a printed ticket",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/customers/privacy.ts",
+    "from": "UPDATE print_jobs j SET document = ${SWEPT_TICKET}::jsonb, updated_at = now()",
+    "to": "UPDATE print_jobs j SET updated_at = now()",
+    "test": "test/privacy-web-text-pg.test.ts",
+    "pattern": "the sweep removes"
+  },
+  {
+    "label": "P5 the export misses transcripts of AI calls from the customer's number",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/customers/privacy.ts",
+    "from": "                    AND (a.order_id = ANY(${exclusive}::uuid[])\n                      OR a.caller_phone = ANY(${phones}::text[]))",
+    "to": "                    AND (a.order_id = ANY(${exclusive}::uuid[]))",
+    "test": "test/privacy-web-text-pg.test.ts",
+    "pattern": "the export shows the transcript|order carrying another customer",
+    "note": "Survived the first run: the existing test's call order was also in the customer's own scope. Gap closed by 'the export lists a transcript from their number on an order carrying another customer'."
+  },
+  {
+    "label": "P6 the export misses texts on the customer's own orders sent to another number",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/customers/privacy.ts",
+    "from": "customerMessagesExportFor(trx, locationId, phones, exclusive)",
+    "to": "customerMessagesExportFor(trx, locationId, phones)",
+    "test": "test/privacy-web-text-pg.test.ts",
+    "pattern": "the export lists order texts"
+  },
+  {
+    "label": "P7 erasure leaves a text a sender is holding as SENDING (only QUEUED is failed)",
+    "dir": "packages/database",
+    "file": "src/messages/privacy.ts",
+    "from": "        .when('status', 'in', ['QUEUED', 'SENDING'])\n        .then('FAILED' as const)",
+    "to": "        .when('status', 'in', ['QUEUED'])\n        .then('FAILED' as const)",
+    "test": "test/customer-messages.test.ts",
+    "pattern": "erasure clears|erasure while a sender holds",
+    "note": "Survived the first run (no erasure of a claimed row); gap closed by 'erasure while a sender holds a text: FAILED as ERASED, and the late mark changes nothing'."
+  },
+  {
+    "label": "O1 a manager may lengthen transcript retention (retention part of the owner check dropped)",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/integrations/ai-transcripts.ts",
+    "from": "((value.enabled && !before.enabled) || value.retentionDays > before.retentionDays)",
+    "to": "(value.enabled && !before.enabled)",
+    "test": "test/ai-transcripts-pg.test.ts",
+    "pattern": "keeps transcripts longer"
+  },
+  {
+    "label": "O2 the transcripts owner check reads the row without its lock",
+    "dir": "packages/database",
+    "file": "src/integrations/ai-transcripts.ts",
+    "from": "        .where('id', '=', locationId)\n        .forUpdate()\n",
+    "to": "        .where('id', '=', locationId)\n",
+    "test": "test/ai-transcripts.test.ts",
+    "pattern": "against the locked row|uncommitted",
+    "note": "Survived the first run (the existing test is sequential, no race); gap closed by the race test 'a manager`s save waits for the owner`s uncommitted \"off\" and cannot switch it back on'."
+  },
+  {
+    "label": "O3 the store keeps a transcript for an AI order whose caller was cleared",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/integrations/ai-transcripts.ts",
+    "from": "      if (caller === undefined || (caller.caller_name === null && caller.caller_phone === null))",
+    "to": "      if (caller === undefined)",
+    "test": "test/ai-transcripts-pg.test.ts",
+    "pattern": "refuses a late transcript"
+  },
+  {
+    "label": "O4 transcripts: STAFF_MANAGE counts as the owner again",
+    "dir": "apps/api",
+    "file": "src/routes/ai-transcripts.ts",
+    "from": "          { owner: staff.employee.roleId === 'OWNER' },",
+    "to": "          { owner: staff.permissions.includes('STAFF_MANAGE') },",
+    "test": "test/owner-only-role-pg.test.ts",
+    "pattern": "call transcripts"
+  },
+  {
+    "label": "O5 order texts: STAFF_MANAGE may switch them on again",
+    "dir": "apps/api",
+    "file": "src/routes/store-settings.ts",
+    "from": "            { mayEnable: isOwner(staff) },",
+    "to": "            { mayEnable: staff.permissions.includes('STAFF_MANAGE') },",
+    "test": "test/owner-only-role-pg.test.ts",
+    "pattern": "order texts"
+  },
+  {
+    "label": "O6 a cashier reading a balance sees a correction's reason and who made it",
+    "dir": "apps/api",
+    "file": "src/routes/loyalty.ts",
+    "from": "    if (requireStaff(request).permissions.includes(ADJUST_RIGHT)) return account;",
+    "to": "    if (requireStaff(request).permissions.includes('CUSTOMER_VIEW')) return account;",
+    "test": "test/loyalty-pg.test.ts",
+    "pattern": "a cashier records the yes"
+  },
+  {
+    "label": "S1 scheduled paper uses the calendar day again (cutoff ignored)",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/production/scheduled-paper.ts",
+    "from": "  return (at: Date) => businessDate(at, location.timezone, location.business_day_cutoff);",
+    "to": "  return (at: Date) => businessDate(at, location.timezone, '00:00');",
+    "test": "test/scheduled-past-midnight-pg.test.ts",
+    "pattern": "same-night order"
+  },
+  {
+    "label": "S2 an older calendar-day opening made after midnight never releases the day's paper",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/production/scheduled-paper.ts",
+    "from": "        if (!existing || dayOf(existing.opened_at) >= day) return;",
+    "to": "        if (!existing || dayOf(existing.opened_at) <= day) return;",
+    "test": "test/scheduled-past-midnight-pg.test.ts",
+    "pattern": "tolerates a day opened after midnight"
+  },
+  {
+    "label": "S3 an order for today's business day counts as ahead on the wall",
+    "dir": "apps/api",
+    "file": "../../packages/database/src/production/scheduled-paper.ts",
+    "from": "orderDay !== undefined && orderDay > today;",
+    "to": "orderDay !== undefined && orderDay >= today;",
+    "test": "test/scheduled-past-midnight-pg.test.ts",
+    "pattern": "same-night order"
+  }
+]

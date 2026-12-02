@@ -1,0 +1,4 @@
+combo_id,name,price,slot_1_options,slot_2_options,slot_3_options,upgrade_rules
+combo_two_large,Two Large Deal,27.99,pizza_cheese,pizza_cheese,,"Both pizzas Large only. One topping included on each; extra toppings at menu price. Swap either pizza to a specialty: +3.00."
+combo_family_night,Family Night,29.99,pizza_cheese,breadsticks;wings_bone_in,soda_2l,"Pizza: Large only, 1 topping included, extra toppings at menu price, specialty +3.00. Wings: 6 piece only, 12 piece +5.00."
+combo_lunch,Lunch Special,9.99,pizza_cheese,salad_garden,,"Mon-Fri 11:00-14:00 only. Small pizza with 1 topping included. Pickup or dine-in only."

@@ -1,0 +1,39 @@
+{
+  "id": "PA-TAX-003",
+  "description": "Only the food category is taxed; beverages stay at the 0 placeholder rate",
+  "status": "placeholder",
+  "tags": ["tax:per-category", "tax:zero-rate"],
+  "notes": [
+    "large cheese 1599 + pepperoni 200 = 1799 (prepared_food)",
+    "soda_can 149 × 2 = 298 (beverage, rate 0)",
+    "prepared_food: 1799 × 0.0825 = 148.4175 → 148; beverage: 0",
+    "subtotal 1799 + 298 = 2097; total 2097 + 148 = 2245"
+  ],
+  "menu": { "kind": "placeholder", "patch": { "taxRatesBps": { "prepared_food": 825 } } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "pepperoni" }]
+      },
+      { "lineId": "c", "itemId": "soda_can", "variantId": "regular", "quantity": 2 }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2097,
+    "totalCents": 2245,
+    "lines": [
+      { "lineId": "p", "unitCents": 1799, "taxableCents": 1799 },
+      { "lineId": "c", "unitCents": 149, "extendedCents": 298, "taxableCents": 298 }
+    ],
+    "taxCents": 148
+  }
+}

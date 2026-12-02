@@ -1,0 +1,73 @@
+{
+  "id": "CC-TAX-002",
+  "description": "Two Mediums combo + 2-liter with 8.25% on food and 0% on beverages: tax on the post-combo food base",
+  "status": "placeholder",
+  "tags": ["combo:coverage", "tax:per-category"],
+  "notes": [
+    "Two Mediums (pepperoni on pizza 1): saving 649, split 341 / 308 → food taxable 1208 + 1091 = 2299",
+    "2-liter 349 is category beverage, rate stays 0",
+    "Tax prepared_food: 2299 × 0.0825 = 189.6675 → 190; beverage 0",
+    "Subtotal 2948 + 349 = 3297; discount 649; tax 190 → total 2838"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "taxRatesBps": {
+        "prepared_food": 825
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ],
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_1"
+        }
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [],
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_2"
+        }
+      },
+      {
+        "lineId": "d",
+        "itemId": "soda_2l",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3297,
+    "discountCents": 649,
+    "taxCents": 190,
+    "totalCents": 2838,
+    "adjustments": [
+      {
+        "id": "combo:two_mediums:1",
+        "cents": -649
+      }
+    ]
+  }
+}

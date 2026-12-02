@@ -1,0 +1,36 @@
+{
+  "id": "SP-INCLUDED-003",
+  "description": "Small Margherita, light garlic: LIGHT on an included topping is free and still prints",
+  "status": "placeholder",
+  "tags": ["specialty:included", "action:light"],
+  "notes": [
+    "Margherita small base 1299 (recipe: tomato, garlic, extra cheese)",
+    "LIGHT garlic: garlic is included; LIGHT costs the same as normal, and normal for an included topping is 0 → 0",
+    "toppingCount: nothing beyond the recipe → 0",
+    "Subtotal 1299; placeholder tax 0 → total 1299"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_margherita",
+        "variantId": "small",
+        "modifiers": [{ "modifierId": "garlic", "action": "LIGHT" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1299,
+    "taxCents": 0,
+    "totalCents": 1299,
+    "lines": [{ "lineId": "a", "unitCents": 1299, "toppingCount": 0 }],
+    "explanationIncludes": ["Light Fresh Garlic"]
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "name": "Cassidy's POS",
+  "short_name": "POS",
+  "description": "Order taking for the counter and phones.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#561219",
+  "theme_color": "#561219",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "id": "PA-EXTRA-004",
+  "description": "EXTRA with modifier quantity 2 charges the two-portion price twice",
+  "status": "placeholder",
+  "tags": ["action:extra"],
+  "notes": [
+    "large bacon 200; EXTRA = 2 portions = 400",
+    "quantity 2 → 2 × 400 = 800",
+    "1599 + 800 = 2399; tax 0 → total 2399",
+    "toppingCount 2 × 2 = 4"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "e",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "bacon", "action": "EXTRA", "quantity": 2 }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2399,
+    "totalCents": 2399,
+    "lines": [{ "lineId": "e", "unitCents": 2399, "toppingCount": 4 }]
+  }
+}

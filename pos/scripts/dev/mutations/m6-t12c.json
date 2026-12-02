@@ -1,0 +1,182 @@
+[
+  {
+    "label": "Current close authorization",
+    "dir": "packages/database",
+    "file": "src/reports/business-day.ts",
+    "from": "if (!context.canClose) throw new BusinessDayError('FORBIDDEN');",
+    "to": "if (false) throw new BusinessDayError('FORBIDDEN');",
+    "test": "test/business-day.test.ts",
+    "pattern": "saves the reviewed"
+  },
+  {
+    "label": "Exact durable replay hash",
+    "dir": "packages/database",
+    "file": "src/reports/business-day.ts",
+    "from": "if (prior.command_hash !== hash) throw new BusinessDayError('KEY_REUSED');",
+    "to": "if (false) throw new BusinessDayError('KEY_REUSED');",
+    "test": "test/business-day.test.ts",
+    "pattern": "saves the reviewed"
+  },
+  {
+    "label": "Reviewed totals token",
+    "dir": "packages/database",
+    "file": "src/reports/business-day.ts",
+    "from": "if (view.reviewToken !== request.reviewToken)",
+    "to": "if (false)",
+    "test": "test/business-day.test.ts",
+    "pattern": "requires current review"
+  },
+  {
+    "label": "Readiness refusal",
+    "dir": "packages/database",
+    "file": "src/reports/business-day.ts",
+    "from": "if (!view.readiness.ready) throw new BusinessDayError('NOT_READY');",
+    "to": "if (false) throw new BusinessDayError('NOT_READY');",
+    "test": "test/business-day.test.ts",
+    "pattern": "requires current review"
+  },
+  {
+    "label": "Settled driver clears readiness",
+    "dir": "packages/database",
+    "file": "src/reports/business-day.ts",
+    "from": "AND NOT EXISTS(SELECT 1 FROM driver_cash_states cs WHERE cs.shift_id=s.id AND cs.settled_at IS NOT NULL)",
+    "to": "",
+    "test": "test/business-day.test.ts",
+    "pattern": "requires funded driver"
+  },
+  {
+    "label": "Explicit RC close isolation",
+    "dir": "packages/database",
+    "file": "src/reports/business-day.ts",
+    "from": ".setIsolationLevel('read committed')",
+    "to": ".setIsolationLevel('repeatable read')",
+    "test": "test/business-day.test.ts",
+    "pattern": "forces fresh close"
+  },
+  {
+    "label": "Closed-day order guard",
+    "dir": "packages/database",
+    "file": "migrations/2026111005_business_days.ts",
+    "from": "PERFORM assert_business_day_open(location,NEW.created_at);",
+    "to": "NULL;",
+    "test": "test/business-day.test.ts",
+    "pattern": "refuses order and payment"
+  },
+  {
+    "label": "No sale day lock",
+    "dir": "packages/database",
+    "file": "migrations/2026111005_business_days.ts",
+    "from": "IF NEW.reason='NO_SALE' THEN PERFORM assert_business_day_open(NEW.location_id,NEW.requested_at); END IF;",
+    "to": "NULL;",
+    "test": "test/business-day.test.ts",
+    "pattern": "locks new No sale"
+  },
+  {
+    "label": "Reservation and refund initiation gate",
+    "dir": "packages/database",
+    "file": "migrations/2026111005_business_days.ts",
+    "from": "PERFORM assert_business_day_open(NEW.location_id,NEW.created_at);",
+    "to": "NULL;",
+    "test": "test/business-day.test.ts",
+    "pattern": "counts pending payment operations|blocks close for pending refunds"
+  },
+  {
+    "label": "Assigned sales date immutable",
+    "dir": "packages/database",
+    "file": "migrations/2026111005_business_days.ts",
+    "from": "IF OLD.business_date IS NOT NULL AND NEW.business_date IS DISTINCT FROM OLD.business_date THEN",
+    "to": "IF false THEN",
+    "test": "test/business-day.test.ts",
+    "pattern": "prevents a new or reassigned"
+  },
+  {
+    "label": "Complete immutable report shape",
+    "dir": "packages/database",
+    "file": "migrations/2026111005_business_days.ts",
+    "from": "IF NOT close_report_shape(NEW.report,",
+    "to": "IF false AND NOT close_report_shape(NEW.report,",
+    "test": "test/business-day.test.ts",
+    "pattern": "malformed report"
+  },
+  {
+    "label": "Canonical timestamps",
+    "dir": "packages/database",
+    "file": "migrations/2026111005_business_days.ts",
+    "from": "IF NEW.report->>stamp IS DISTINCT FROM to_char",
+    "to": "IF false AND NEW.report->>stamp IS DISTINCT FROM to_char",
+    "test": "test/business-day.test.ts",
+    "pattern": "non ISO"
+  },
+  {
+    "label": "Transaction gate retention",
+    "dir": "packages/database",
+    "file": "migrations/2026111005_business_days.ts",
+    "from": "PERFORM pg_advisory_xact_lock(gate);",
+    "to": "NULL;",
+    "test": "test/business-day.test.ts",
+    "pattern": "session unlock"
+  },
+  {
+    "label": "Close audit companion",
+    "dir": "packages/database",
+    "file": "migrations/2026111005_business_days.ts",
+    "from": "OR NOT EXISTS(SELECT 1 FROM audit_logs WHERE location_id=NEW.location_id AND action='BUSINESS_DAY_CLOSED'",
+    "to": "OR NOT EXISTS(SELECT 1 FROM audit_logs WHERE location_id=NEW.location_id AND action='NOT_A_CLOSE'",
+    "test": "test/business-day.test.ts",
+    "pattern": "saves the reviewed"
+  },
+  {
+    "label": "HTTP busy response remains retryable",
+    "dir": "apps/api",
+    "file": "src/routes/business-days.ts",
+    "from": "retryableCodes: ['BUSINESS_DAY_BUSY'],",
+    "to": "retryableCodes: [],",
+    "test": "test/business-day-pg.test.ts",
+    "pattern": "retries a busy close"
+  },
+  {
+    "label": "Before-cache report permission",
+    "dir": "apps/api",
+    "file": "src/routes/business-days.ts",
+    "from": "if (!staff.permissions.includes('REPORTS_VIEW'))",
+    "to": "if (false)",
+    "test": "test/business-day-pg.test.ts",
+    "pattern": "checks report permission again"
+  },
+  {
+    "label": "card closed-day refusal",
+    "dir": "apps/api",
+    "file": "src/routes/card.ts",
+    "from": "rethrowClosedBusinessDay(error);",
+    "to": "// discarded closed-day refusal",
+    "test": "test/card-routes-pg.test.ts",
+    "pattern": "preserves a closed-day"
+  },
+  {
+    "label": "card-refunds closed-day refusal",
+    "dir": "apps/api",
+    "file": "src/routes/card-refunds.ts",
+    "from": "rethrowClosedBusinessDay(error);",
+    "to": "// discarded closed-day refusal",
+    "test": "test/card-refunds-pg.test.ts",
+    "pattern": "preserves a closed-day"
+  },
+  {
+    "label": "dispatch closed-day refusal",
+    "dir": "apps/api",
+    "file": "src/routes/dispatch.ts",
+    "from": "rethrowClosedBusinessDay(error);",
+    "to": "// discarded closed-day refusal",
+    "test": "test/dispatch-pg.test.ts",
+    "pattern": "preserves a closed-day"
+  },
+  {
+    "label": "Close confirmation required",
+    "dir": "apps/admin",
+    "file": "src/components/CloseDayPanel.tsx",
+    "from": "disabled={busy || !canClose || (!pending && !confirmed)}",
+    "to": "disabled={busy || !canClose}",
+    "test": "test/daily-close.test.tsx",
+    "pattern": "confirms the date"
+  }
+]

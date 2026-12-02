@@ -1,0 +1,44 @@
+{
+  "id": "RF-TAX-005",
+  "description": "Tax exactly on half a cent rounds up (76.5 → 77)",
+  "status": "placeholder",
+  "tags": ["tax:half-up"],
+  "notes": [
+    "prepared_food 625 bps = 6.25%; small cheese 1099 + pepperoni small 125 = 1224",
+    "1224 × 6.25% = 76.5 exactly → half-up → 77",
+    "Total 1224 + 77 = 1301"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": {
+      "taxRatesBps": {
+        "prepared_food": 625
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1224,
+    "taxCents": 77,
+    "totalCents": 1301
+  }
+}

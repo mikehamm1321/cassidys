@@ -1,0 +1,33 @@
+{
+  "id": "RF-HOURS-018",
+  "description": "The counter before opening on a Monday (10:30) is priced, not refused",
+  "status": "placeholder",
+  "tags": ["hours:counter-never-blocked"],
+  "notes": [
+    "Q-27 (owner, 2026-11-23) by the rule of 2026-11-14: the counter is never blocked; the order screen warns",
+    "Same moment as RF-HOURS-001 (the website, refused): Monday 10:30 PST, hours 11:00–22:00",
+    "Large cheese 1599, no tax on the placeholder menu → total 1599"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-09T10:30:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "totalCents": 1599
+  }
+}

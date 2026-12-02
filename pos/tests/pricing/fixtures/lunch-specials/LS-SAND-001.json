@@ -1,0 +1,47 @@
+{
+  "id": "LS-SAND-001",
+  "description": "Lunch special: Sandwich and soda, a Turkey Sandwich and a fountain soda: $11.49 + tax",
+  "status": "placeholder",
+  "tags": ["cassidys:lunch", "cassidys:sandwich", "combo:coverage", "tax:half-up"],
+  "notes": [
+    "Flyer: Sandwich and one soda, $11.49 + tax",
+    "Turkey Sandwich 989 with its own questions (American cheese, chips; lettuce, tomato, mayo, mustard included at 0): 989, all covered",
+    "Fountain soda 269, covered 269",
+    "Covered 989 + 269 = 1258; special 1149; saving 109",
+    "Split: sandwich 109 x 989 / 1258 = 85.69 (floor 85, rem 871); soda 109 x 269 / 1258 = 23.31 (floor 23, rem 387); 1 cent left to the larger remainder (sandwich) -> 86 and 23",
+    "Taxable: sandwich 989 - 86 = 903; soda 269 - 23 = 246",
+    "Tax: food 903 x 0.0975 = 88.0425 -> 88; beverage 246 x 0.0975 = 23.985 -> 24; tax 112",
+    "Total 1258 - 109 + 112 = 1261 (1149 + 112)"
+  ],
+  "menu": { "kind": "cassidys" },
+  "context": { "at": "2026-11-18T13:00:00-08:00", "channel": "PHONE", "fulfillmentType": "PICKUP" },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "sandwich_turkey",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "sw_american" }, { "modifierId": "side_chips" }],
+        "combo": { "comboId": "lunch_sandwich_soda", "instance": "1", "slotId": "sandwich" }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "fountain_soda",
+        "variantId": "regular",
+        "combo": { "comboId": "lunch_sandwich_soda", "instance": "1", "slotId": "soda" }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1258,
+    "discountCents": 109,
+    "taxCents": 112,
+    "totalCents": 1261,
+    "lines": [
+      { "lineId": "l1", "unitCents": 989, "discountCents": 86, "taxableCents": 903 },
+      { "lineId": "l2", "unitCents": 269, "discountCents": 23, "taxableCents": 246 }
+    ],
+    "adjustments": [{ "id": "combo:lunch_sandwich_soda:1", "cents": -109 }]
+  }
+}

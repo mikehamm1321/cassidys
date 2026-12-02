@@ -1,0 +1,38 @@
+[
+  {
+    "label": "V1 publishing tells no other terminal",
+    "dir": "packages/database",
+    "file": "src/menu/store.ts",
+    "from": "      await enqueueMenuChanged(trx, this.idGen, locationId, { menuVersionId: id, version });\n",
+    "to": "",
+    "test": "test/menu-events.test.ts",
+    "pattern": "publish writes exactly one"
+  },
+  {
+    "label": "V2 a sold-out tap tells no other terminal",
+    "dir": "packages/database",
+    "file": "src/menu/availability.ts",
+    "from": "    await enqueueMenuChanged(trx, deps.idGen, locationId, { menuVersionId: id, version });\n",
+    "to": "",
+    "test": "test/menu-events.test.ts",
+    "pattern": "sold-out tap writes exactly one"
+  },
+  {
+    "label": "V3 a balance still due is left off the receipt",
+    "dir": "packages/printing",
+    "file": "src/receipt.ts",
+    "from": "    if (dueCents > 0) amount('Balance due', dueCents, true);",
+    "to": "",
+    "test": "test/receipt.test.ts",
+    "pattern": "shows each standing payment"
+  },
+  {
+    "label": "V4 a text with an unknown outcome is sent again",
+    "dir": "apps/api",
+    "file": "src/messages/twilio-provider.ts",
+    "from": "? { ok: false, code: 'TWILIO_TIMEOUT_OUTCOME_UNKNOWN', retryable: false }",
+    "to": "? { ok: false, code: 'TWILIO_TIMEOUT_OUTCOME_UNKNOWN', retryable: true }",
+    "test": "test/twilio-provider.test.ts",
+    "pattern": "no answer within the timeout"
+  }
+]

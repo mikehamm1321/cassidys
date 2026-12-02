@@ -1,0 +1,41 @@
+{
+  "id": "AU-OVERLAP-001",
+  "description": "Large Cheese with pepperoni on the whole and again on the left half is refused (risk R-19, audit A1-03)",
+  "status": "placeholder",
+  "tags": ["error:duplicate-topping"],
+  "notes": [
+    "Before the fix: 2189 + 310 + 155 = 2654, the left half charged twice; whole pepperoni alone is 2499",
+    "Now INVALID_ACTION at lines.0.modifiers.1.modifierId: more pepperoni is Extra or Double"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-17T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          },
+          {
+            "modifierId": "pepperoni",
+            "portion": "LEFT"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["INVALID_ACTION"],
+    "messageIncludes": ["Pepperoni is already on this pizza"]
+  }
+}

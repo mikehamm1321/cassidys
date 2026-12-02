@@ -1,0 +1,137 @@
+[
+  {
+    "label": "Current authorization before replay",
+    "dir": "packages/database",
+    "file": "src/accounting/tender-correction.ts",
+    "from": "if (!context.canCorrect) throw new TenderCorrectionError('FORBIDDEN');",
+    "to": "if (false) throw new TenderCorrectionError('FORBIDDEN');",
+    "test": "test/tender-correction.test.ts",
+    "pattern": "enforces authority"
+  },
+  {
+    "label": "Exact replay payload",
+    "dir": "packages/database",
+    "file": "src/accounting/tender-correction.ts",
+    "from": "if (saved.command_hash !== hash) throw new TenderCorrectionError('KEY_REUSED');",
+    "to": "if (false) throw new TenderCorrectionError('KEY_REUSED');",
+    "test": "test/tender-correction.test.ts",
+    "pattern": "enforces authority"
+  },
+  {
+    "label": "Reviewed revision",
+    "dir": "packages/database",
+    "file": "src/accounting/tender-correction.ts",
+    "from": "if (locked.revision !== request.expectedRevision) throw new TenderCorrectionError('CONFLICT');",
+    "to": "if (false) throw new TenderCorrectionError('CONFLICT');",
+    "test": "test/tender-correction.test.ts",
+    "pattern": "enforces authority"
+  },
+  {
+    "label": "Saved replay result",
+    "dir": "packages/database",
+    "file": "src/accounting/tender-correction.ts",
+    "from": "return CorrectedTenderResultSchema.parse(saved.result);",
+    "to": "throw new TenderCorrectionError('CONFLICT');",
+    "test": "test/tender-correction.test.ts",
+    "pattern": "reclassifies the whole receipt"
+  },
+  {
+    "label": "Chain uses latest correction",
+    "dir": "packages/database",
+    "file": "src/accounting/tender-correction.ts",
+    "from": "const from = latest?.to_tender ?? (payment.tender_type === 'CASH' ? 'CASH' : 'CREDIT');",
+    "to": "const from = payment.tender_type === 'CASH' ? 'CASH' : 'CREDIT';",
+    "test": "test/tender-correction.test.ts",
+    "pattern": "reclassifies the whole receipt"
+  },
+  {
+    "label": "Current receipt effective tender",
+    "dir": "packages/database",
+    "file": "src/accounting/tender.ts",
+    "from": "tender: history.at(-1)?.to_tender ?? originalTender,",
+    "to": "tender: originalTender,",
+    "test": "test/tender-correction.test.ts",
+    "pattern": "reclassifies the whole receipt"
+  },
+  {
+    "label": "Correction report subtracts old tender",
+    "dir": "packages/database",
+    "file": "src/reports/daily-close.ts",
+    "from": "amountCents: -c.amount_cents,",
+    "to": "amountCents: c.amount_cents,",
+    "test": "test/tender-correction.test.ts",
+    "pattern": "moves classifications"
+  },
+  {
+    "label": "Lookup cursor excludes previous page",
+    "dir": "packages/database",
+    "file": "src/accounting/tender-correction-list.ts",
+    "from": "p.id>${query.after ?? null}::uuid",
+    "to": "p.id>=${query.after ?? null}::uuid",
+    "test": "test/tender-correction.test.ts",
+    "pattern": "pages completed"
+  },
+  {
+    "label": "SQL snapshot completeness",
+    "dir": "packages/database",
+    "file": "migrations/2026111004_tender_corrections.ts",
+    "from": "prior->>'fulfillmentStatus' IS DISTINCT FROM 'COMPLETED'",
+    "to": "prior->>'fulfillmentStatus'<>'COMPLETED'",
+    "test": "test/tender-correction.test.ts",
+    "pattern": "invalid fulfillmentStatus"
+  },
+  {
+    "label": "SQL live projection binding",
+    "dir": "packages/database",
+    "file": "migrations/2026111004_tender_corrections.ts",
+    "from": "current_order.revision IS DISTINCT FROM NEW.order_revision",
+    "to": "false",
+    "test": "test/tender-correction.test.ts",
+    "pattern": "invalid projection"
+  },
+  {
+    "label": "SQL event identity",
+    "dir": "packages/database",
+    "file": "migrations/2026111004_tender_corrections.ts",
+    "from": "AND e.type='OrderTenderCorrected'",
+    "to": "AND true",
+    "test": "test/tender-correction.test.ts",
+    "pattern": "without its matching internal event"
+  },
+  {
+    "label": "UI reason required",
+    "dir": "apps/admin",
+    "file": "src/components/TenderCorrections.tsx",
+    "from": "reason.trim() === ''",
+    "to": "false",
+    "test": "test/tender-corrections.test.tsx",
+    "pattern": "requires a reason"
+  },
+  {
+    "label": "UI retry keeps original key",
+    "dir": "apps/admin",
+    "file": "src/components/TenderCorrections.tsx",
+    "from": "await correctPayment(attempt.command, attempt.key);",
+    "to": "await correctPayment(attempt.command, crypto.randomUUID());",
+    "test": "test/tender-corrections.test.tsx",
+    "pattern": "keeps the same key"
+  },
+  {
+    "label": "UI pending replay ignores refreshed history",
+    "dir": "apps/admin",
+    "file": "src/components/TenderCorrections.tsx",
+    "from": "disabled={busy || (pending === undefined && cannotStart)}",
+    "to": "disabled={busy || cannotStart}",
+    "test": "test/tender-corrections.test.tsx",
+    "pattern": "refreshed history"
+  },
+  {
+    "label": "UI pagination sends cursor",
+    "dir": "apps/admin",
+    "file": "src/api/tender-corrections.ts",
+    "from": "...(after === undefined ? {} : { after })",
+    "to": "...{}",
+    "test": "test/tender-corrections.test.tsx",
+    "pattern": "next cursor page"
+  }
+]

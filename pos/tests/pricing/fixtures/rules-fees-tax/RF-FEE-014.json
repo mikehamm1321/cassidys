@@ -1,0 +1,43 @@
+{
+  "id": "RF-FEE-014",
+  "description": "Service fee 2.5% that rounds down (27.475 → 27)",
+  "status": "placeholder",
+  "tags": ["fee:service", "fee:rounding"],
+  "notes": [
+    "serviceFeeBps 250 = 2.5%; small cheese 1099",
+    "1099 × 2.5% = 27.475 → 27 (below .5 rounds down)",
+    "Total 1099 + 27 = 1126"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "serviceFeeBps": 250
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "small"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1099,
+    "feeCents": 27,
+    "totalCents": 1126,
+    "fees": [
+      {
+        "kind": "SERVICE",
+        "cents": 27
+      }
+    ]
+  }
+}

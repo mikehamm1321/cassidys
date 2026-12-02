@@ -1,0 +1,49 @@
+{
+  "id": "CC-STACK-009",
+  "description": "Stacking NONE: no Monday deal, the single code SAVE5 still applies",
+  "status": "placeholder",
+  "tags": ["coupon:stacking-none", "coupon:fixed"],
+  "notes": [
+    "Policy NONE on a Monday: MONDAYMED is not applied",
+    "SAVE5 on 1399 + 2149 = 3548 ≥ 2500 → −500",
+    "Subtotal 3548; discount 500 → total 3048; the only adjustment is coupon:save5"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "couponStacking": "NONE"
+    }
+  },
+  "context": {
+    "at": "2026-11-09T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "m",
+        "itemId": "pizza_cheese",
+        "variantId": "medium"
+      },
+      {
+        "lineId": "c",
+        "itemId": "pizza_combination",
+        "variantId": "large"
+      }
+    ],
+    "couponCodes": ["SAVE5"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3548,
+    "discountCents": 500,
+    "totalCents": 3048,
+    "adjustments": [
+      {
+        "id": "coupon:save5",
+        "cents": -500
+      }
+    ]
+  }
+}

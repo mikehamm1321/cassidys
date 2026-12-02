@@ -1,0 +1,42 @@
+{
+  "id": "PA-SIDE-002",
+  "description": "ON_SIDE on non-pizza items: priced ranch for wings, free dressing for a salad",
+  "status": "placeholder",
+  "tags": ["action:on-side"],
+  "notes": [
+    "wings twelve 1599 + side_ranch ON_SIDE (twelve price 125) = 1724",
+    "salad_caesar small 699 + dressing_italian ON_SIDE (free) = 699",
+    "1724 + 699 = 2423; tax 0 → total 2423"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "w",
+        "itemId": "wings",
+        "variantId": "twelve",
+        "modifiers": [{ "modifierId": "side_ranch", "action": "ON_SIDE" }]
+      },
+      {
+        "lineId": "s",
+        "itemId": "salad_caesar",
+        "variantId": "small",
+        "modifiers": [{ "modifierId": "dressing_italian", "action": "ON_SIDE" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2423,
+    "totalCents": 2423,
+    "lines": [
+      { "lineId": "w", "unitCents": 1724 },
+      { "lineId": "s", "unitCents": 699 }
+    ]
+  }
+}

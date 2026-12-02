@@ -1,0 +1,65 @@
+[
+  {
+    "label": "C1 the service worker answers API calls from its cache",
+    "dir": "apps/pos",
+    "file": "src/sw/routing.ts",
+    "from": "  return pathname === '/v1' || pathname.startsWith('/v1/');",
+    "to": "  return pathname === '/v1';",
+    "test": "test/sw/routing.test.ts",
+    "pattern": "API"
+  },
+  {
+    "label": "C2 retention deletes a job that failed for good",
+    "dir": "packages/database",
+    "file": "src/outbox/retention.ts",
+    "from": "  if (row.deadAt !== null) return false;",
+    "to": "  if (row.deadAt !== null) return true;",
+    "test": "test/outbox-retention.test.ts",
+    "pattern": "every deleted row satisfies the rule"
+  },
+  {
+    "label": "C3 retention deletes dead rows in the database",
+    "dir": "packages/database",
+    "file": "src/outbox/retention.ts",
+    "from": "          AND e.dead_at IS NULL\n",
+    "to": "",
+    "test": "test/outbox-retention.test.ts",
+    "pattern": "keeps pending and dead rows"
+  },
+  {
+    "label": "C4 a hub bug blocks the terminal queue for ever",
+    "dir": "apps/pos",
+    "file": "src/outbox/drain.ts",
+    "from": "    if (api.retryable !== false || code === 'UNKNOWN') return { kind: 'hubAway' };",
+    "to": "    return { kind: 'hubAway' };",
+    "test": "test/outbox/drain-server-fault.test.ts",
+    "pattern": "sticks that one order"
+  },
+  {
+    "label": "C5 a web draft is cancelled after one missing list",
+    "dir": "apps/api",
+    "file": "src/online/intake.ts",
+    "from": "      if (!before.has(id) || this.cannotCancel.has(id)) continue;",
+    "to": "      if (this.cannotCancel.has(id)) continue;",
+    "test": "test/online-closed-unanswered.test.ts",
+    "pattern": "after two passes"
+  },
+  {
+    "label": "C6 the hub says 0.0.1 although git knows the commit",
+    "dir": "apps/api",
+    "file": "src/version.ts",
+    "from": "  return described !== undefined && described !== '' ? clean(described) : FALLBACK_VERSION;",
+    "to": "  return FALLBACK_VERSION;",
+    "test": "test/version.test.ts",
+    "pattern": "what git calls the commit"
+  },
+  {
+    "label": "C7 a parked payment press stays locked after the kitchen resend answers",
+    "dir": "apps/pos",
+    "file": "src/order/finish/useFinishPay.ts",
+    "from": "            payment: { ...flow.payment, kitchen: fired },\n            stage: refire(flow.stage, { fired: true }),\n            sentOrder: event.order,\n          });\n        case 'balance':",
+    "to": "            payment: { ...flow.payment, kitchen: fired },\n            sentOrder: event.order,\n          });\n        case 'balance':",
+    "test": "test/finish-pay-reducer.test.ts",
+    "pattern": "parked during a FIRE retry"
+  }
+]

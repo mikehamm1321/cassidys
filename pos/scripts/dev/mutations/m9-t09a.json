@@ -1,0 +1,47 @@
+[
+  {
+    "label": "P1 staff see drafts",
+    "dir": "packages/database",
+    "file": "src/staff/shift-plan.ts",
+    "from": "      .where('state', '=', 'PUBLISHED')\n",
+    "to": "",
+    "test": "test/shift-plan.test.ts",
+    "pattern": "waits as a draft"
+  },
+  {
+    "label": "P2 publishing ignores warnings",
+    "dir": "packages/database",
+    "file": "src/staff/shift-plan.ts",
+    "from": "if (plan.conflicts.length > 0 && !input.acknowledgeConflicts)",
+    "to": "if (false)",
+    "test": "test/shift-plan.test.ts",
+    "pattern": "needs the acknowledgement"
+  },
+  {
+    "label": "P3 a stale change is saved",
+    "dir": "packages/database",
+    "file": "src/staff/shift-plan.ts",
+    "from": "    if (row.revision !== expectedRevision)",
+    "to": "    if (false)",
+    "test": "test/shift-plan.test.ts",
+    "pattern": "change after publishing"
+  },
+  {
+    "label": "P4 anyone signed in can plan",
+    "dir": "apps/api",
+    "file": "src/routes/shift-plan.ts",
+    "from": "const manage = { auth: { permission: 'TIME_MANAGE' } } as const;",
+    "to": "const manage = { auth: {} } as const;",
+    "test": "test/shift-plan-pg.test.ts",
+    "pattern": "cashier cannot"
+  },
+  {
+    "label": "P5 mine shows everyone",
+    "dir": "packages/database",
+    "file": "src/staff/shift-plan.ts",
+    "from": "      .where('employee_id', '=', employeeId)\n      .where('state', '=', 'PUBLISHED')\n",
+    "to": "      .where('state', '=', 'PUBLISHED')\n",
+    "test": "test/shift-plan.test.ts",
+    "pattern": "waits as a draft"
+  }
+]

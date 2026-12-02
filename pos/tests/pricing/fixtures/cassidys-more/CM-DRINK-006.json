@@ -1,0 +1,46 @@
+{
+  "id": "CM-DRINK-006",
+  "description": "2 liter Sprite (§8): 4.99",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:drink", "base:variant", "tax:half-up"],
+  "notes": [
+    "2 liter soda 499 (§8); flavor Sprite is a free required choice",
+    "Tax 9.75%: 499 × 0.0975 = 48.6525 → 49; total 548"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "d",
+        "itemId": "soda_2l",
+        "variantId": "regular",
+        "modifiers": [
+          {
+            "modifierId": "sprite"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 499,
+    "taxCents": 49,
+    "totalCents": 548,
+    "lines": [
+      {
+        "lineId": "d",
+        "unitCents": 499
+      }
+    ]
+  }
+}

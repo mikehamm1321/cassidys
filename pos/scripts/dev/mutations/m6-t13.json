@@ -1,0 +1,56 @@
+[
+  {
+    "label": "S1 a differing sales total still matches",
+    "dir": "packages/domain",
+    "file": "src/reports/settlement.ts",
+    "from": "    compare('SALES_CENTS', pos.salesCents, sum.salesCents);\n",
+    "to": "",
+    "test": "test/settlement.test.ts",
+    "pattern": "one card sale missing"
+  },
+  {
+    "label": "S2 a deposit is checked with fees missing",
+    "dir": "packages/domain",
+    "file": "src/reports/settlement.ts",
+    "from": "  if (members.some((m) => m.batch.feesCents === null))",
+    "to": "  if (false)",
+    "test": "test/settlement.test.ts",
+    "pattern": "fees not entered"
+  },
+  {
+    "label": "S3 refunds are not taken off the deposit",
+    "dir": "packages/domain",
+    "file": "src/reports/settlement.ts",
+    "from": "-m.batch.refundsCents, ",
+    "to": "",
+    "test": "test/settlement.test.ts",
+    "pattern": "deposit"
+  },
+  {
+    "label": "S4 a returned-money undo counts as a sale undone",
+    "dir": "packages/database",
+    "file": "src/reports/settlements.ts",
+    "from": "} else if (p.reason === 'MONEY_RETURNED') {",
+    "to": "} else if (false) {",
+    "test": "test/settlements.test.ts",
+    "pattern": "counts Credit exactly"
+  },
+  {
+    "label": "S5 a card number line is imported",
+    "dir": "packages/domain",
+    "file": "src/reports/settlement-source.ts",
+    "from": "if (looksLikeCardNumber(line) || line.split(',').some((f) => looksLikeCardNumber(f)))",
+    "to": "if (false)",
+    "test": "test/settlement-source.test.ts",
+    "pattern": "checks card numbers"
+  },
+  {
+    "label": "S6 a cashier can enter settlements",
+    "dir": "apps/api",
+    "file": "src/routes/settlements.ts",
+    "from": "staff.permissions.includes('DAY_CLOSE') && staff.permissions.includes('REPORTS_VIEW'),",
+    "to": "true,",
+    "test": "test/settlements-pg.test.ts",
+    "pattern": "day-close access"
+  }
+]

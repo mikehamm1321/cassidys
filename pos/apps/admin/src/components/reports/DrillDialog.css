@@ -1,0 +1,93 @@
+/* RPT-R56: the orders behind a report figure. */
+
+/* A report figure that opens its orders: reads as the number, underlined, a full target. */
+.rc-drill {
+  min-height: var(--target-small);
+  min-width: var(--target-small);
+  padding: 0 var(--s-1);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: inherit;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.rc-drill:hover {
+  text-decoration-style: solid;
+}
+.rc-drill:focus-visible {
+  outline: 2px solid var(--focus, currentColor);
+  outline-offset: 2px;
+}
+
+/* The list is wider than a question: the card takes the room it needs. */
+.drill-scrim .modal-card {
+  width: min(960px, 100%);
+}
+.drill-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+.drill-range {
+  margin: 0;
+}
+.drill-close,
+.drill-actions .btn {
+  min-height: var(--target-small);
+}
+.drill-actions {
+  display: flex;
+  gap: var(--s-2);
+  margin: var(--s-2) 0;
+}
+.drill-summary {
+  margin: var(--s-3) 0 var(--s-2);
+  font-weight: var(--weight-title);
+}
+.drill-table .drill-row td {
+  height: var(--target-small);
+  vertical-align: middle;
+}
+
+/* The trend's chosen day: what a tap on a day column offers. */
+.trend-picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+.trend-picked .btn {
+  min-height: var(--target-small);
+}
+
+/* The rolling 7-day average over the day columns: a short dark bar at its height. */
+.rc-column-line {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ink);
+  pointer-events: none;
+}
+.rc-key-line {
+  display: inline-block;
+  width: 14px;
+  height: 3px;
+  margin: 0 4px 3px 12px;
+  vertical-align: middle;
+  background: var(--ink);
+}
+
+@media print {
+  .rc-drill {
+    text-decoration: none;
+  }
+}

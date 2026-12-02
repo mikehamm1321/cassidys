@@ -1,0 +1,79 @@
+{
+  "id": "CC-PCT-005",
+  "description": "TENOFF skips the pizzas inside a Two Mediums combo and discounts only the à la carte specialty",
+  "status": "placeholder",
+  "tags": ["coupon:percent", "combo:coverage"],
+  "notes": [
+    "Two Mediums (pepperoni on pizza 1): covered 2948, saving 649",
+    "Combination large 2149 à la carte",
+    "TENOFF: the two combo pizzas are never discounted again; 2149 × 10% = 214.9 → 215",
+    "Subtotal 2948 + 2149 = 5097; discount 649 + 215 = 864 → total 4233"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ],
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_1"
+        }
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [],
+        "combo": {
+          "comboId": "two_mediums",
+          "instance": "1",
+          "slotId": "pizza_2"
+        }
+      },
+      {
+        "lineId": "c",
+        "itemId": "pizza_combination",
+        "variantId": "large"
+      }
+    ],
+    "couponCodes": ["TENOFF"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 5097,
+    "discountCents": 864,
+    "totalCents": 4233,
+    "lines": [
+      {
+        "lineId": "c",
+        "discountCents": 215,
+        "taxableCents": 1934
+      }
+    ],
+    "adjustments": [
+      {
+        "id": "combo:two_mediums:1",
+        "cents": -649
+      },
+      {
+        "id": "coupon:tenoff",
+        "cents": -215
+      }
+    ]
+  }
+}

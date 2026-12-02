@@ -1,0 +1,32 @@
+{
+  "id": "RF-FEE-007",
+  "description": "Delivery without any zone id is out of zone",
+  "status": "placeholder",
+  "tags": ["fee:out-of-zone"],
+  "notes": [
+    "Saturday 19:00 PST, DELIVERY, no deliveryZoneId",
+    "A delivery order must name a zone → OUT_OF_ZONE"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["OUT_OF_ZONE"],
+    "messageIncludes": ["Delivery needs a delivery zone"]
+  }
+}

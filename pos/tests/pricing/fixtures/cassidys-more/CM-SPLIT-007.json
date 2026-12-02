@@ -1,0 +1,55 @@
+{
+  "id": "CM-SPLIT-007",
+  "description": "Small half Combination / half Vegetarian Combo = 18.79 (§3.6: equal sections, the base is the section price)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["section:max", "half:higher-half"],
+  "notes": [
+    "Both sections are on the Combination row: Small 1879 each; max = 1879",
+    "Neither section carries an added topping, so the \"toppings on the cheaper section add nothing\" rule is moot here",
+    "Tax 9.75%: 1879 × 0.0975 = 183.2025 → 183; total 2062"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_vegetarian_combo"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1879,
+    "taxCents": 183,
+    "totalCents": 2062,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 1879
+      }
+    ]
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "id": "SP-SUBFREE-004",
+  "description": "X-Large Garden Veggie with two swaps (spinach for tomato, jalapeño for black olive): both free",
+  "status": "placeholder",
+  "tags": ["specialty:substitute-free"],
+  "notes": [
+    "Garden Veggie xlarge base 2399 (tomato and black olive included, tier A)",
+    "SUBSTITUTE spinach (A) for tomato (A): equal tier → 0",
+    "SUBSTITUTE jalapeño (A) for black olive (A): equal tier → 0",
+    "toppingCount 0",
+    "Subtotal 2399; placeholder tax 0 → total 2399"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_veggie",
+        "variantId": "xlarge",
+        "modifiers": [
+          { "modifierId": "spinach", "action": "SUBSTITUTE", "replacesModifierId": "tomato" },
+          { "modifierId": "jalapeno", "action": "SUBSTITUTE", "replacesModifierId": "black_olive" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2399,
+    "taxCents": 0,
+    "totalCents": 2399,
+    "lines": [{ "lineId": "a", "unitCents": 2399, "toppingCount": 0 }]
+  }
+}

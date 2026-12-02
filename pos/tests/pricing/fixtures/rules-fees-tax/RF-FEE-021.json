@@ -1,0 +1,97 @@
+{
+  "id": "RF-FEE-021",
+  "description": "An inactive zone counts as out of zone",
+  "status": "placeholder",
+  "tags": ["fee:out-of-zone"],
+  "notes": [
+    "Inline fee menu: zone_old has active false",
+    "DELIVERY to zone_old → OUT_OF_ZONE even though the id exists"
+  ],
+  "menu": {
+    "kind": "inline",
+    "document": {
+      "schemaVersion": 1,
+      "locationId": "loc_fee",
+      "currency": "USD",
+      "status": "placeholder",
+      "name": "Delivery minimum test menu (fake prices)",
+      "taxCategories": [
+        {
+          "id": "prepared_food",
+          "name": "Prepared food",
+          "rateBps": 0
+        }
+      ],
+      "categories": [
+        {
+          "id": "pizza",
+          "name": "Pizza",
+          "sortOrder": 1
+        }
+      ],
+      "items": [
+        {
+          "id": "pizza_cheese",
+          "categoryId": "pizza",
+          "name": "Cheese Pizza",
+          "kind": "PIZZA",
+          "taxCategoryId": "prepared_food",
+          "variants": [
+            {
+              "id": "large",
+              "sizeKey": "large",
+              "name": "Large 14\"",
+              "priceCents": 1599
+            }
+          ]
+        }
+      ],
+      "modifierGroups": [],
+      "modifiers": [],
+      "delivery": {
+        "zones": [
+          {
+            "id": "zone_exact",
+            "name": "Zone Exact",
+            "feeCents": 300,
+            "minimumSubtotalCents": 1599
+          },
+          {
+            "id": "zone_over",
+            "name": "Zone Over",
+            "feeCents": 300,
+            "minimumSubtotalCents": 1600
+          },
+          {
+            "id": "zone_old",
+            "name": "Zone Old",
+            "feeCents": 300,
+            "minimumSubtotalCents": 0,
+            "active": false
+          }
+        ],
+        "feeTaxable": false
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "zone_old"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["OUT_OF_ZONE"],
+    "messageIncludes": ["\"zone_old\" is not a delivery zone we serve"]
+  }
+}

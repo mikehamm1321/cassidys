@@ -1,0 +1,52 @@
+{
+  "id": "AU-SPLITSUB-001",
+  "description": "Large ½ Combination / ½ Cheese with ham for pepperoni on the whole pizza is refused: under MAX_SECTION the swap goes on the half that has pepperoni (audit A1-02)",
+  "status": "placeholder",
+  "tags": ["section:max-section", "error:substitution"],
+  "notes": [
+    "Before the fix: the whole scope of a split line has no recipe, so the swap priced as a full-price Ham add (3429 + 310 = 3739) and the kitchen never saw NO PEPPERONI",
+    "Now INVALID_ACTION at lines.0.modifiers.0.action, suggesting LEFT (the Combination half)"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-17T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "ham",
+            "action": "SUBSTITUTE",
+            "replacesModifierId": "pepperoni"
+          }
+        ],
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["INVALID_ACTION"],
+    "messageIncludes": ["not on the whole pizza"]
+  }
+}

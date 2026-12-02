@@ -1,0 +1,38 @@
+{
+  "id": "SP-SUBERR-004",
+  "description": "Substitute on the left half of a whole specialty: substitutions are whole-pizza only",
+  "status": "placeholder",
+  "tags": ["error:invalid-portion"],
+  "notes": [
+    "SUBSTITUTE jalapeño for onion with portion LEFT on a large Combination → INVALID_PORTION",
+    "No total is produced"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_combination",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "jalapeno",
+            "action": "SUBSTITUTE",
+            "replacesModifierId": "onion",
+            "portion": "LEFT"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["INVALID_PORTION"],
+    "messageIncludes": ["whole pizza"]
+  }
+}

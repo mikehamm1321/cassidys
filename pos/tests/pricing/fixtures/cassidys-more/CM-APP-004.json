@@ -1,0 +1,46 @@
+{
+  "id": "CM-APP-004",
+  "description": "Garlic Bread with Cheese (§4): 3.99 + 1.00 = 4.99",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:appetizer", "action:add", "tax:half-up"],
+  "notes": [
+    "Garlic Bread 399 + cheese 100 = 499 (§4: \"garlic bread + 1.00 cheese\")",
+    "Tax 9.75%: 499 × 0.0975 = 48.6525 → 49; total 548"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "g",
+        "itemId": "garlic_bread",
+        "variantId": "regular",
+        "modifiers": [
+          {
+            "modifierId": "bread_add_cheese"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 499,
+    "taxCents": 49,
+    "totalCents": 548,
+    "lines": [
+      {
+        "lineId": "g",
+        "unitCents": 499
+      }
+    ]
+  }
+}

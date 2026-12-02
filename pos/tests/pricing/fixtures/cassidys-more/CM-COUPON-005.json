@@ -1,0 +1,51 @@
+{
+  "id": "CM-COUPON-005",
+  "description": "A code typed in lowercase (\"lg2off\") is accepted as LG2OFF",
+  "status": "placeholder",
+  "tags": ["cassidys:coupon", "coupon:fixed", "coupon:size-selector", "tax:half-up"],
+  "notes": [
+    "PLACEHOLDER: coupon conditions (per pizza vs per order, stacking) are TO CONFIRM (§12, Q-05); this pins the engine's current reading.",
+    "coupons.ts trims and upper-cases the typed code before the lookup, so \"lg2off\" is LG2OFF",
+    "Large Hawaiian 2809 − 200 = 2609 taxable",
+    "Tax 9.75%: 2609 × 0.0975 = 254.3775 → 254; total 2609 + 254 = 2863"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_hawaiian",
+        "variantId": "large"
+      }
+    ],
+    "couponCodes": ["lg2off"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2809,
+    "discountCents": 200,
+    "taxCents": 254,
+    "totalCents": 2863,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 2809,
+        "discountCents": 200,
+        "taxableCents": 2609
+      }
+    ],
+    "adjustments": [
+      {
+        "code": "LG2OFF",
+        "cents": -200
+      }
+    ]
+  }
+}

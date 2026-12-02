@@ -1,0 +1,64 @@
+{
+  "id": "HH-HIGHER-007",
+  "description": "Large half Combination / half cheese on deep dish: the crust is a whole-pizza choice, charged once",
+  "status": "placeholder",
+  "tags": ["half:higher-half", "default:group"],
+  "notes": [
+    "HIGHER_HALF: Combination large 2149 vs cheese large 1599 → 2149",
+    "Whole-pizza crust choice on the line: deep dish large 150, charged once for the whole pizza (not per half)",
+    "Sauce left to the default red sauce, free",
+    "toppingCount 0",
+    "Subtotal 2149 + 150 = 2299; placeholder tax 0 → total 2299"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "splitPricing": "HIGHER_HALF"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "crust_deep_dish"
+          }
+        ],
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2299,
+    "taxCents": 0,
+    "totalCents": 2299,
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 2299,
+        "toppingCount": 0
+      }
+    ]
+  }
+}

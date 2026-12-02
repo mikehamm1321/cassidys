@@ -1,0 +1,53 @@
+{
+  "id": "CM-COUPON-008",
+  "description": "MED1OFF on one line of three Medium pizzas: $1 off once",
+  "status": "placeholder",
+  "tags": ["cassidys:coupon", "coupon:fixed", "coupon:one-unit", "tax:half-up"],
+  "notes": [
+    "Owner, 2026-11-14: a $ off coupon applies once, to one pizza",
+    "Medium cheese 1679 x 3 = 5037",
+    "MED1OFF is amountOff ONE_UNIT: 100 off one of the three units; discount 100",
+    "Taxable 5037 - 100 = 4937",
+    "Tax 9.75%: 4937 x 0.0975 = 481.3575 -> 481; total 4937 + 481 = 5418"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "m",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "quantity": 3
+      }
+    ],
+    "couponCodes": ["MED1OFF"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 5037,
+    "discountCents": 100,
+    "taxCents": 481,
+    "totalCents": 5418,
+    "lines": [
+      {
+        "lineId": "m",
+        "extendedCents": 5037,
+        "discountCents": 100,
+        "taxableCents": 4937
+      }
+    ],
+    "adjustments": [
+      {
+        "code": "MED1OFF",
+        "cents": -100
+      }
+    ]
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "id": "PA-QTR-003",
+  "description": "Four different toppings, one per quarter, on a large",
+  "status": "placeholder",
+  "tags": ["portion:quarter"],
+  "notes": [
+    "pepperoni Q1: 200 / 4 = 50",
+    "sausage Q2: 200 / 4 = 50",
+    "chicken (tier B, large 275) Q3: 275 / 4 = 68.75 → 69",
+    "artichoke (tier C, large 325) Q4: 325 / 4 = 81.25 → 81",
+    "1599 + 50 + 50 + 69 + 81 = 1849; tax 0 → total 1849",
+    "toppingCount 4 × 0.25 = 1"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "portionModes": ["WHOLE", "LEFT", "RIGHT", "Q1", "Q2", "Q3", "Q4"],
+      "partialToppingPricing": "BY_FRACTION"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "q",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni",
+            "portion": "Q1"
+          },
+          {
+            "modifierId": "sausage",
+            "portion": "Q2"
+          },
+          {
+            "modifierId": "chicken",
+            "portion": "Q3"
+          },
+          {
+            "modifierId": "artichoke",
+            "portion": "Q4"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1849,
+    "totalCents": 1849,
+    "lines": [
+      {
+        "lineId": "q",
+        "unitCents": 1849,
+        "toppingCount": 1
+      }
+    ]
+  }
+}

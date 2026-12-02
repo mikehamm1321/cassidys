@@ -1,0 +1,29 @@
+[
+  {
+    "label": "D1 an address inside a no-delivery shape shows no alert",
+    "dir": "apps/pos",
+    "file": "src/order/DeliverySheet.tsx",
+    "from": "const refused = eligibility?.status === 'OUTSIDE' || eligibility?.status === 'BLOCKED';",
+    "to": "const refused = eligibility?.status === 'OUTSIDE';",
+    "test": "test/delivery-sheet.test.tsx",
+    "pattern": "red alert"
+  },
+  {
+    "label": "D2 the alert is shown for every address",
+    "dir": "apps/pos",
+    "file": "src/order/DeliverySheet.tsx",
+    "from": "const refused = eligibility?.status === 'OUTSIDE' || eligibility?.status === 'BLOCKED';",
+    "to": "const refused = true;",
+    "test": "test/delivery-sheet.test.tsx",
+    "pattern": "inside the area"
+  },
+  {
+    "label": "D3 pickup stays a quiet button when delivery is refused",
+    "dir": "apps/pos",
+    "file": "src/order/DeliverySheet.tsx",
+    "from": "variant={refused ? 'primary' : 'secondary'}",
+    "to": "variant=\"secondary\"",
+    "test": "test/delivery-sheet.test.tsx",
+    "pattern": "red alert"
+  }
+]

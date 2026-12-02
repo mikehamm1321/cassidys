@@ -1,0 +1,42 @@
+{
+  "id": "PA-ADD-005",
+  "description": "An explicit action ADD and an omitted action price the same",
+  "status": "placeholder",
+  "tags": ["action:add"],
+  "notes": [
+    "small pepperoni 125 with \"action\": \"ADD\" → 1099 + 125 = 1224",
+    "small mushroom 125 with no action (defaults to ADD) → 1224",
+    "1224 + 1224 = 2448; tax 0 → total 2448"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "modifiers": [{ "modifierId": "pepperoni", "action": "ADD" }]
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "small",
+        "modifiers": [{ "modifierId": "mushroom" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2448,
+    "totalCents": 2448,
+    "lines": [
+      { "lineId": "a", "unitCents": 1224, "toppingCount": 1 },
+      { "lineId": "b", "unitCents": 1224, "toppingCount": 1 }
+    ]
+  }
+}

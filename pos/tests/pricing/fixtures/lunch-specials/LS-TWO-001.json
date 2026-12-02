@@ -1,0 +1,68 @@
+{
+  "id": "LS-TWO-001",
+  "description": "Two different specials on one order: Personal pizza and soda (instance 1) and Sandwich and soda (instance 2)",
+  "status": "placeholder",
+  "tags": ["cassidys:lunch", "combo:coverage", "tax:per-category", "tax:half-up"],
+  "notes": [
+    "Each special is its own COMBO adjustment, split only over its own lines",
+    "Instance 1 as LS-PIZZA-001: saving 184 -> pizza 138 (taxable 676), soda 46 (taxable 223)",
+    "Instance 2 as LS-SAND-001: saving 109 -> sandwich 86 (taxable 903), fountain soda 23 (taxable 246)",
+    "Subtotal 1083 + 1258 = 2341; discount 184 + 109 = 293",
+    "Tax once per category for the order: food 676 + 903 = 1579 x 0.0975 = 153.9525 -> 154; beverage 223 + 246 = 469 x 0.0975 = 45.7275 -> 46; tax 200",
+    "Total 2341 - 293 + 200 = 2248 (899 + 1149 = 2048, plus 200 tax)"
+  ],
+  "menu": { "kind": "cassidys" },
+  "context": {
+    "at": "2026-11-16T12:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "pizza_cheese",
+        "variantId": "personal",
+        "modifiers": [{ "modifierId": "pepperoni" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "pizza" }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "soda_16oz",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "coke" }],
+        "combo": { "comboId": "lunch_pizza_soda", "instance": "1", "slotId": "soda" }
+      },
+      {
+        "lineId": "l3",
+        "itemId": "sandwich_turkey",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "sw_american" }, { "modifierId": "side_chips" }],
+        "combo": { "comboId": "lunch_sandwich_soda", "instance": "2", "slotId": "sandwich" }
+      },
+      {
+        "lineId": "l4",
+        "itemId": "fountain_soda",
+        "variantId": "regular",
+        "combo": { "comboId": "lunch_sandwich_soda", "instance": "2", "slotId": "soda" }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2341,
+    "discountCents": 293,
+    "taxCents": 200,
+    "totalCents": 2248,
+    "lines": [
+      { "lineId": "l1", "discountCents": 138, "taxableCents": 676 },
+      { "lineId": "l2", "discountCents": 46, "taxableCents": 223 },
+      { "lineId": "l3", "discountCents": 86, "taxableCents": 903 },
+      { "lineId": "l4", "discountCents": 23, "taxableCents": 246 }
+    ],
+    "adjustments": [
+      { "id": "combo:lunch_pizza_soda:1", "cents": -184 },
+      { "id": "combo:lunch_sandwich_soda:2", "cents": -109 }
+    ]
+  }
+}

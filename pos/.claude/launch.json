@@ -1,0 +1,41 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "api",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@cassidys/app-api", "dev"],
+      "port": 4000
+    },
+    {
+      "name": "admin",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@cassidys/app-admin", "dev"],
+      "port": 5174
+    },
+    {
+      "name": "ui-gallery",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@cassidys/ui", "exec", "vite", "--port", "5175"],
+      "port": 5175
+    },
+    {
+      "name": "kds",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@cassidys/app-kds", "dev"],
+      "port": 5176
+    },
+    {
+      "name": "driver",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@cassidys/app-driver", "dev"],
+      "port": 5177
+    },
+    {
+      "name": "pos",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@cassidys/app-pos", "dev"],
+      "port": 5173
+    }
+  ]
+}

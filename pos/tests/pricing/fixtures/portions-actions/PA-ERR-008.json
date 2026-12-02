@@ -1,0 +1,28 @@
+{
+  "id": "PA-ERR-008",
+  "description": "Two crusts on one pizza exceed the crust group maximum of 1",
+  "status": "placeholder",
+  "tags": ["error:max-selections"],
+  "notes": ["crust group maxSelect 1; crust_thin + crust_deep_dish = 2 → MAX_SELECTIONS_EXCEEDED"],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "c",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "crust_thin" }, { "modifierId": "crust_deep_dish" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["MAX_SELECTIONS_EXCEEDED"],
+    "messageIncludes": ["at most 1"]
+  }
+}

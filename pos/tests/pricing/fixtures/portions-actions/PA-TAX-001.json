@@ -1,0 +1,38 @@
+{
+  "id": "PA-TAX-001",
+  "description": "Tax is rounded per category: food and beverage at 8.25% give 186, not 185",
+  "status": "placeholder",
+  "tags": ["tax:per-category"],
+  "notes": [
+    "xlarge cheese 1899 (prepared_food); soda_2l 349 (beverage); subtotal 2248",
+    "prepared_food: 1899 × 0.0825 = 156.6675 → 157",
+    "beverage: 349 × 0.0825 = 28.7925 → 29",
+    "tax 157 + 29 = 186 (one rounding of 2248 × 0.0825 = 185.46 would give 185)",
+    "total 2248 + 186 = 2434"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "patch": { "taxRatesBps": { "prepared_food": 825, "beverage": 825 } }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      { "lineId": "p", "itemId": "pizza_cheese", "variantId": "xlarge" },
+      { "lineId": "d", "itemId": "soda_2l", "variantId": "regular" }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2248,
+    "totalCents": 2434,
+    "lines": [
+      { "lineId": "p", "unitCents": 1899, "taxableCents": 1899 },
+      { "lineId": "d", "unitCents": 349, "taxableCents": 349 }
+    ],
+    "taxCents": 186
+  }
+}

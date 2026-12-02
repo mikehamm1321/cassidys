@@ -1,0 +1,39 @@
+{
+  "id": "SP-REMOVE-003",
+  "description": "Small Meat Lover's, no ham and no salami, 75¢ credit each: two removals credit twice",
+  "status": "placeholder",
+  "tags": ["specialty:remove-credit"],
+  "notes": [
+    "Policy override: removalCreditCents = 75",
+    "Meat Lover's small base 1599 (recipe: pepperoni, sausage, ham, bacon, salami)",
+    "REMOVE ham → credit 75",
+    "REMOVE salami → credit 75",
+    "Subtotal 1599 − 75 − 75 = 1449; placeholder tax 0 → total 1449"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "removalCreditCents": 75 } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_meat_lovers",
+        "variantId": "small",
+        "modifiers": [
+          { "modifierId": "ham", "action": "REMOVE" },
+          { "modifierId": "salami", "action": "REMOVE" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1449,
+    "taxCents": 0,
+    "totalCents": 1449,
+    "lines": [{ "lineId": "a", "unitCents": 1449, "toppingCount": 0 }]
+  }
+}

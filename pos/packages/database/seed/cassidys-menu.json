@@ -1,0 +1,2539 @@
+{
+  "schemaVersion": 1,
+  "locationId": "set-by-hub-setup",
+  "currency": "USD",
+  "status": "placeholder",
+  "name": "Cassidy's Pizza menu (owner-supplied 2026-11-07; open items per Q-26…Q-30)",
+  "taxCategories": [
+    {
+      "id": "prepared_food",
+      "name": "Prepared food",
+      "rateBps": 975
+    },
+    {
+      "id": "beverage",
+      "name": "Beverage",
+      "rateBps": 975
+    }
+  ],
+  "categories": [
+    {
+      "id": "pizza",
+      "name": "Build Your Own Pizza",
+      "sortOrder": 1,
+      "kitchenStation": "make_line"
+    },
+    {
+      "id": "specialty_pizza",
+      "name": "Specialty Pizzas",
+      "sortOrder": 2,
+      "kitchenStation": "make_line"
+    },
+    {
+      "id": "appetizers",
+      "name": "Appetizers",
+      "sortOrder": 3,
+      "kitchenStation": "fryer"
+    },
+    {
+      "id": "salads",
+      "name": "Salads",
+      "sortOrder": 4,
+      "kitchenStation": "none"
+    },
+    {
+      "id": "sandwiches",
+      "name": "Sandwiches",
+      "sortOrder": 5,
+      "kitchenStation": "make_line"
+    },
+    {
+      "id": "drinks",
+      "name": "Beverages",
+      "sortOrder": 6
+    },
+    {
+      "id": "sides",
+      "name": "Sides",
+      "sortOrder": 7,
+      "kitchenStation": "none"
+    }
+  ],
+  "items": [
+    {
+      "id": "pizza_cheese",
+      "categoryId": "pizza",
+      "name": "Cheese Pizza",
+      "kind": "PIZZA",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "personal",
+          "sizeKey": "personal",
+          "name": "Personal",
+          "priceCents": 719,
+          "sortOrder": 1,
+          "allowsSections": false
+        },
+        {
+          "id": "small",
+          "sizeKey": "small",
+          "name": "Small",
+          "priceCents": 1159,
+          "sortOrder": 2,
+          "allowsSections": true
+        },
+        {
+          "id": "medium",
+          "sizeKey": "medium",
+          "name": "Medium",
+          "priceCents": 1679,
+          "sortOrder": 3,
+          "allowsSections": true
+        },
+        {
+          "id": "large",
+          "sizeKey": "large",
+          "name": "Large",
+          "priceCents": 2189,
+          "sortOrder": 4,
+          "allowsSections": true
+        },
+        {
+          "id": "xlarge",
+          "sizeKey": "xlarge",
+          "name": "Extra Large",
+          "priceCents": 2669,
+          "sortOrder": 5,
+          "allowsSections": true
+        }
+      ],
+      "modifierGroupIds": ["crust", "sauce", "cheese", "toppings"],
+      "sortOrder": 1,
+      "description": "Build your own: cheese pizza plus toppings at the per-size add-on price."
+    },
+    {
+      "id": "pizza_combination",
+      "categoryId": "specialty_pizza",
+      "name": "Combination",
+      "kind": "PIZZA",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "personal",
+          "sizeKey": "personal",
+          "name": "Personal",
+          "priceCents": 1099,
+          "sortOrder": 1,
+          "allowsSections": false
+        },
+        {
+          "id": "small",
+          "sizeKey": "small",
+          "name": "Small",
+          "priceCents": 1879,
+          "sortOrder": 2,
+          "allowsSections": true
+        },
+        {
+          "id": "medium",
+          "sizeKey": "medium",
+          "name": "Medium",
+          "priceCents": 2679,
+          "sortOrder": 3,
+          "allowsSections": true
+        },
+        {
+          "id": "large",
+          "sizeKey": "large",
+          "name": "Large",
+          "priceCents": 3429,
+          "sortOrder": 4,
+          "allowsSections": true
+        },
+        {
+          "id": "xlarge",
+          "sizeKey": "xlarge",
+          "name": "Extra Large",
+          "priceCents": 4149,
+          "sortOrder": 5,
+          "allowsSections": true
+        }
+      ],
+      "modifierGroupIds": ["crust", "sauce", "cheese", "toppings"],
+      "sortOrder": 1,
+      "description": "Three cheeses, salami, pepperoni, mushrooms, bell peppers, diced onions, black olives, linguica, sausage",
+      "recipe": {
+        "includedModifierIds": [
+          "salami",
+          "pepperoni",
+          "mushroom",
+          "bell_pepper",
+          "white_onion",
+          "black_olives",
+          "linguica",
+          "sausage"
+        ]
+      }
+    },
+    {
+      "id": "pizza_vegetarian_combo",
+      "categoryId": "specialty_pizza",
+      "name": "Vegetarian Combo",
+      "kind": "PIZZA",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "personal",
+          "sizeKey": "personal",
+          "name": "Personal",
+          "priceCents": 1099,
+          "sortOrder": 1,
+          "allowsSections": false
+        },
+        {
+          "id": "small",
+          "sizeKey": "small",
+          "name": "Small",
+          "priceCents": 1879,
+          "sortOrder": 2,
+          "allowsSections": true
+        },
+        {
+          "id": "medium",
+          "sizeKey": "medium",
+          "name": "Medium",
+          "priceCents": 2679,
+          "sortOrder": 3,
+          "allowsSections": true
+        },
+        {
+          "id": "large",
+          "sizeKey": "large",
+          "name": "Large",
+          "priceCents": 3429,
+          "sortOrder": 4,
+          "allowsSections": true
+        },
+        {
+          "id": "xlarge",
+          "sizeKey": "xlarge",
+          "name": "Extra Large",
+          "priceCents": 4149,
+          "sortOrder": 5,
+          "allowsSections": true
+        }
+      ],
+      "modifierGroupIds": ["crust", "sauce", "cheese", "toppings"],
+      "sortOrder": 2,
+      "description": "Three cheeses, mushrooms, tomatoes, bell peppers, diced onions, black olives, artichokes",
+      "recipe": {
+        "includedModifierIds": [
+          "mushroom",
+          "tomatoes",
+          "bell_pepper",
+          "white_onion",
+          "black_olives",
+          "artichoke_hearts"
+        ]
+      }
+    },
+    {
+      "id": "pizza_all_meat",
+      "categoryId": "specialty_pizza",
+      "name": "All Meat Combo",
+      "kind": "PIZZA",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "personal",
+          "sizeKey": "personal",
+          "name": "Personal",
+          "priceCents": 1099,
+          "sortOrder": 1,
+          "allowsSections": false
+        },
+        {
+          "id": "small",
+          "sizeKey": "small",
+          "name": "Small",
+          "priceCents": 1879,
+          "sortOrder": 2,
+          "allowsSections": true
+        },
+        {
+          "id": "medium",
+          "sizeKey": "medium",
+          "name": "Medium",
+          "priceCents": 2679,
+          "sortOrder": 3,
+          "allowsSections": true
+        },
+        {
+          "id": "large",
+          "sizeKey": "large",
+          "name": "Large",
+          "priceCents": 3429,
+          "sortOrder": 4,
+          "allowsSections": true
+        },
+        {
+          "id": "xlarge",
+          "sizeKey": "xlarge",
+          "name": "Extra Large",
+          "priceCents": 4149,
+          "sortOrder": 5,
+          "allowsSections": true
+        }
+      ],
+      "modifierGroupIds": ["crust", "sauce", "cheese", "toppings"],
+      "sortOrder": 3,
+      "description": "Three cheeses, salami, pepperoni, linguica, sausage",
+      "recipe": {
+        "includedModifierIds": ["salami", "pepperoni", "linguica", "sausage"]
+      }
+    },
+    {
+      "id": "pizza_italian_delight",
+      "categoryId": "specialty_pizza",
+      "name": "Italian Delight",
+      "kind": "PIZZA",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "personal",
+          "sizeKey": "personal",
+          "name": "Personal",
+          "priceCents": 1099,
+          "sortOrder": 1,
+          "allowsSections": false
+        },
+        {
+          "id": "small",
+          "sizeKey": "small",
+          "name": "Small",
+          "priceCents": 1879,
+          "sortOrder": 2,
+          "allowsSections": true
+        },
+        {
+          "id": "medium",
+          "sizeKey": "medium",
+          "name": "Medium",
+          "priceCents": 2679,
+          "sortOrder": 3,
+          "allowsSections": true
+        },
+        {
+          "id": "large",
+          "sizeKey": "large",
+          "name": "Large",
+          "priceCents": 3429,
+          "sortOrder": 4,
+          "allowsSections": true
+        },
+        {
+          "id": "xlarge",
+          "sizeKey": "xlarge",
+          "name": "Extra Large",
+          "priceCents": 4149,
+          "sortOrder": 5,
+          "allowsSections": true
+        }
+      ],
+      "modifierGroupIds": ["crust", "sauce", "cheese", "toppings"],
+      "sortOrder": 4,
+      "description": "Creamy sauce, three cheeses, pepperoni, mushrooms, sausage, fresh tomatoes, fresh chopped garlic",
+      "recipe": {
+        "includedModifierIds": [
+          "creamy_sauce",
+          "pepperoni",
+          "mushroom",
+          "sausage",
+          "tomatoes",
+          "garlic"
+        ]
+      }
+    },
+    {
+      "id": "pizza_chicken_delight",
+      "categoryId": "specialty_pizza",
+      "name": "Chicken Delight",
+      "kind": "PIZZA",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "personal",
+          "sizeKey": "personal",
+          "name": "Personal",
+          "priceCents": 1099,
+          "sortOrder": 1,
+          "allowsSections": false
+        },
+        {
+          "id": "small",
+          "sizeKey": "small",
+          "name": "Small",
+          "priceCents": 1879,
+          "sortOrder": 2,
+          "allowsSections": true
+        },
+        {
+          "id": "medium",
+          "sizeKey": "medium",
+          "name": "Medium",
+          "priceCents": 2679,
+          "sortOrder": 3,
+          "allowsSections": true
+        },
+        {
+          "id": "large",
+          "sizeKey": "large",
+          "name": "Large",
+          "priceCents": 3429,
+          "sortOrder": 4,
+          "allowsSections": true
+        },
+        {
+          "id": "xlarge",
+          "sizeKey": "xlarge",
+          "name": "Extra Large",
+          "priceCents": 4149,
+          "sortOrder": 5,
+          "allowsSections": true
+        }
+      ],
+      "modifierGroupIds": ["crust", "sauce", "cheese", "toppings"],
+      "sortOrder": 5,
+      "description": "Creamy sauce, three cheeses, garlic, mushrooms, red onions, tomatoes, chicken, seasoning",
+      "recipe": {
+        "includedModifierIds": [
+          "creamy_sauce",
+          "garlic",
+          "mushroom",
+          "red_onion",
+          "tomatoes",
+          "chicken",
+          "seasoning"
+        ]
+      }
+    },
+    {
+      "id": "pizza_veggie_delight",
+      "categoryId": "specialty_pizza",
+      "name": "Veggie Delight",
+      "kind": "PIZZA",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "personal",
+          "sizeKey": "personal",
+          "name": "Personal",
+          "priceCents": 1099,
+          "sortOrder": 1,
+          "allowsSections": false
+        },
+        {
+          "id": "small",
+          "sizeKey": "small",
+          "name": "Small",
+          "priceCents": 1879,
+          "sortOrder": 2,
+          "allowsSections": true
+        },
+        {
+          "id": "medium",
+          "sizeKey": "medium",
+          "name": "Medium",
+          "priceCents": 2679,
+          "sortOrder": 3,
+          "allowsSections": true
+        },
+        {
+          "id": "large",
+          "sizeKey": "large",
+          "name": "Large",
+          "priceCents": 3429,
+          "sortOrder": 4,
+          "allowsSections": true
+        },
+        {
+          "id": "xlarge",
+          "sizeKey": "xlarge",
+          "name": "Extra Large",
+          "priceCents": 4149,
+          "sortOrder": 5,
+          "allowsSections": true
+        }
+      ],
+      "modifierGroupIds": ["crust", "sauce", "cheese", "toppings"],
+      "sortOrder": 6,
+      "description": "Creamy sauce, three cheeses, chopped garlic, artichoke hearts, tomatoes, red onion, mushroom, zucchini, seasoning",
+      "recipe": {
+        "includedModifierIds": [
+          "creamy_sauce",
+          "garlic",
+          "artichoke_hearts",
+          "tomatoes",
+          "red_onion",
+          "mushroom",
+          "zucchini",
+          "seasoning"
+        ]
+      }
+    },
+    {
+      "id": "pizza_pesto_lovers",
+      "categoryId": "specialty_pizza",
+      "name": "Pesto Lovers Delight",
+      "kind": "PIZZA",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "personal",
+          "sizeKey": "personal",
+          "name": "Personal",
+          "priceCents": 1099,
+          "sortOrder": 1,
+          "allowsSections": false
+        },
+        {
+          "id": "small",
+          "sizeKey": "small",
+          "name": "Small",
+          "priceCents": 1879,
+          "sortOrder": 2,
+          "allowsSections": true
+        },
+        {
+          "id": "medium",
+          "sizeKey": "medium",
+          "name": "Medium",
+          "priceCents": 2679,
+          "sortOrder": 3,
+          "allowsSections": true
+        },
+        {
+          "id": "large",
+          "sizeKey": "large",
+          "name": "Large",
+          "priceCents": 3429,
+          "sortOrder": 4,
+          "allowsSections": true
+        },
+        {
+          "id": "xlarge",
+          "sizeKey": "xlarge",
+          "name": "Extra Large",
+          "priceCents": 4149,
+          "sortOrder": 5,
+          "allowsSections": true
+        }
+      ],
+      "modifierGroupIds": ["crust", "sauce", "cheese", "toppings"],
+      "sortOrder": 7,
+      "description": "Pesto sauce, three cheeses, chopped garlic, mushrooms, olives, tomato, onions, zucchini",
+      "recipe": {
+        "includedModifierIds": [
+          "pesto_sauce",
+          "garlic",
+          "mushroom",
+          "black_olives",
+          "tomatoes",
+          "white_onion",
+          "zucchini"
+        ]
+      }
+    },
+    {
+      "id": "pizza_bacon_supreme",
+      "categoryId": "specialty_pizza",
+      "name": "Bacon Supreme",
+      "kind": "PIZZA",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "personal",
+          "sizeKey": "personal",
+          "name": "Personal",
+          "priceCents": 1099,
+          "sortOrder": 1,
+          "allowsSections": false
+        },
+        {
+          "id": "small",
+          "sizeKey": "small",
+          "name": "Small",
+          "priceCents": 1879,
+          "sortOrder": 2,
+          "allowsSections": true
+        },
+        {
+          "id": "medium",
+          "sizeKey": "medium",
+          "name": "Medium",
+          "priceCents": 2679,
+          "sortOrder": 3,
+          "allowsSections": true
+        },
+        {
+          "id": "large",
+          "sizeKey": "large",
+          "name": "Large",
+          "priceCents": 3429,
+          "sortOrder": 4,
+          "allowsSections": true
+        },
+        {
+          "id": "xlarge",
+          "sizeKey": "xlarge",
+          "name": "Extra Large",
+          "priceCents": 4149,
+          "sortOrder": 5,
+          "allowsSections": true
+        }
+      ],
+      "modifierGroupIds": ["crust", "sauce", "cheese", "toppings"],
+      "sortOrder": 8,
+      "description": "Ham, sausage, bacon, tomatoes, creamy sauce",
+      "recipe": {
+        "includedModifierIds": ["ham", "sausage", "bacon", "tomatoes", "creamy_sauce"]
+      }
+    },
+    {
+      "id": "pizza_mexican_combo",
+      "categoryId": "specialty_pizza",
+      "name": "Mexican Combo",
+      "kind": "PIZZA",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "personal",
+          "sizeKey": "personal",
+          "name": "Personal",
+          "priceCents": 1099,
+          "sortOrder": 1,
+          "allowsSections": false
+        },
+        {
+          "id": "small",
+          "sizeKey": "small",
+          "name": "Small",
+          "priceCents": 1879,
+          "sortOrder": 2,
+          "allowsSections": true
+        },
+        {
+          "id": "medium",
+          "sizeKey": "medium",
+          "name": "Medium",
+          "priceCents": 2679,
+          "sortOrder": 3,
+          "allowsSections": true
+        },
+        {
+          "id": "large",
+          "sizeKey": "large",
+          "name": "Large",
+          "priceCents": 3429,
+          "sortOrder": 4,
+          "allowsSections": true
+        },
+        {
+          "id": "xlarge",
+          "sizeKey": "xlarge",
+          "name": "Extra Large",
+          "priceCents": 4149,
+          "sortOrder": 5,
+          "allowsSections": true
+        }
+      ],
+      "modifierGroupIds": ["crust", "sauce", "cheese", "toppings"],
+      "sortOrder": 9,
+      "description": "Bell peppers, onions, black olives, jalapeño, chorizo",
+      "recipe": {
+        "includedModifierIds": ["bell_pepper", "white_onion", "black_olives", "jalapeno", "chorizo"]
+      }
+    },
+    {
+      "id": "pizza_bbq",
+      "categoryId": "specialty_pizza",
+      "name": "BBQ",
+      "kind": "PIZZA",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "personal",
+          "sizeKey": "personal",
+          "name": "Personal",
+          "priceCents": 1099,
+          "sortOrder": 1,
+          "allowsSections": false
+        },
+        {
+          "id": "small",
+          "sizeKey": "small",
+          "name": "Small",
+          "priceCents": 1879,
+          "sortOrder": 2,
+          "allowsSections": true
+        },
+        {
+          "id": "medium",
+          "sizeKey": "medium",
+          "name": "Medium",
+          "priceCents": 2679,
+          "sortOrder": 3,
+          "allowsSections": true
+        },
+        {
+          "id": "large",
+          "sizeKey": "large",
+          "name": "Large",
+          "priceCents": 3429,
+          "sortOrder": 4,
+          "allowsSections": true
+        },
+        {
+          "id": "xlarge",
+          "sizeKey": "xlarge",
+          "name": "Extra Large",
+          "priceCents": 4149,
+          "sortOrder": 5,
+          "allowsSections": true
+        }
+      ],
+      "modifierGroupIds": ["crust", "sauce", "cheese", "toppings"],
+      "sortOrder": 10,
+      "description": "BBQ sauce, chicken, bacon, red onions, tomatoes, cheese",
+      "recipe": {
+        "includedModifierIds": ["bbq_sauce", "chicken", "bacon", "red_onion", "tomatoes"]
+      }
+    },
+    {
+      "id": "pizza_hawaiian",
+      "categoryId": "specialty_pizza",
+      "name": "Hawaiian",
+      "kind": "PIZZA",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "personal",
+          "sizeKey": "personal",
+          "name": "Personal",
+          "priceCents": 909,
+          "sortOrder": 1,
+          "allowsSections": false
+        },
+        {
+          "id": "small",
+          "sizeKey": "small",
+          "name": "Small",
+          "priceCents": 1519,
+          "sortOrder": 2,
+          "allowsSections": true
+        },
+        {
+          "id": "medium",
+          "sizeKey": "medium",
+          "name": "Medium",
+          "priceCents": 2179,
+          "sortOrder": 3,
+          "allowsSections": true
+        },
+        {
+          "id": "large",
+          "sizeKey": "large",
+          "name": "Large",
+          "priceCents": 2809,
+          "sortOrder": 4,
+          "allowsSections": true
+        },
+        {
+          "id": "xlarge",
+          "sizeKey": "xlarge",
+          "name": "Extra Large",
+          "priceCents": 3409,
+          "sortOrder": 5,
+          "allowsSections": true
+        }
+      ],
+      "modifierGroupIds": ["crust", "sauce", "cheese", "toppings"],
+      "sortOrder": 11,
+      "description": "Ham, pineapple (priced as a two-topping pizza)",
+      "recipe": {
+        "includedModifierIds": ["ham", "pineapple"]
+      }
+    },
+    {
+      "id": "pizza_strawberry",
+      "categoryId": "specialty_pizza",
+      "name": "Strawberry Pizza",
+      "kind": "PIZZA",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "large",
+          "sizeKey": "large",
+          "name": "Large",
+          "priceCents": 3429,
+          "sortOrder": 1,
+          "allowsSections": true
+        }
+      ],
+      "modifierGroupIds": ["crust", "sauce", "cheese", "toppings"],
+      "sortOrder": 12,
+      "description": "Strawberries, cream cheese (Large only)",
+      "recipe": {
+        "includedModifierIds": ["strawberries", "cream_cheese"]
+      }
+    },
+    {
+      "id": "pizza_pesto_chicken",
+      "categoryId": "specialty_pizza",
+      "name": "Pesto Chicken",
+      "kind": "PIZZA",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "personal",
+          "sizeKey": "personal",
+          "name": "Personal",
+          "priceCents": 1099,
+          "sortOrder": 1,
+          "allowsSections": false
+        },
+        {
+          "id": "small",
+          "sizeKey": "small",
+          "name": "Small",
+          "priceCents": 1879,
+          "sortOrder": 2,
+          "allowsSections": true
+        },
+        {
+          "id": "medium",
+          "sizeKey": "medium",
+          "name": "Medium",
+          "priceCents": 2679,
+          "sortOrder": 3,
+          "allowsSections": true
+        },
+        {
+          "id": "large",
+          "sizeKey": "large",
+          "name": "Large",
+          "priceCents": 3429,
+          "sortOrder": 4,
+          "allowsSections": true
+        },
+        {
+          "id": "xlarge",
+          "sizeKey": "xlarge",
+          "name": "Extra Large",
+          "priceCents": 4149,
+          "sortOrder": 5,
+          "allowsSections": true
+        }
+      ],
+      "modifierGroupIds": ["crust", "sauce", "cheese", "toppings", "pesto_chicken_bacon"],
+      "sortOrder": 13,
+      "description": "Pesto sauce, chicken, tomatoes, red onions, garlic; with or without bacon",
+      "recipe": {
+        "includedModifierIds": ["pesto_sauce", "chicken", "tomatoes", "red_onion", "garlic"]
+      }
+    },
+    {
+      "id": "wings_5",
+      "categoryId": "appetizers",
+      "name": "Buffalo Wings, 5 pc",
+      "kind": "STANDARD",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 899
+        }
+      ],
+      "modifierGroupIds": ["wing_style"],
+      "sortOrder": 1
+    },
+    {
+      "id": "wings_10",
+      "categoryId": "appetizers",
+      "name": "Buffalo Wings, 10 pc",
+      "kind": "STANDARD",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 1699
+        }
+      ],
+      "modifierGroupIds": ["wing_style"],
+      "sortOrder": 2
+    },
+    {
+      "id": "garlic_bread",
+      "categoryId": "appetizers",
+      "name": "Garlic Bread",
+      "kind": "STANDARD",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 399
+        }
+      ],
+      "modifierGroupIds": ["bread_cheese"],
+      "sortOrder": 3
+    },
+    {
+      "id": "garlic_twists",
+      "categoryId": "appetizers",
+      "name": "Garlic Twists",
+      "kind": "STANDARD",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "small",
+          "sizeKey": "small",
+          "name": "Small",
+          "priceCents": 499,
+          "sortOrder": 1
+        },
+        {
+          "id": "large",
+          "sizeKey": "large",
+          "name": "Large",
+          "priceCents": 899,
+          "sortOrder": 2
+        }
+      ],
+      "sortOrder": 4
+    },
+    {
+      "id": "breadsticks",
+      "categoryId": "appetizers",
+      "name": "Bread Sticks",
+      "kind": "STANDARD",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 849
+        }
+      ],
+      "sortOrder": 5
+    },
+    {
+      "id": "salad",
+      "categoryId": "salads",
+      "name": "Salad",
+      "kind": "STANDARD",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 979
+        }
+      ],
+      "modifierGroupIds": ["salad_dressing"],
+      "sortOrder": 1
+    },
+    {
+      "id": "sandwich_pastrami",
+      "categoryId": "sandwiches",
+      "name": "Pastrami Sandwich",
+      "kind": "STANDARD",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 989
+        }
+      ],
+      "description": "Pastrami, lettuce, tomato, mayo, mustard. Oven baked on a French roll, with chips or a side green salad.",
+      "modifierGroupIds": [
+        "sandwich_cheese",
+        "sandwich_side",
+        "sandwich_salad_dressing",
+        "sandwich_extras",
+        "sandwich_comes_with"
+      ],
+      "sortOrder": 1
+    },
+    {
+      "id": "sandwich_salami",
+      "categoryId": "sandwiches",
+      "name": "Salami Sandwich",
+      "kind": "STANDARD",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 989
+        }
+      ],
+      "description": "Salami, lettuce, tomato, mayo, mustard. Oven baked on a French roll, with chips or a side green salad.",
+      "modifierGroupIds": [
+        "sandwich_cheese",
+        "sandwich_side",
+        "sandwich_salad_dressing",
+        "sandwich_extras",
+        "sandwich_comes_with"
+      ],
+      "sortOrder": 2
+    },
+    {
+      "id": "sandwich_ham",
+      "categoryId": "sandwiches",
+      "name": "Ham Sandwich",
+      "kind": "STANDARD",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 989
+        }
+      ],
+      "description": "Ham, lettuce, tomato, mayo, mustard. Oven baked on a French roll, with chips or a side green salad.",
+      "modifierGroupIds": [
+        "sandwich_cheese",
+        "sandwich_side",
+        "sandwich_salad_dressing",
+        "sandwich_extras",
+        "sandwich_comes_with"
+      ],
+      "sortOrder": 3
+    },
+    {
+      "id": "sandwich_turkey",
+      "categoryId": "sandwiches",
+      "name": "Turkey Sandwich",
+      "kind": "STANDARD",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 989
+        }
+      ],
+      "description": "Turkey, lettuce, tomato, mayo, mustard. Oven baked on a French roll, with chips or a side green salad.",
+      "modifierGroupIds": [
+        "sandwich_cheese",
+        "sandwich_side",
+        "sandwich_salad_dressing",
+        "sandwich_extras",
+        "sandwich_comes_with"
+      ],
+      "sortOrder": 4
+    },
+    {
+      "id": "sandwich_combo",
+      "categoryId": "sandwiches",
+      "name": "Combo Sandwich",
+      "kind": "STANDARD",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 989
+        }
+      ],
+      "description": "Ham, salami, turkey, lettuce, tomato, mayo, mustard. Oven baked on a French roll, with chips or a side green salad.",
+      "modifierGroupIds": [
+        "sandwich_cheese",
+        "sandwich_side",
+        "sandwich_salad_dressing",
+        "sandwich_extras",
+        "sandwich_comes_with"
+      ],
+      "sortOrder": 5
+    },
+    {
+      "id": "sandwich_pizza",
+      "categoryId": "sandwiches",
+      "name": "Pizza Sandwich",
+      "kind": "STANDARD",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 989
+        }
+      ],
+      "description": "Sauce and cheese with up to three pizza toppings. Oven baked on a French roll, with chips or a side green salad.",
+      "modifierGroupIds": [
+        "pizza_sandwich_cheese",
+        "sandwich_side",
+        "sandwich_salad_dressing",
+        "pizza_sandwich_toppings"
+      ],
+      "sortOrder": 6
+    },
+    {
+      "id": "soda_16oz",
+      "categoryId": "drinks",
+      "name": "16 oz Bottled Soda",
+      "kind": "STANDARD",
+      "taxCategoryId": "beverage",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 269
+        }
+      ],
+      "modifierGroupIds": ["bottle_flavor"],
+      "sortOrder": 1
+    },
+    {
+      "id": "soda_2l",
+      "categoryId": "drinks",
+      "name": "2 Liter Soda",
+      "kind": "STANDARD",
+      "taxCategoryId": "beverage",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 499
+        }
+      ],
+      "modifierGroupIds": ["two_liter_flavor"],
+      "sortOrder": 2
+    },
+    {
+      "id": "fountain_soda",
+      "categoryId": "drinks",
+      "name": "All-You-Can-Drink Fountain Soda",
+      "kind": "STANDARD",
+      "taxCategoryId": "beverage",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 269
+        }
+      ],
+      "description": "Dine in",
+      "sortOrder": 3
+    },
+    {
+      "id": "sd_ranch",
+      "categoryId": "sides",
+      "name": "Ranch",
+      "kind": "STANDARD",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 75
+        }
+      ],
+      "sortOrder": 1
+    },
+    {
+      "id": "sd_chips",
+      "categoryId": "sides",
+      "name": "Chips",
+      "kind": "STANDARD",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 100
+        }
+      ],
+      "sortOrder": 2
+    },
+    {
+      "id": "sd_jalapenos",
+      "categoryId": "sides",
+      "name": "Jalapeños",
+      "kind": "STANDARD",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 75
+        }
+      ],
+      "sortOrder": 3
+    },
+    {
+      "id": "sd_bbq_sauce",
+      "categoryId": "sides",
+      "name": "BBQ Sauce",
+      "kind": "STANDARD",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 75
+        }
+      ],
+      "sortOrder": 4
+    },
+    {
+      "id": "sd_anchovies",
+      "categoryId": "sides",
+      "name": "Anchovies",
+      "kind": "STANDARD",
+      "taxCategoryId": "prepared_food",
+      "variants": [
+        {
+          "id": "regular",
+          "sizeKey": "regular",
+          "name": "Regular",
+          "priceCents": 75
+        }
+      ],
+      "sortOrder": 5
+    }
+  ],
+  "modifierGroups": [
+    {
+      "id": "crust",
+      "name": "Crust",
+      "minSelect": 1,
+      "maxSelect": 1,
+      "defaultModifierIds": ["crust_regular"],
+      "modifierIds": ["crust_regular", "crust_pan"],
+      "sortOrder": 1,
+      "printDefault": false
+    },
+    {
+      "id": "sauce",
+      "name": "Sauce",
+      "minSelect": 0,
+      "maxSelect": 1,
+      "modifierIds": [
+        "light_sauce",
+        "extra_sauce",
+        "no_sauce",
+        "pesto_sauce",
+        "creamy_sauce",
+        "bbq_sauce"
+      ],
+      "sortOrder": 2
+    },
+    {
+      "id": "cheese",
+      "name": "Cheese",
+      "minSelect": 0,
+      "maxSelect": 1,
+      "modifierIds": ["extra_cheese", "light_cheese", "no_cheese"],
+      "sortOrder": 3
+    },
+    {
+      "id": "toppings",
+      "name": "Toppings",
+      "minSelect": 0,
+      "maxSelect": null,
+      "modifierIds": [
+        "salami",
+        "pepperoni",
+        "sausage",
+        "linguica",
+        "ham",
+        "bacon",
+        "chorizo",
+        "chicken",
+        "mushroom",
+        "bell_pepper",
+        "garlic",
+        "anchovies",
+        "zucchini",
+        "artichoke_hearts",
+        "jalapeno",
+        "black_olives",
+        "pineapple",
+        "tomatoes",
+        "white_onion",
+        "red_onion",
+        "seasoning",
+        "strawberries",
+        "cream_cheese"
+      ],
+      "portionable": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "wing_style",
+      "name": "Wing style",
+      "minSelect": 1,
+      "maxSelect": 1,
+      "defaultModifierIds": ["wings_regular"],
+      "modifierIds": ["wings_regular", "wings_no_sauce", "wings_sauce_on_side"],
+      "sortOrder": 1
+    },
+    {
+      "id": "bread_cheese",
+      "name": "Cheese",
+      "minSelect": 0,
+      "maxSelect": 1,
+      "modifierIds": ["bread_add_cheese"],
+      "sortOrder": 1
+    },
+    {
+      "id": "salad_dressing",
+      "name": "Dressing",
+      "minSelect": 1,
+      "maxSelect": 1,
+      "modifierIds": [
+        "ranch_dressing",
+        "thousand_island",
+        "italian_dressing",
+        "blue_cheese",
+        "no_dressing"
+      ],
+      "sortOrder": 1
+    },
+    {
+      "id": "sandwich_cheese",
+      "name": "Cheese",
+      "minSelect": 1,
+      "maxSelect": 1,
+      "modifierIds": ["sw_american", "sw_swiss", "sw_no_cheese"],
+      "sortOrder": 1
+    },
+    {
+      "id": "sandwich_side",
+      "name": "Side",
+      "minSelect": 1,
+      "maxSelect": 1,
+      "modifierIds": ["side_chips", "side_salad"],
+      "sortOrder": 2
+    },
+    {
+      "id": "sandwich_salad_dressing",
+      "name": "Dressing",
+      "minSelect": 1,
+      "maxSelect": 1,
+      "modifierIds": [
+        "ranch_dressing",
+        "thousand_island",
+        "italian_dressing",
+        "blue_cheese",
+        "no_dressing"
+      ],
+      "requiresModifierIds": ["side_salad"],
+      "sortOrder": 3
+    },
+    {
+      "id": "sandwich_extras",
+      "name": "Extras",
+      "minSelect": 0,
+      "maxSelect": null,
+      "modifierIds": [
+        "sw_extra_cheese",
+        "sw_onion",
+        "sw_red_onion",
+        "sw_jalapeno",
+        "sw_add_pastrami",
+        "sw_add_salami",
+        "sw_add_ham",
+        "sw_add_turkey",
+        "sw_add_pepperoni"
+      ],
+      "sortOrder": 4
+    },
+    {
+      "id": "sandwich_comes_with",
+      "name": "Comes with",
+      "minSelect": 0,
+      "maxSelect": null,
+      "defaultModifierIds": ["sw_lettuce", "sw_tomato", "sw_mayo", "sw_mustard"],
+      "modifierIds": ["sw_lettuce", "sw_tomato", "sw_mayo", "sw_mustard"],
+      "sortOrder": 5,
+      "printDefault": false
+    },
+    {
+      "id": "pesto_chicken_bacon",
+      "name": "Bacon",
+      "minSelect": 1,
+      "maxSelect": 1,
+      "modifierIds": ["pc_bacon", "pc_no_bacon"],
+      "sortOrder": 5
+    },
+    {
+      "id": "pizza_sandwich_cheese",
+      "name": "Cheese",
+      "minSelect": 0,
+      "maxSelect": 1,
+      "modifierIds": ["sw_extra_cheese", "sw_no_cheese"],
+      "sortOrder": 1
+    },
+    {
+      "id": "pizza_sandwich_toppings",
+      "name": "Toppings",
+      "minSelect": 0,
+      "maxSelect": 3,
+      "modifierIds": [
+        "salami",
+        "pepperoni",
+        "sausage",
+        "linguica",
+        "ham",
+        "bacon",
+        "chorizo",
+        "mushroom",
+        "bell_pepper",
+        "garlic",
+        "anchovies",
+        "zucchini",
+        "artichoke_hearts",
+        "jalapeno",
+        "black_olives",
+        "pineapple",
+        "tomatoes",
+        "white_onion",
+        "red_onion"
+      ],
+      "sortOrder": 4
+    },
+    {
+      "id": "bottle_flavor",
+      "name": "Flavor",
+      "minSelect": 1,
+      "maxSelect": 1,
+      "modifierIds": ["coke", "diet_coke", "sprite"],
+      "sortOrder": 1
+    },
+    {
+      "id": "two_liter_flavor",
+      "name": "Flavor",
+      "minSelect": 1,
+      "maxSelect": 1,
+      "modifierIds": ["coke", "diet_coke", "sprite", "root_beer", "orange"],
+      "sortOrder": 1
+    }
+  ],
+  "modifiers": [
+    {
+      "id": "crust_regular",
+      "name": "Regular crust",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "crust_pan",
+      "name": "Pan crust",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false,
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370
+      },
+      "printLabel": "PAN"
+    },
+    {
+      "id": "light_sauce",
+      "name": "Light sauce",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "extra_sauce",
+      "name": "Extra sauce",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "no_sauce",
+      "name": "No sauce",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "pesto_sauce",
+      "name": "Pesto sauce",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false,
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370
+      }
+    },
+    {
+      "id": "creamy_sauce",
+      "name": "Creamy sauce",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false,
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370
+      }
+    },
+    {
+      "id": "bbq_sauce",
+      "name": "BBQ sauce",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false,
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370
+      }
+    },
+    {
+      "id": "extra_cheese",
+      "name": "Extra cheese",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false,
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370
+      },
+      "printLabel": "XTRA CHZ"
+    },
+    {
+      "id": "light_cheese",
+      "name": "Light cheese",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "no_cheese",
+      "name": "No cheese",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "salami",
+      "name": "Salami",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "pepperoni",
+      "name": "Pepperoni",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "sausage",
+      "name": "Sausage",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "linguica",
+      "name": "Linguica",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "ham",
+      "name": "Ham",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "bacon",
+      "name": "Bacon",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "chorizo",
+      "name": "Chorizo",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "chicken",
+      "name": "Chicken",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "mushroom",
+      "name": "Mushroom",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "bell_pepper",
+      "name": "Bell Pepper",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "garlic",
+      "name": "Fresh Chopped Garlic",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A",
+      "printLabel": "GARLIC"
+    },
+    {
+      "id": "anchovies",
+      "name": "Anchovies",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "zucchini",
+      "name": "Zucchini",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "artichoke_hearts",
+      "name": "Artichoke Hearts",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "jalapeno",
+      "name": "Jalapeño",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "black_olives",
+      "name": "Black Olives",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "pineapple",
+      "name": "Pineapple",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "tomatoes",
+      "name": "Tomatoes",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "white_onion",
+      "name": "White Onion",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A",
+      "printLabel": "DICED ONION"
+    },
+    {
+      "id": "red_onion",
+      "name": "Red Onion",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "seasoning",
+      "name": "Seasoning",
+      "pricesBySize": {
+        "personal": 95,
+        "small": 180,
+        "medium": 250,
+        "large": 310,
+        "xlarge": 370,
+        "regular": 0
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A"
+    },
+    {
+      "id": "strawberries",
+      "name": "Strawberries",
+      "pricesBySize": {
+        "large": 310
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A",
+      "sizeKeys": ["large"]
+    },
+    {
+      "id": "cream_cheese",
+      "name": "Cream Cheese",
+      "pricesBySize": {
+        "large": 310
+      },
+      "allowsPortions": true,
+      "allowsExtra": true,
+      "countsAsTopping": true,
+      "tier": "A",
+      "sizeKeys": ["large"]
+    },
+    {
+      "id": "wings_regular",
+      "name": "Regular (sauced)",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "wings_no_sauce",
+      "name": "No sauce",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "wings_sauce_on_side",
+      "name": "Sauce on the side",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "bread_add_cheese",
+      "name": "Add cheese",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false,
+      "defaultPriceCents": 100
+    },
+    {
+      "id": "ranch_dressing",
+      "name": "Ranch",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "thousand_island",
+      "name": "Thousand Island",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "italian_dressing",
+      "name": "Italian",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "blue_cheese",
+      "name": "Blue Cheese",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "no_dressing",
+      "name": "No dressing",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false,
+      "printLabel": "NO DRESSING"
+    },
+    {
+      "id": "pc_bacon",
+      "name": "Bacon",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false,
+      "printLabel": "BACON"
+    },
+    {
+      "id": "pc_no_bacon",
+      "name": "No bacon",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false,
+      "printLabel": "NO BACON"
+    },
+    {
+      "id": "side_chips",
+      "name": "Chips",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "side_salad",
+      "name": "Side green salad",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "sw_american",
+      "name": "American cheese",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "sw_swiss",
+      "name": "Swiss cheese",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "sw_extra_cheese",
+      "name": "Extra cheese",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "sw_no_cheese",
+      "name": "No cheese",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "sw_onion",
+      "name": "Onion",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "sw_red_onion",
+      "name": "Red onion",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "sw_jalapeno",
+      "name": "Jalapeño",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "sw_add_pastrami",
+      "name": "Pastrami",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false,
+      "printLabel": "ADD PASTRAMI"
+    },
+    {
+      "id": "sw_add_salami",
+      "name": "Salami",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false,
+      "printLabel": "ADD SALAMI"
+    },
+    {
+      "id": "sw_add_ham",
+      "name": "Ham",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false,
+      "printLabel": "ADD HAM"
+    },
+    {
+      "id": "sw_add_turkey",
+      "name": "Turkey",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false,
+      "printLabel": "ADD TURKEY"
+    },
+    {
+      "id": "sw_add_pepperoni",
+      "name": "Pepperoni",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false,
+      "printLabel": "ADD PEPPERONI"
+    },
+    {
+      "id": "coke",
+      "name": "Coke",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "diet_coke",
+      "name": "Diet Coke",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "sprite",
+      "name": "Sprite",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "root_beer",
+      "name": "Root Beer",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "orange",
+      "name": "Orange",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "sw_lettuce",
+      "name": "Lettuce",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "sw_tomato",
+      "name": "Tomato",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "sw_mayo",
+      "name": "Mayo",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    },
+    {
+      "id": "sw_mustard",
+      "name": "Mustard",
+      "allowsPortions": false,
+      "allowsExtra": false,
+      "countsAsTopping": false
+    }
+  ],
+  "combos": [
+    {
+      "id": "lunch_pizza_soda",
+      "name": "Lunch special: Personal pizza and soda",
+      "priceCents": 899,
+      "slots": [
+        {
+          "id": "pizza",
+          "name": "Personal one-topping pizza",
+          "eligibleItemIds": ["pizza_cheese"],
+          "sizeKeys": ["personal"],
+          "includedToppingCount": 1
+        },
+        {
+          "id": "soda",
+          "name": "Soda",
+          "eligibleItemIds": ["soda_16oz", "fountain_soda"]
+        }
+      ],
+      "channels": ["COUNTER", "PHONE"],
+      "days": ["MON", "TUE", "WED", "THU", "FRI"],
+      "startTime": "11:00",
+      "endTime": "16:00",
+      "autoSuggest": false,
+      "active": true
+    },
+    {
+      "id": "lunch_sandwich_soda",
+      "name": "Lunch special: Sandwich and soda",
+      "priceCents": 1149,
+      "slots": [
+        {
+          "id": "sandwich",
+          "name": "Sandwich",
+          "eligibleItemIds": [
+            "sandwich_pastrami",
+            "sandwich_salami",
+            "sandwich_ham",
+            "sandwich_turkey",
+            "sandwich_combo",
+            "sandwich_pizza"
+          ],
+          "upgrades": [
+            {
+              "itemId": "sandwich_pastrami",
+              "extraCents": 100
+            }
+          ]
+        },
+        {
+          "id": "soda",
+          "name": "Soda",
+          "eligibleItemIds": ["soda_16oz", "fountain_soda"]
+        }
+      ],
+      "channels": ["COUNTER", "PHONE"],
+      "days": ["MON", "TUE", "WED", "THU", "FRI"],
+      "startTime": "11:00",
+      "endTime": "16:00",
+      "autoSuggest": false,
+      "active": true
+    },
+    {
+      "id": "lunch_pizza_salad_soda",
+      "name": "Lunch special: Personal pizza, salad and soda",
+      "priceCents": 1399,
+      "slots": [
+        {
+          "id": "pizza",
+          "name": "Personal one-topping pizza",
+          "eligibleItemIds": ["pizza_cheese"],
+          "sizeKeys": ["personal"],
+          "includedToppingCount": 1
+        },
+        {
+          "id": "salad",
+          "name": "Small salad",
+          "eligibleItemIds": ["salad"],
+          "lineName": "Small salad"
+        },
+        {
+          "id": "soda",
+          "name": "Soda",
+          "eligibleItemIds": ["soda_16oz", "fountain_soda"]
+        }
+      ],
+      "channels": ["COUNTER", "PHONE"],
+      "days": ["MON", "TUE", "WED", "THU", "FRI"],
+      "startTime": "11:00",
+      "endTime": "16:00",
+      "autoSuggest": false,
+      "active": true
+    },
+    {
+      "id": "lunch_sandwich_salad_soda",
+      "name": "Lunch special: Sandwich, salad and soda",
+      "priceCents": 1459,
+      "slots": [
+        {
+          "id": "sandwich",
+          "name": "Sandwich",
+          "eligibleItemIds": [
+            "sandwich_pastrami",
+            "sandwich_salami",
+            "sandwich_ham",
+            "sandwich_turkey",
+            "sandwich_combo",
+            "sandwich_pizza"
+          ],
+          "upgrades": [
+            {
+              "itemId": "sandwich_pastrami",
+              "extraCents": 100
+            }
+          ]
+        },
+        {
+          "id": "salad",
+          "name": "Small salad",
+          "eligibleItemIds": ["salad"],
+          "lineName": "Small salad"
+        },
+        {
+          "id": "soda",
+          "name": "Soda",
+          "eligibleItemIds": ["soda_16oz", "fountain_soda"]
+        }
+      ],
+      "channels": ["COUNTER", "PHONE"],
+      "days": ["MON", "TUE", "WED", "THU", "FRI"],
+      "startTime": "11:00",
+      "endTime": "16:00",
+      "autoSuggest": false,
+      "active": true
+    }
+  ],
+  "coupons": [
+    {
+      "id": "xl3off",
+      "code": "XL3OFF",
+      "description": "$3.00 off an Extra Large pizza",
+      "type": "FIXED",
+      "amountCents": 300,
+      "amountOff": "ONE_UNIT",
+      "exclusive": true,
+      "appliesTo": {
+        "categoryIds": ["pizza", "specialty_pizza"],
+        "sizeKeys": ["xlarge"]
+      }
+    },
+    {
+      "id": "lg2off",
+      "code": "LG2OFF",
+      "description": "$2.00 off a Large pizza",
+      "type": "FIXED",
+      "amountCents": 200,
+      "amountOff": "ONE_UNIT",
+      "exclusive": true,
+      "appliesTo": {
+        "categoryIds": ["pizza", "specialty_pizza"],
+        "sizeKeys": ["large"]
+      }
+    },
+    {
+      "id": "med1off",
+      "code": "MED1OFF",
+      "description": "$1.00 off a Medium pizza",
+      "type": "FIXED",
+      "amountCents": 100,
+      "amountOff": "ONE_UNIT",
+      "exclusive": true,
+      "appliesTo": {
+        "categoryIds": ["pizza", "specialty_pizza"],
+        "sizeKeys": ["medium"]
+      }
+    },
+    {
+      "id": "business15",
+      "code": "BUSINESS15",
+      "description": "15% business discount",
+      "type": "PERCENT",
+      "percentBps": 1500,
+      "exclusive": true,
+      "channels": ["COUNTER", "PHONE"]
+    },
+    {
+      "id": "employee20",
+      "code": "EMPLOYEE20",
+      "description": "20% employee discount",
+      "type": "PERCENT",
+      "percentBps": 2000,
+      "exclusive": true,
+      "channels": ["COUNTER", "PHONE"]
+    },
+    {
+      "id": "school15",
+      "code": "SCHOOL15",
+      "description": "15% school discount",
+      "type": "PERCENT",
+      "percentBps": 1500,
+      "exclusive": true,
+      "channels": ["COUNTER", "PHONE"]
+    },
+    {
+      "id": "other10",
+      "code": "OTHER10",
+      "description": "10% discount (other)",
+      "type": "PERCENT",
+      "percentBps": 1000,
+      "exclusive": true,
+      "channels": ["COUNTER", "PHONE"]
+    }
+  ],
+  "complimentary": [
+    {
+      "id": "ranch",
+      "label": "Ranch",
+      "grants": [
+        {
+          "kind": "PER_ORDER",
+          "selector": {
+            "categoryIds": ["pizza", "specialty_pizza"]
+          },
+          "quantity": 1,
+          "fulfillmentTypes": ["PICKUP", "DINE_IN", "CATERING"]
+        },
+        {
+          "kind": "PER_UNIT",
+          "selector": {
+            "itemIds": ["wings_10"]
+          },
+          "quantity": 2
+        },
+        {
+          "kind": "PER_UNIT",
+          "selector": {
+            "itemIds": ["wings_5"]
+          },
+          "quantity": 1
+        },
+        {
+          "kind": "PER_UNIT",
+          "selector": {
+            "itemIds": ["garlic_twists"],
+            "sizeKeys": ["large"]
+          },
+          "quantity": 2
+        },
+        {
+          "kind": "PER_UNIT",
+          "selector": {
+            "itemIds": ["garlic_twists"],
+            "sizeKeys": ["small"]
+          },
+          "quantity": 1
+        }
+      ]
+    }
+  ],
+  "priceRules": [],
+  "hours": {
+    "SUN": [
+      {
+        "open": "11:00",
+        "close": "22:00"
+      }
+    ],
+    "MON": [
+      {
+        "open": "11:00",
+        "close": "22:00"
+      }
+    ],
+    "TUE": [
+      {
+        "open": "11:00",
+        "close": "22:00"
+      }
+    ],
+    "WED": [
+      {
+        "open": "11:00",
+        "close": "22:00"
+      }
+    ],
+    "THU": [
+      {
+        "open": "11:00",
+        "close": "22:00"
+      }
+    ],
+    "FRI": [
+      {
+        "open": "11:00",
+        "close": "23:00"
+      }
+    ],
+    "SAT": [
+      {
+        "open": "11:00",
+        "close": "23:00"
+      }
+    ]
+  },
+  "lastOrder": {
+    "SUN": {
+      "allOrders": "21:50",
+      "delivery": "21:00"
+    },
+    "MON": {
+      "allOrders": "21:50",
+      "delivery": "21:00"
+    },
+    "TUE": {
+      "allOrders": "21:50",
+      "delivery": "21:00"
+    },
+    "WED": {
+      "allOrders": "21:50",
+      "delivery": "21:00"
+    },
+    "THU": {
+      "allOrders": "21:50",
+      "delivery": "21:00"
+    },
+    "FRI": {
+      "allOrders": "22:50",
+      "delivery": "22:00"
+    },
+    "SAT": {
+      "allOrders": "22:50",
+      "delivery": "22:00"
+    }
+  },
+  "delivery": {
+    "zones": [
+      {
+        "id": "delivery_radius",
+        "name": "Within 2 miles of the shop",
+        "feeCents": 700,
+        "minimumSubtotalCents": 2500,
+        "shape": {
+          "kind": "RADIUS_MILES",
+          "miles": 2,
+          "center": {
+            "latitude": 36.925226,
+            "longitude": -121.763197
+          }
+        },
+        "active": true
+      }
+    ],
+    "feeTaxable": true
+  },
+  "policies": {
+    "splitPricing": "MAX_SECTION",
+    "partialToppingPricing": "FLAT_HALF",
+    "halfPortionFactor": {
+      "numerator": 1,
+      "denominator": 2
+    },
+    "portionModes": ["WHOLE", "LEFT", "RIGHT", "T1", "T2", "T3", "Q1", "Q2", "Q3", "Q4"],
+    "sectionStyles": ["HALVES", "THIRDS", "QUARTERS"],
+    "removalCreditCents": 0,
+    "extraCountsAsToppings": 1,
+    "doubleCountsAsToppings": 2
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "id": "SP-SUBFULL-003",
+  "description": "X-Large BBQ Chicken, artichoke hearts instead of chicken: tier C for tier B is still a step up, full xlarge price",
+  "status": "placeholder",
+  "tags": ["specialty:substitute-higher-full"],
+  "notes": [
+    "BBQ Chicken xlarge base 2549 (chicken included, tier B)",
+    "SUBSTITUTE artichoke (tier C) for chicken (tier B): higher tier → FULL_PRICE → tier C xlarge 375",
+    "toppingCount 0",
+    "Subtotal 2549 + 375 = 2924; placeholder tax 0 → total 2924"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_bbq_chicken",
+        "variantId": "xlarge",
+        "modifiers": [
+          { "modifierId": "artichoke", "action": "SUBSTITUTE", "replacesModifierId": "chicken" }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2924,
+    "taxCents": 0,
+    "totalCents": 2924,
+    "lines": [{ "lineId": "a", "unitCents": 2924, "toppingCount": 0 }]
+  }
+}

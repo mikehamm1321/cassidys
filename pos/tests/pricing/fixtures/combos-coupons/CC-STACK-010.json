@@ -1,0 +1,37 @@
+{
+  "id": "CC-STACK-010",
+  "description": "Stacking NONE: two codes → COUPON_STACKING",
+  "status": "placeholder",
+  "tags": ["coupon:stacking-none"],
+  "notes": ["SAVE5 + TENOFF on large 1599 + Combination 2149; NONE allows one code only"],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "couponStacking": "NONE"
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "c",
+        "itemId": "pizza_combination",
+        "variantId": "large"
+      }
+    ],
+    "couponCodes": ["SAVE5", "TENOFF"]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["COUPON_STACKING"]
+  }
+}

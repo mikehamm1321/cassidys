@@ -1,0 +1,248 @@
+/*
+ * The kitchen screen uses the dark theme (App sets data-theme="dark"), and every colour
+ * below comes from packages/ui tokens. No colour here needed its own value, so there are
+ * no --kds-* colour variables. The one size no token covers is --kds-strip, below.
+ */
+.kds-app.ui-app {
+  --kds-strip: 56px; /* the "more tickets below" strip: the touch minimum */
+  min-height: 100dvh;
+  background: var(--ui-surface-sunken);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+.kds-app main {
+  padding: 16px 16px calc(var(--kds-strip) + 16px);
+}
+.kds-login {
+  max-width: 420px;
+  margin: 32px auto;
+}
+.kds-toolbar,
+.kds-actions,
+.kds-pending {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.kds-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+.kds-toolbar select {
+  min-height: 56px;
+  max-width: 240px;
+  font: inherit;
+  padding: 8px;
+  color: var(--ui-text);
+  background: var(--ui-surface-raised);
+  border: 2px solid var(--ui-line-strong);
+  border-radius: 8px;
+}
+.kds-help {
+  color: var(--ui-text-muted);
+}
+.kds-stale-banner {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin: -16px -16px 12px;
+  padding: 16px;
+  background: var(--ui-danger);
+  color: var(--ui-danger-text);
+  font-size: var(--ui-text-xl);
+  font-weight: 800;
+  text-align: center;
+}
+.kds-tickets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
+  align-items: start;
+  gap: 16px;
+}
+/* Not updating: tickets stay readable and bumpable, just visibly not live. */
+.kds-stale {
+  opacity: 0.75;
+}
+.kds-ticket {
+  display: flex;
+  flex-direction: column;
+  height: max(440px, calc(100dvh - 290px));
+  padding: 16px;
+  background: var(--ui-surface-raised);
+  border: 3px solid var(--ui-line-strong);
+  border-top-width: 10px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.kds-ticket h2 {
+  font-size: 30px;
+  margin: 0 0 8px;
+}
+.kds-ticket h2 .ui-button {
+  width: 100%;
+  font-size: 26px;
+}
+.kds-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+/* A word as well as a colour: the age and "Changed" read without telling colours apart. */
+.kds-badge {
+  padding: 4px 10px;
+  border: 2px solid currentColor;
+  border-radius: 6px;
+  font-size: 22px;
+  line-height: 1.2;
+}
+.kds-badge-changed {
+  background: var(--ui-warning);
+  border-color: var(--ui-warning);
+  color: var(--ui-warning-text);
+  font-size: 24px;
+}
+.kds-badge-fresh {
+  color: var(--ui-success);
+}
+.kds-badge-waiting {
+  color: var(--ui-warning);
+}
+.kds-badge-late {
+  background: var(--ui-danger);
+  border-color: var(--ui-danger);
+  color: var(--ui-danger-text);
+}
+.kds-details {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  padding: 0 6px 4px 0;
+}
+.kds-ticket small {
+  padding-top: 8px;
+}
+.kds-ticket h3 {
+  font-size: 20px;
+  margin: 8px 0 2px;
+}
+/* D-11: the food is what a cook reads from across the kitchen: as large as the order number. */
+.kds-ticket h3.kds-food {
+  font-size: 30px;
+  line-height: 1.2;
+  margin: 6px 0 4px;
+}
+/* D-11: the lines above the food (Pickup, Promised 8:38 PM) sit close together, so on a
+   720-line screen a ticket of two items shows whole: with the larger food and the browser's
+   own paragraph spacing even one item had to be scrolled to. */
+.kds-details > p {
+  margin: 2px 0;
+}
+.kds-ticket ul {
+  padding-left: 20px;
+  margin: 6px 0;
+}
+.kds-ticket li,
+.kds-ticket p {
+  font-size: 18px;
+  line-height: 1.4;
+}
+.kds-fresh {
+  border-top-color: var(--ui-success);
+}
+.kds-waiting {
+  border-top-color: var(--ui-warning);
+}
+.kds-late {
+  border-top-color: var(--ui-danger);
+}
+.kds-selected {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 3px;
+}
+.kds-critical {
+  background: var(--ui-danger-soft);
+  color: var(--ui-text);
+  border-left: 6px solid var(--ui-danger);
+  padding: 6px 8px;
+  font-weight: 750;
+  border-radius: 4px;
+}
+.kds-error,
+.kds-pending {
+  padding: 12px;
+  background: var(--ui-warning-soft);
+  color: var(--ui-text);
+  border: 2px solid var(--ui-warning);
+}
+.kds-app aside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 14px;
+  margin: 16px 0;
+  background: var(--ui-surface-raised);
+  border-radius: 8px;
+  font-size: 18px;
+}
+.kds-ticket section {
+  border-top: 1px solid var(--ui-line);
+  margin-top: 8px;
+}
+.kds-actions {
+  margin-top: 16px;
+}
+.kds-actions > * {
+  flex: 1;
+}
+.kds-below {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  padding: 0;
+}
+.kds-below .ui-button {
+  flex: 1;
+  min-height: var(--kds-strip);
+  border-radius: 0;
+  font-size: var(--ui-text-xl);
+  font-weight: 800;
+}
+:focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 3px;
+}
+@media (max-width: 650px) {
+  .ui-status-header {
+    flex-wrap: wrap;
+  }
+}
+/* A3-07: a cancelled order nobody has acknowledged yet: unmistakable from across the room. */
+.kds-cancelled {
+  border-color: var(--ui-danger);
+  border-width: 6px;
+}
+.kds-badge-stop {
+  background: var(--ui-danger);
+  border-color: var(--ui-danger);
+  color: var(--ui-danger-text);
+  font-size: 26px;
+  font-weight: 800;
+}
+/* N-10 (2026-11-24): while the "N more tickets below" strip is up it sat over the Start and
+   Bump buttons of the first row (at 1024 x 768 the buttons ended at 755 px, the strip starts
+   at 712). While it shows, a ticket gives up the strip's height and a gap, so its buttons end
+   above the strip; with no strip nothing changes. Nothing moves, the strip keeps its place. */
+.kds-app:has(.kds-below) .kds-ticket {
+  height: max(360px, calc(100dvh - 290px - var(--kds-strip) - 16px));
+}

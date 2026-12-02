@@ -1,0 +1,49 @@
+{
+  "id": "PA-ADD-004",
+  "description": "Mixed four-line cart with quantities 1 to 3",
+  "status": "placeholder",
+  "tags": ["action:add", "base:quantity"],
+  "notes": [
+    "medium cheese 1399 + pepperoni 150 + mushroom 150 = 1699; × 2 = 3398",
+    "wings twelve 1599 with wing_bbq (free sauce choice) = 1599",
+    "soda_can 149 × 3 = 447",
+    "breadsticks 599",
+    "3398 + 1599 = 4997; + 447 = 5444; + 599 = 6043; tax 0 → total 6043"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "quantity": 2,
+        "modifiers": [{ "modifierId": "pepperoni" }, { "modifierId": "mushroom" }]
+      },
+      {
+        "lineId": "w",
+        "itemId": "wings",
+        "variantId": "twelve",
+        "modifiers": [{ "modifierId": "wing_bbq" }]
+      },
+      { "lineId": "c", "itemId": "soda_can", "variantId": "regular", "quantity": 3 },
+      { "lineId": "b", "itemId": "breadsticks", "variantId": "regular" }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 6043,
+    "totalCents": 6043,
+    "lines": [
+      { "lineId": "p", "unitCents": 1699, "extendedCents": 3398, "toppingCount": 2 },
+      { "lineId": "w", "unitCents": 1599, "extendedCents": 1599 },
+      { "lineId": "c", "unitCents": 149, "extendedCents": 447 },
+      { "lineId": "b", "unitCents": 599, "extendedCents": 599 }
+    ]
+  }
+}

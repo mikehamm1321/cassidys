@@ -1,0 +1,47 @@
+{
+  "id": "CAS-SPEC-005",
+  "description": "Combination with no olives costs the same (§3.5: leaving a topping off does not lower the price)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:specialty", "specialty:remove-credit"],
+  "notes": [
+    "Combination large 3429; REMOVE black olives → no credit (removalCreditCents 0)",
+    "Tax 9.75%: 3429 × 0.0975 = 334.3275 → 334; total 3763"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_combination",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "black_olives",
+            "action": "REMOVE"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3429,
+    "taxCents": 334,
+    "totalCents": 3763,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 3429
+      }
+    ]
+  }
+}

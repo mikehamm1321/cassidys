@@ -1,0 +1,41 @@
+{
+  "id": "LS-WIN-002",
+  "description": "The first minute of lunch: Friday 11:00 is inside the window (Sandwich and soda, as LS-SAND-001)",
+  "status": "placeholder",
+  "tags": ["cassidys:lunch", "combo:window"],
+  "notes": [
+    "2026-11-20 is a Friday; 11:00 is the start of the window and is included",
+    "Same cart as LS-SAND-001: covered 1258, saving 109 (86 + 23), tax 88 + 24 = 112, total 1261"
+  ],
+  "menu": { "kind": "cassidys" },
+  "context": {
+    "at": "2026-11-20T11:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "l1",
+        "itemId": "sandwich_turkey",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "sw_american" }, { "modifierId": "side_chips" }],
+        "combo": { "comboId": "lunch_sandwich_soda", "instance": "1", "slotId": "sandwich" }
+      },
+      {
+        "lineId": "l2",
+        "itemId": "fountain_soda",
+        "variantId": "regular",
+        "combo": { "comboId": "lunch_sandwich_soda", "instance": "1", "slotId": "soda" }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1258,
+    "discountCents": 109,
+    "taxCents": 112,
+    "totalCents": 1261,
+    "adjustments": [{ "id": "combo:lunch_sandwich_soda:1", "cents": -109 }]
+  }
+}

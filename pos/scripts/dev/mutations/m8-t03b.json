@@ -1,0 +1,101 @@
+[
+  {
+    "label": "F1 a press is not kept on the phone before it is sent",
+    "dir": "apps/ordering",
+    "file": "src/App.tsx",
+    "from": "      keep(press);\n",
+    "to": "      setPending(press);\n",
+    "test": "test/app.test.tsx",
+    "pattern": "reload after a lost reply"
+  },
+  {
+    "label": "F2 a changed price is not asked for again",
+    "dir": "apps/ordering",
+    "file": "src/App.tsx",
+    "from": "          setAgain((n) => n + 1);\n",
+    "to": "",
+    "test": "test/app.test.tsx",
+    "pattern": "changed price"
+  },
+  {
+    "label": "F3 the price of the choice before stays on the button",
+    "dir": "apps/ordering",
+    "file": "src/App.tsx",
+    "from": "  return key !== '' && answer.key === key\n",
+    "to": "  return key !== ''\n",
+    "test": "test/app.test.tsx",
+    "pattern": "price of the choice before"
+  },
+  {
+    "label": "F4 a kept press never grows old",
+    "dir": "apps/ordering",
+    "file": "src/App.tsx",
+    "from": "  if (now - v['at'] > PENDING_FOR_MS || now < v['at']) return null;\n",
+    "to": "",
+    "test": "test/app.test.tsx",
+    "pattern": "kept too long"
+  },
+  {
+    "label": "F5 an error from something in between frees the press",
+    "dir": "apps/ordering",
+    "file": "src/App.tsx",
+    "from": "(known.status === 503 && known.code !== 'UNKNOWN')",
+    "to": "known.status >= 500",
+    "test": "test/app.test.tsx",
+    "pattern": "something in between"
+  },
+  {
+    "label": "F6 an unreadable order is polled for ever",
+    "dir": "apps/ordering",
+    "file": "src/App.tsx",
+    "from": "          if (refused) setGone(true);\n          else setUnreachable(true);",
+    "to": "          setUnreachable(true);",
+    "test": "test/app.test.tsx",
+    "pattern": "cannot find or read"
+  },
+  {
+    "label": "F7 a broken saved cart is used as it is",
+    "dir": "apps/ordering",
+    "file": "src/App.tsx",
+    "from": "    () => asSavedCart(load(CART_KEY)) ?? { lines: [], couponCodes: [] },",
+    "to": "    () => (load(CART_KEY) as SavedCart | null) ?? { lines: [], couponCodes: [] },",
+    "test": "test/app.test.tsx",
+    "pattern": "what the phone kept"
+  },
+  {
+    "label": "F8 an emptied default comes back",
+    "dir": "apps/ordering",
+    "file": "src/menuView.ts",
+    "from": "    if (picks.length === 0)\n      for (const modifierId of group.defaultModifierIds)\n        modifiers.push({ modifierId, action: 'REMOVE', portion: 'WHOLE', quantity: 1 });\n",
+    "to": "",
+    "test": "test/menu-view.test.ts",
+    "pattern": "leaving a default off"
+  },
+  {
+    "label": "F9 the details can be changed while a press waits",
+    "dir": "apps/ordering",
+    "file": "src/App.tsx",
+    "from": "            maxLength={80}\n            disabled={locked}\n",
+    "to": "            maxLength={80}\n",
+    "test": "test/app.test.tsx",
+    "pattern": "lost reply the same press"
+  },
+  {
+    "label": "F10 the service's answers may be kept by a cache",
+    "dir": "packages/ordering",
+    "file": "src/app.ts",
+    "from": "void reply.header('cache-control', 'no-store');",
+    "to": "void 0;",
+    "test": "test/ordering-api.test.ts",
+    "pattern": "serves the storefront"
+  },
+  {
+    "label": "F11 a missing asset is answered with the page for a year",
+    "dir": "packages/ordering",
+    "file": "src/app.ts",
+    "from": "(/\\.[a-z0-9]+$/i.test(path) || path.startsWith('/assets/')",
+    "to": "(/\\.[a-z0-9]+$/i.test(path)",
+    "test": "test/ordering-api.test.ts",
+    "pattern": "serves the storefront"
+  }
+]

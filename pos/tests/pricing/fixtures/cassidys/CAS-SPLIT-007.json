@@ -1,0 +1,61 @@
+{
+  "id": "CAS-SPLIT-007",
+  "description": "Half Combination with extra mushroom on that half / half cheese = 35.84 (§3.6 example 7)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["section:max", "specialty:extra-included"],
+  "notes": [
+    "Combination already has mushroom; EXTRA mushroom on that half = one more portion at half add-on: 155",
+    "Combination section 3429 + 155 = 3584; cheese section 2189; max = 3584 (34.29 + 1.55)",
+    "Tax 9.75%: 3584 × 0.0975 = 349.4400 → 349; total 3933"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_combination",
+              "modifiers": [
+                {
+                  "modifierId": "mushroom",
+                  "action": "EXTRA"
+                }
+              ]
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3584,
+    "taxCents": 349,
+    "totalCents": 3933,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 3584
+      }
+    ]
+  }
+}

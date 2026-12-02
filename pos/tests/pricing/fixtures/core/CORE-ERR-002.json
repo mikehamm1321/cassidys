@@ -1,0 +1,72 @@
+{
+  "id": "CORE-ERR-002",
+  "description": "Three lines with three different mistakes are all reported, in line order",
+  "status": "placeholder",
+  "tags": [
+    "error:multiple-collected",
+    "error:modifier-not-allowed",
+    "error:max-selections",
+    "error:invalid-portion"
+  ],
+  "notes": [
+    "Line a: pepperoni on wings → MODIFIER_NOT_ALLOWED",
+    "Line b: two crusts on a pizza → MAX_SELECTIONS_EXCEEDED",
+    "Line c: crust_thin on the left half → INVALID_PORTION",
+    "All three come back, ordered by line"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "wings",
+        "variantId": "six",
+        "modifiers": [
+          {
+            "modifierId": "pepperoni"
+          }
+        ]
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "crust_thin"
+          },
+          {
+            "modifierId": "crust_deep_dish"
+          }
+        ]
+      },
+      {
+        "lineId": "c",
+        "itemId": "pizza_cheese",
+        "variantId": "medium",
+        "modifiers": [
+          {
+            "modifierId": "crust_thin",
+            "portion": "LEFT"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["MODIFIER_NOT_ALLOWED", "MAX_SELECTIONS_EXCEEDED", "INVALID_PORTION"],
+    "messageIncludes": [
+      "Pepperoni is not an option",
+      "Crust allows at most 1",
+      "can only go on the whole"
+    ]
+  }
+}

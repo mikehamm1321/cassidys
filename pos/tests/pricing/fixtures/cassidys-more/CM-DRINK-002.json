@@ -1,0 +1,46 @@
+{
+  "id": "CM-DRINK-002",
+  "description": "16 oz bottled Diet Coke (§8): 2.69",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["cassidys:drink", "base:variant", "tax:half-up"],
+  "notes": [
+    "16 oz bottled soda 269 (§8); flavor Diet Coke is a free required choice",
+    "Tax 9.75%: 269 × 0.0975 = 26.2275 → 26; total 295"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "d",
+        "itemId": "soda_16oz",
+        "variantId": "regular",
+        "modifiers": [
+          {
+            "modifierId": "diet_coke"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 269,
+    "taxCents": 26,
+    "totalCents": 295,
+    "lines": [
+      {
+        "lineId": "d",
+        "unitCents": 269
+      }
+    ]
+  }
+}

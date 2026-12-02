@@ -1,0 +1,38 @@
+[
+  {
+    "label": "U1 an optional single choice still says pick one",
+    "dir": "apps/pos",
+    "file": "src/order/useItemOptions.ts",
+    "from": "if (max === 1) return 'optional, pick one or press Next';",
+    "to": "if (max === 1) return 'pick one';",
+    "test": "test/order-screen-polish.test.tsx",
+    "pattern": "may be skipped"
+  },
+  {
+    "label": "U2 six answers squeezed into one row",
+    "dir": "apps/pos",
+    "file": "src/order/useItemOptions.ts",
+    "from": "if (count <= 5) return { columns: Math.max(1, count), rows: 1, dense: false };",
+    "to": "if (count <= 14) return { columns: Math.max(1, count), rows: 1, dense: false };",
+    "test": "test/order-screen-polish.test.tsx",
+    "pattern": "grid is sized to its answers"
+  },
+  {
+    "label": "U3 a draft that was never sent is called Unpaid",
+    "dir": "apps/pos",
+    "file": "src/board/actions.ts",
+    "from": "if (payment === 'UNPAID' && status !== 'DRAFT' && status !== 'CANCELLED') return 'Unpaid';",
+    "to": "if (payment === 'UNPAID' && status !== 'CANCELLED') return 'Unpaid';",
+    "test": "test/order-screen-polish.test.tsx",
+    "pattern": "never Unpaid"
+  },
+  {
+    "label": "U4 an order on hold has no label on the board",
+    "dir": "apps/pos",
+    "file": "src/board/actions.ts",
+    "from": "if (payment === 'UNPAID' && status !== 'DRAFT' && status !== 'CANCELLED') return 'Unpaid';",
+    "to": "",
+    "test": "test/order-screen-polish.test.tsx",
+    "pattern": "a sent order"
+  }
+]

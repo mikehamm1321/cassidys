@@ -1,0 +1,45 @@
+{
+  "id": "CAS-RANCH-004",
+  "description": "10 wings alone get 2 (§5: an order without pizza gets only the appetizer ranch)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["complimentary:order", "complimentary:per-unit"],
+  "notes": [
+    "No pizza → no order ranch; 10 wings → 2",
+    "Subtotal 1699",
+    "Tax 9.75%: 1699 × 0.0975 = 165.6525 → 166; total 1865",
+    "By line: 2 on w (10 wings)"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "w",
+        "itemId": "wings_10",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1699,
+    "taxCents": 166,
+    "totalCents": 1865,
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 2,
+        "declined": false,
+        "sources": [{ "lineId": "w", "quantity": 2 }]
+      }
+    ]
+  }
+}

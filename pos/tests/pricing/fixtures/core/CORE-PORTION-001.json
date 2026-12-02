@@ -1,0 +1,38 @@
+{
+  "id": "CORE-PORTION-001",
+  "description": "A whole-pizza-only choice (crust) on the left half",
+  "status": "placeholder",
+  "tags": ["error:invalid-portion"],
+  "notes": [
+    "crust_thin has allowsPortions false and the crust group is not portionable",
+    "portion LEFT → INVALID_PORTION"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "modifiers": [
+          {
+            "modifierId": "crust_thin",
+            "portion": "LEFT"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["INVALID_PORTION"],
+    "messageIncludes": ["Thin can only go on the whole Build Your Own Pizza"]
+  }
+}

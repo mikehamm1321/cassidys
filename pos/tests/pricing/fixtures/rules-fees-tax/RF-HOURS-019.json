@@ -1,0 +1,33 @@
+{
+  "id": "RF-HOURS-019",
+  "description": "A staff-keyed phone order at exactly closing time (Monday 22:00) is priced",
+  "status": "placeholder",
+  "tags": ["hours:counter-never-blocked"],
+  "notes": [
+    "Same moment as RF-HOURS-002 (the website, refused): close is exclusive, 22:00 is closed",
+    "PHONE is an order a cashier keys in; it is never blocked by the hours",
+    "Large cheese 1599 → total 1599"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-09T22:00:00-08:00",
+    "channel": "PHONE",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1599,
+    "totalCents": 1599
+  }
+}

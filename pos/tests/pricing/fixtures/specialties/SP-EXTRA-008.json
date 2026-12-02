@@ -1,0 +1,36 @@
+{
+  "id": "SP-EXTRA-008",
+  "description": "Medium Hawaiian, extra jalapeño (not in the recipe): EXTRA on a new topping charges presence plus one",
+  "status": "placeholder",
+  "tags": ["specialty:extra-included", "action:extra"],
+  "notes": [
+    "Hawaiian medium base 1699 (recipe: ham, pineapple, bacon; no jalapeño)",
+    "EXTRA jalapeño: not included → presence 1 + extraCountsAsToppings 1 = 2 portions × tier A medium 150 = 300",
+    "Compare SP-EXTRA-001, where the included topping's first portion was already paid",
+    "toppingCount 2",
+    "Subtotal 1699 + 300 = 1999; placeholder tax 0 → total 1999"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_hawaiian",
+        "variantId": "medium",
+        "modifiers": [{ "modifierId": "jalapeno", "action": "EXTRA" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1999,
+    "taxCents": 0,
+    "totalCents": 1999,
+    "lines": [{ "lineId": "a", "unitCents": 1999, "toppingCount": 2 }]
+  }
+}

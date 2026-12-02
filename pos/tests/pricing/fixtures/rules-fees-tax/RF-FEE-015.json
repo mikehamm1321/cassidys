@@ -1,0 +1,48 @@
+{
+  "id": "RF-FEE-015",
+  "description": "Service fee that lands exactly on half a cent rounds up (218.5 → 219)",
+  "status": "placeholder",
+  "tags": ["fee:service", "fee:rounding", "tax:half-up"],
+  "notes": [
+    "serviceFeeBps 1250 = 12.5%; large cheese 1599 + can of soda 149 = 1748",
+    "1748 × 12.5% = 218.5 exactly → half-up → 219",
+    "Total 1748 + 219 = 1967"
+  ],
+  "menu": {
+    "kind": "placeholder",
+    "policies": {
+      "serviceFeeBps": 1250
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "c",
+        "itemId": "soda_can",
+        "variantId": "regular"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1748,
+    "feeCents": 219,
+    "totalCents": 1967,
+    "fees": [
+      {
+        "kind": "SERVICE",
+        "cents": 219
+      }
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "id": "SP-SUBERR-006",
+  "description": "Two bad specialty lines in one cart: both INVALID_ACTION errors come back together, in line order",
+  "status": "placeholder",
+  "tags": ["error:invalid-action", "error:multiple-collected"],
+  "notes": [
+    "Line a: Combination, SUBSTITUTE sausage for pepperoni, but sausage is already on it → INVALID_ACTION",
+    "Line b: Hawaiian, EXTRA thin crust: a crust choice cannot be ordered extra → INVALID_ACTION",
+    "Both are reported; no total is produced"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_combination",
+        "variantId": "large",
+        "modifiers": [
+          { "modifierId": "sausage", "action": "SUBSTITUTE", "replacesModifierId": "pepperoni" }
+        ]
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_hawaiian",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "crust_thin", "action": "EXTRA" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["INVALID_ACTION", "INVALID_ACTION"],
+    "messageIncludes": ["already on", "cannot be ordered extra"]
+  }
+}

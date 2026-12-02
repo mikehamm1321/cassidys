@@ -1,0 +1,51 @@
+{
+  "id": "CM-RANCH-005",
+  "description": "Declined ranch with pizza and wings present = 0, flagged declined (§5: customers can decline it)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["complimentary:order", "complimentary:per-unit", "complimentary:declined"],
+  "notes": [
+    "Would earn 1 (pizza) + 2 (10 wings) = 3; declined → quantity 0, declined true",
+    "Subtotal: Large cheese 2189 + 10 wings 1699 = 3888",
+    "Tax 9.75%: 3888 × 0.0975 = 379.0800 → 379; total 4267",
+    "By line: declined, so no line is named"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      },
+      {
+        "lineId": "w",
+        "itemId": "wings_10",
+        "variantId": "regular"
+      }
+    ],
+    "declinedComplimentary": ["ranch"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3888,
+    "taxCents": 379,
+    "totalCents": 4267,
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 0,
+        "declined": true,
+        "sources": []
+      }
+    ]
+  }
+}

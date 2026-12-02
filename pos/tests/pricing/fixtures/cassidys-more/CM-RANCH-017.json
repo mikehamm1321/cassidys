@@ -1,0 +1,82 @@
+{
+  "id": "CM-RANCH-017",
+  "description": "Delivery, two separate lines of 10 wings and small twists: each line is named with its own count (owner, 2026-11-24)",
+  "status": "placeholder",
+  "tags": [
+    "complimentary:per-unit",
+    "complimentary:order-type",
+    "base:quantity",
+    "fee:delivery-taxable",
+    "tax:half-up"
+  ],
+  "notes": [
+    "Owner, 2026-11-24: free ranch prints under the wings or twists it comes with, so the quote says which line earned it",
+    "Each order of 10 wings 2, each small twists 1: w1 is one order, w2 is two orders, t is one",
+    "By line: 2 on w1; 2 × 2 = 4 on w2 (two orders on the line); 1 on t. Total 2 + 4 + 1 = 7",
+    "Not 6 on w1 and none on w2: each wings line keeps its own",
+    "Subtotal: 1699 + 2 × 1699 + 499 = 1699 + 3398 + 499 = 5596",
+    "Delivery fee 700, taxed with the food: 5596 + 700 = 6296",
+    "Tax 9.75%: 6296 × 0.0975 = 613.8600 → 614; total 5596 + 700 + 614 = 6910"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-24T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "delivery_radius"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "w1",
+        "itemId": "wings_10",
+        "variantId": "regular",
+        "modifiers": [{ "modifierId": "wings_regular" }]
+      },
+      {
+        "lineId": "w2",
+        "itemId": "wings_10",
+        "variantId": "regular",
+        "quantity": 2,
+        "modifiers": [{ "modifierId": "wings_no_sauce" }]
+      },
+      {
+        "lineId": "t",
+        "itemId": "garlic_twists",
+        "variantId": "small"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 5596,
+    "feeCents": 700,
+    "taxCents": 614,
+    "totalCents": 6910,
+    "lines": [
+      { "lineId": "w1", "extendedCents": 1699 },
+      { "lineId": "w2", "extendedCents": 3398 },
+      { "lineId": "t", "extendedCents": 499 }
+    ],
+    "fees": [
+      {
+        "kind": "DELIVERY",
+        "cents": 700
+      }
+    ],
+    "complimentary": [
+      {
+        "ruleId": "ranch",
+        "quantity": 7,
+        "declined": false,
+        "sources": [
+          { "lineId": "w1", "quantity": 2 },
+          { "lineId": "w2", "quantity": 4 },
+          { "lineId": "t", "quantity": 1 }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "id": "CM-SPLIT-006",
+  "description": "Extra Large: extra cheese on the whole pizza + pepperoni on one quarter = 32.24 (§3.6 example 11 applied to XL)",
+  "status": "verified",
+  "verifiedBy": "owner document (docs/discovery/CASSIDYS_MENU_AND_PRICING.md)",
+  "verifiedOn": "2026-11-07",
+  "tags": ["section:max", "section:quarters", "section:whole-topping", "portion:quarter"],
+  "notes": [
+    "Q1 cheese 2669 + pepperoni at half add-on 185 = 2854; Q2–Q4 2669; max = 2854",
+    "Whole-pizza extra cheese adds the full add-on 370 (§3.6 rule 4): 2854 + 370 = 3224 (26.69 + 3.70 + 1.85)",
+    "Tax 9.75%: 3224 × 0.0975 = 314.3400 → 314; total 3538"
+  ],
+  "menu": {
+    "kind": "cassidys"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "xlarge",
+        "sections": {
+          "style": "QUARTERS",
+          "parts": [
+            {
+              "portion": "Q1",
+              "itemId": "pizza_cheese",
+              "modifiers": [
+                {
+                  "modifierId": "pepperoni"
+                }
+              ]
+            },
+            {
+              "portion": "Q2",
+              "itemId": "pizza_cheese"
+            },
+            {
+              "portion": "Q3",
+              "itemId": "pizza_cheese"
+            },
+            {
+              "portion": "Q4",
+              "itemId": "pizza_cheese"
+            }
+          ]
+        },
+        "modifiers": [
+          {
+            "modifierId": "extra_cheese"
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3224,
+    "taxCents": 314,
+    "totalCents": 3538,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 3224
+      }
+    ]
+  }
+}

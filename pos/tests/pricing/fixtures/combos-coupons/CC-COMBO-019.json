@@ -1,0 +1,41 @@
+{
+  "id": "CC-COMBO-019",
+  "description": "Two untagged medium cheese pizzas: priced à la carte, Two Mediums suggested",
+  "status": "placeholder",
+  "tags": ["combo:suggestion"],
+  "notes": [
+    "Two separate medium cheese lines, 1399 each; nothing is tagged so no combo is applied",
+    "Subtotal 2798; total 2798",
+    "The cart qualifies for two_mediums (would save 2798 − 2299 = 499) so it is suggested; no other combo fits"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_cheese",
+        "variantId": "medium"
+      },
+      {
+        "lineId": "b",
+        "itemId": "pizza_cheese",
+        "variantId": "medium"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2798,
+    "discountCents": 0,
+    "totalCents": 2798,
+    "adjustments": [],
+    "suggestionComboIds": ["two_mediums"]
+  }
+}

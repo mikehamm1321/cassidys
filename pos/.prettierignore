@@ -1,0 +1,13 @@
+pnpm-lock.yaml
+dist/
+coverage/
+.turbo/
+.agent-drafts/
+*.csv
+*.md
+# Vendored third-party skill (impeccable): keep its own formatting.
+.agents/skills/impeccable/
+.claude/skills/impeccable/
+.github/skills/impeccable/
+# Local cache of the impeccable hook (not in git): not ours to format.
+.impeccable/

@@ -1,0 +1,43 @@
+{
+  "id": "PA-ADD-003",
+  "description": "Priced add-ons on a non-pizza item are looked up by the variant size key",
+  "status": "placeholder",
+  "tags": ["action:add", "base:variant"],
+  "notes": [
+    "side_ranch prices: six 75, twelve 125, twentyfour 200 (same for side_blue_cheese)",
+    "wings six 899 + ranch × 2 = 2 × 75 = 150 → 1049",
+    "wings twentyfour 2899 + blue cheese 200 → 3099",
+    "1049 + 3099 = 4148; tax 0 → total 4148"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "wings",
+        "variantId": "six",
+        "modifiers": [{ "modifierId": "side_ranch", "quantity": 2 }]
+      },
+      {
+        "lineId": "b",
+        "itemId": "wings",
+        "variantId": "twentyfour",
+        "modifiers": [{ "modifierId": "side_blue_cheese" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 4148,
+    "totalCents": 4148,
+    "lines": [
+      { "lineId": "a", "unitCents": 1049, "toppingCount": 0 },
+      { "lineId": "b", "unitCents": 3099, "toppingCount": 0 }
+    ]
+  }
+}

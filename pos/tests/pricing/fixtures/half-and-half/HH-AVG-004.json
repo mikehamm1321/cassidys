@@ -1,0 +1,143 @@
+{
+  "id": "HH-AVG-004",
+  "description": "AVERAGE with an odd-cent sum ($10.00 + $10.01) rounds the half cent up to $10.01 (tiny inline menu)",
+  "status": "placeholder",
+  "tags": ["half:average", "half:average-odd-cent"],
+  "notes": [
+    "Inline menu: every placeholder pizza price ends in 9, so two of them always sum to an even number; this menu has pizza_a large 1000 and pizza_b large 1001",
+    "Policy: halfAndHalfPricing = AVERAGE",
+    "1000 + 1001 = 2001; ÷ 2 = 1000.5; half-up at the cent → 1001",
+    "toppingCount 0",
+    "Subtotal 1001; tax rate 0 → total 1001"
+  ],
+  "menu": {
+    "kind": "inline",
+    "document": {
+      "schemaVersion": 1,
+      "locationId": "loc_inline_avg",
+      "currency": "USD",
+      "status": "placeholder",
+      "name": "Odd-cent average test menu",
+      "taxCategories": [
+        {
+          "id": "food",
+          "name": "Food",
+          "rateBps": 0
+        }
+      ],
+      "categories": [
+        {
+          "id": "pizza",
+          "name": "Pizza",
+          "sortOrder": 1
+        }
+      ],
+      "items": [
+        {
+          "id": "pizza_a",
+          "categoryId": "pizza",
+          "name": "Pizza A",
+          "kind": "PIZZA",
+          "taxCategoryId": "food",
+          "variants": [
+            {
+              "id": "large",
+              "sizeKey": "large",
+              "name": "Large",
+              "priceCents": 1000
+            }
+          ],
+          "modifierGroupIds": ["toppings"]
+        },
+        {
+          "id": "pizza_b",
+          "categoryId": "pizza",
+          "name": "Pizza B",
+          "kind": "PIZZA",
+          "taxCategoryId": "food",
+          "variants": [
+            {
+              "id": "large",
+              "sizeKey": "large",
+              "name": "Large",
+              "priceCents": 1001
+            }
+          ],
+          "modifierGroupIds": ["toppings"]
+        }
+      ],
+      "modifierGroups": [
+        {
+          "id": "toppings",
+          "name": "Toppings",
+          "minSelect": 0,
+          "maxSelect": null,
+          "modifierIds": ["pepperoni"],
+          "portionable": true
+        }
+      ],
+      "modifiers": [
+        {
+          "id": "pepperoni",
+          "name": "Pepperoni",
+          "pricesBySize": {
+            "large": 200
+          },
+          "allowsPortions": true,
+          "countsAsTopping": true
+        }
+      ],
+      "hours": {
+        "SAT": [
+          {
+            "open": "11:00",
+            "close": "23:00"
+          }
+        ]
+      },
+      "policies": {
+        "splitPricing": "AVERAGE"
+      }
+    }
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "h",
+        "itemId": "pizza_a",
+        "variantId": "large",
+        "sections": {
+          "style": "HALVES",
+          "parts": [
+            {
+              "portion": "LEFT",
+              "itemId": "pizza_a"
+            },
+            {
+              "portion": "RIGHT",
+              "itemId": "pizza_b"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1001,
+    "taxCents": 0,
+    "totalCents": 1001,
+    "lines": [
+      {
+        "lineId": "h",
+        "unitCents": 1001,
+        "toppingCount": 0
+      }
+    ]
+  }
+}

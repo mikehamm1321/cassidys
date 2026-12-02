@@ -1,0 +1,36 @@
+{
+  "id": "SP-INCLUDED-005",
+  "description": "Two large Hawaiians with ham added: the included topping stays free and the base multiplies by quantity",
+  "status": "placeholder",
+  "tags": ["specialty:included", "base:quantity"],
+  "notes": [
+    "Hawaiian large base 1999 (recipe: ham, pineapple, bacon)",
+    "ADD ham: included → 0; unit 1999",
+    "Quantity 2: 1999 × 2 = 3998 (BLUEPRINT §9.2 step 4: extended = (base + modifiers) × quantity)",
+    "Subtotal 3998; placeholder tax 0 → total 3998"
+  ],
+  "menu": { "kind": "placeholder" },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_hawaiian",
+        "variantId": "large",
+        "quantity": 2,
+        "modifiers": [{ "modifierId": "ham" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3998,
+    "taxCents": 0,
+    "totalCents": 3998,
+    "lines": [{ "lineId": "a", "unitCents": 1999, "extendedCents": 3998, "toppingCount": 0 }]
+  }
+}

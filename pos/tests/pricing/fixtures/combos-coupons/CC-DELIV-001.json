@@ -1,0 +1,50 @@
+{
+  "id": "CC-DELIV-001",
+  "description": "FREEDELIV on a $30+ delivery to zone A: fee waived, zero-cent adjustment",
+  "status": "placeholder",
+  "tags": ["coupon:free-delivery", "fee:delivery"],
+  "notes": [
+    "Delivery to zone_a (fee 300, minimum 1500); large cheese × 2 = 3198 ≥ 3000 coupon minimum",
+    "The coupon records a 0-cent adjustment and the delivery fee is waived: fee 0",
+    "Subtotal 3198; discount 0; fee 0; tax 0 → total 3198"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "DELIVERY",
+    "deliveryZoneId": "zone_a"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large",
+        "quantity": 2
+      }
+    ],
+    "couponCodes": ["FREEDELIV"]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 3198,
+    "discountCents": 0,
+    "feeCents": 0,
+    "totalCents": 3198,
+    "adjustments": [
+      {
+        "id": "coupon:freedeliv",
+        "cents": 0
+      }
+    ],
+    "fees": [
+      {
+        "kind": "DELIVERY",
+        "cents": 0
+      }
+    ]
+  }
+}

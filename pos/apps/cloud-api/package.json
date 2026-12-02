@@ -1,0 +1,32 @@
+{
+  "name": "@cassidys/app-cloud-api",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Hosted online ordering service: the runnable around @cassidys/ordering (M8, ADR-0015)",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --passWithNoTests",
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@cassidys/contracts": "workspace:*",
+    "@cassidys/domain": "workspace:*",
+    "@cassidys/ordering": "workspace:*",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@cassidys/testing": "workspace:*",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15"
+  }
+}

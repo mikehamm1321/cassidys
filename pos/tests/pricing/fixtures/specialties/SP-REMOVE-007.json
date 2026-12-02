@@ -1,0 +1,37 @@
+{
+  "id": "SP-REMOVE-007",
+  "description": "Large Combination, no mushroom on the left half only, $1.00 credit: removing from half the pizza credits half",
+  "status": "placeholder",
+  "tags": ["specialty:remove-credit", "portion:half"],
+  "notes": [
+    "Policy override: removalCreditCents = 100",
+    "Combination large base 2149",
+    "REMOVE mushroom, portion LEFT: the topping still comes on the right half, so only half of it is removed",
+    "Half-portion rule (BLUEPRINT §9.3): a half is whole × 1/2 → credit 100 × 1/2 = 50",
+    "Subtotal 2149 − 50 = 2099; placeholder tax 0 → total 2099"
+  ],
+  "menu": { "kind": "placeholder", "policies": { "removalCreditCents": 100 } },
+  "context": {
+    "at": "2026-11-07T19:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "a",
+        "itemId": "pizza_combination",
+        "variantId": "large",
+        "modifiers": [{ "modifierId": "mushroom", "action": "REMOVE", "portion": "LEFT" }]
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 2099,
+    "taxCents": 0,
+    "totalCents": 2099,
+    "lines": [{ "lineId": "a", "unitCents": 2099, "toppingCount": 0 }],
+    "explanationIncludes": ["No Mushroom (left half)"]
+  }
+}

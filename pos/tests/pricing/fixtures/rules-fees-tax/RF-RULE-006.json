@@ -1,0 +1,39 @@
+{
+  "id": "RF-RULE-006",
+  "description": "Lunch rule covers only the small size: a medium at lunch is full price",
+  "status": "placeholder",
+  "tags": ["rule:lunch", "rule:variant-scope"],
+  "notes": [
+    "Tuesday 2026-11-10 12:30 PST is inside the lunch window",
+    "The rule overrides only pizza_cheese/small; medium stays 1399",
+    "Subtotal 1399; tax 0 → total 1399"
+  ],
+  "menu": {
+    "kind": "placeholder"
+  },
+  "context": {
+    "at": "2026-11-10T12:30:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "medium"
+      }
+    ]
+  },
+  "expected": {
+    "ok": true,
+    "subtotalCents": 1399,
+    "totalCents": 1399,
+    "lines": [
+      {
+        "lineId": "p",
+        "unitCents": 1399
+      }
+    ]
+  }
+}

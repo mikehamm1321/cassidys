@@ -1,0 +1,171 @@
+{
+  "id": "SO-DEFAULT-001",
+  "description": "Red Sauce sold out: the sauce choice (min 1) is not filled by its out default (Q-80)",
+  "status": "placeholder",
+  "tags": ["error:required-group", "soldout:default"],
+  "notes": [
+    "Sauce: minSelect 1, default Red Sauce, which is out \u2192 counts 0 toward the minimum",
+    "Nothing chosen \u2192 REQUIRED_GROUP_MISSING, the message says Red Sauce is sold out"
+  ],
+  "menu": {
+    "kind": "inline",
+    "document": {
+      "schemaVersion": 1,
+      "locationId": "loc_so_inline",
+      "currency": "USD",
+      "status": "placeholder",
+      "name": "Sold-out inline menu (fake prices, Q-80)",
+      "taxCategories": [
+        {
+          "id": "food",
+          "name": "Food",
+          "rateBps": 0
+        }
+      ],
+      "categories": [
+        {
+          "id": "pizza",
+          "name": "Pizza",
+          "sortOrder": 1
+        }
+      ],
+      "items": [
+        {
+          "id": "pizza_cheese",
+          "categoryId": "pizza",
+          "name": "Cheese Pizza",
+          "kind": "PIZZA",
+          "taxCategoryId": "food",
+          "variants": [
+            {
+              "id": "small",
+              "sizeKey": "small",
+              "name": "Small",
+              "priceCents": 1000,
+              "sortOrder": 1
+            },
+            {
+              "id": "large",
+              "sizeKey": "large",
+              "name": "Large",
+              "priceCents": 1500,
+              "sortOrder": 2
+            }
+          ],
+          "modifierGroupIds": ["sauce", "toppings", "extras"]
+        },
+        {
+          "id": "pizza_veggie",
+          "categoryId": "pizza",
+          "name": "Veggie Pizza",
+          "kind": "PIZZA",
+          "taxCategoryId": "food",
+          "variants": [
+            {
+              "id": "small",
+              "sizeKey": "small",
+              "name": "Small",
+              "priceCents": 1300,
+              "sortOrder": 1
+            },
+            {
+              "id": "large",
+              "sizeKey": "large",
+              "name": "Large",
+              "priceCents": 2000,
+              "sortOrder": 2
+            }
+          ],
+          "modifierGroupIds": ["sauce", "toppings", "extras"],
+          "recipe": {
+            "includedModifierIds": ["mushroom", "onion"]
+          }
+        }
+      ],
+      "modifierGroups": [
+        {
+          "id": "sauce",
+          "name": "Sauce",
+          "minSelect": 1,
+          "maxSelect": 1,
+          "defaultModifierIds": ["red_sauce"],
+          "modifierIds": ["red_sauce", "white_sauce"],
+          "sortOrder": 1
+        },
+        {
+          "id": "toppings",
+          "name": "Toppings",
+          "minSelect": 0,
+          "maxSelect": null,
+          "modifierIds": ["mushroom", "onion"],
+          "portionable": true,
+          "sortOrder": 2
+        },
+        {
+          "id": "extras",
+          "name": "Extras",
+          "minSelect": 0,
+          "maxSelect": null,
+          "defaultModifierIds": ["ranch_cup"],
+          "modifierIds": ["ranch_cup"],
+          "sortOrder": 3
+        }
+      ],
+      "modifiers": [
+        {
+          "id": "red_sauce",
+          "name": "Red Sauce",
+          "available": false
+        },
+        {
+          "id": "white_sauce",
+          "name": "White Sauce"
+        },
+        {
+          "id": "mushroom",
+          "name": "Mushroom",
+          "pricesBySize": {
+            "small": 100,
+            "large": 200
+          },
+          "allowsPortions": true,
+          "countsAsTopping": true
+        },
+        {
+          "id": "onion",
+          "name": "Onion",
+          "pricesBySize": {
+            "small": 100,
+            "large": 200
+          },
+          "allowsPortions": true,
+          "countsAsTopping": true
+        },
+        {
+          "id": "ranch_cup",
+          "name": "Ranch Cup",
+          "defaultPriceCents": 50
+        }
+      ]
+    }
+  },
+  "context": {
+    "at": "2026-11-21T18:00:00-08:00",
+    "channel": "COUNTER",
+    "fulfillmentType": "PICKUP"
+  },
+  "cart": {
+    "lines": [
+      {
+        "lineId": "p",
+        "itemId": "pizza_cheese",
+        "variantId": "large"
+      }
+    ]
+  },
+  "expected": {
+    "ok": false,
+    "errorCodes": ["REQUIRED_GROUP_MISSING"],
+    "messageIncludes": ["Red Sauce is sold out"]
+  }
+}

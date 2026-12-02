@@ -1,0 +1,173 @@
+[
+  {
+    "label": "Drafts excluded",
+    "dir": "packages/domain",
+    "file": "src/reports/daily-close.ts",
+    "from": "s.status !== 'DRAFT' && s.status !== 'CANCELLED'",
+    "to": "s.status !== 'CANCELLED'",
+    "test": "test/daily-close.test.ts",
+    "pattern": "adds hub-priced"
+  },
+  {
+    "label": "Voids excluded",
+    "dir": "packages/domain",
+    "file": "src/reports/daily-close.ts",
+    "from": "s.status !== 'DRAFT' && s.status !== 'CANCELLED'",
+    "to": "s.status !== 'DRAFT'",
+    "test": "test/daily-close.test.ts",
+    "pattern": "adds hub-priced"
+  },
+  {
+    "label": "Discount direction",
+    "dir": "packages/domain",
+    "file": "src/reports/daily-close.ts",
+    "from": "sum([grossCents, 0 - discountCents])",
+    "to": "sum([grossCents, discountCents])",
+    "test": "test/daily-close.test.ts",
+    "pattern": "adds hub-priced"
+  },
+  {
+    "label": "Average half up",
+    "dir": "packages/domain",
+    "file": "src/reports/daily-close.ts",
+    "from": "divideRounded(BigInt(netCents), BigInt(sold.length))",
+    "to": "BigInt(netCents) / BigInt(sold.length)",
+    "test": "test/daily-close.test.ts",
+    "pattern": "adds hub-priced"
+  },
+  {
+    "label": "TEST excluded",
+    "dir": "packages/domain",
+    "file": "src/reports/daily-close.ts",
+    "from": "const shop = [tenders.cash, tenders.credit, tenders.online, tenders.otherCard];",
+    "to": "const shop = [tenders.cash, tenders.credit, tenders.online, tenders.otherCard, tenders.testCard];",
+    "test": "test/daily-close.test.ts",
+    "pattern": "separates Cash"
+  },
+  {
+    "label": "Tips included in receipts",
+    "dir": "packages/domain",
+    "file": "src/reports/daily-close.ts",
+    "from": "[r.amountCents, r.tipCents]",
+    "to": "[r.amountCents]",
+    "test": "test/daily-close.test.ts",
+    "pattern": "separates Cash"
+  },
+  {
+    "label": "Refund disclosure",
+    "dir": "packages/domain",
+    "file": "src/reports/daily-close.ts",
+    "from": "sum(rows.map((r) => r.returnedCents))",
+    "to": "0",
+    "test": "test/daily-close.test.ts",
+    "pattern": "wrong-button"
+  },
+  {
+    "label": "Register bank sign",
+    "dir": "packages/domain",
+    "file": "src/reports/daily-close.ts",
+    "from": "0 - moved('BANK_ISSUED')",
+    "to": "moved('BANK_ISSUED')",
+    "test": "test/daily-close.test.ts",
+    "pattern": "driver collections"
+  },
+  {
+    "label": "TEST provenance",
+    "dir": "packages/database",
+    "file": "src/reports/daily-close.ts",
+    "from": "if (environment === 'TEST') return 'testCard';",
+    "to": "if (environment === 'TEST') return 'credit';",
+    "test": "test/daily-close.test.ts",
+    "pattern": "keeps TEST"
+  },
+  {
+    "label": "Reader not Online",
+    "dir": "packages/database",
+    "file": "src/reports/daily-close.ts",
+    "from": "return 'otherCard';",
+    "to": "return 'online';",
+    "test": "test/daily-close.test.ts",
+    "pattern": "keeps TEST"
+  },
+  {
+    "label": "Undo is not money returned",
+    "dir": "packages/database",
+    "file": "src/reports/daily-close.ts",
+    "from": "p.amount_cents < 0 && p.undoReason === 'MONEY_RETURNED'",
+    "to": "p.amount_cents < 0",
+    "test": "test/daily-close.test.ts",
+    "pattern": "counts actual payments"
+  },
+  {
+    "label": "Driver pocket excluded from register",
+    "dir": "packages/database",
+    "file": "src/reports/daily-close.ts",
+    "from": "['REGISTER_CASH', 'DRAWER_CASH']",
+    "to": "['REGISTER_CASH', 'DRAWER_CASH', 'DRIVER_CASH']",
+    "test": "test/cash-capture.test.ts",
+    "pattern": "daily close counts"
+  },
+  {
+    "label": "Refund decreases net",
+    "dir": "packages/database",
+    "file": "src/reports/daily-close.ts",
+    "from": "amountCents: -r.amount_cents",
+    "to": "amountCents: r.amount_cents",
+    "test": "test/card-refunds.test.ts",
+    "pattern": "daily close counts"
+  },
+  {
+    "label": "Location scope",
+    "dir": "packages/database",
+    "file": "src/reports/daily-close.ts",
+    "from": "WHERE o.location_id = ${locationId} AND o.business_date = ${date}::date",
+    "to": "WHERE o.business_date = ${date}::date",
+    "test": "test/daily-close.test.ts",
+    "pattern": "daily close preview"
+  },
+  {
+    "label": "Past snapshots frozen",
+    "dir": "packages/database",
+    "file": "src/reports/daily-close.ts",
+    "from": "AND r.created_at < ${end} AND r.created_at <= ${asOf}\n        ORDER BY r.order_id",
+    "to": "\n        ORDER BY r.order_id",
+    "test": "test/daily-close.test.ts",
+    "pattern": "uses payment business date"
+  },
+  {
+    "label": "Consistent concurrent read",
+    "dir": "packages/database",
+    "file": "src/reports/daily-close.ts",
+    "from": ".setIsolationLevel('repeatable read')",
+    "to": ".setIsolationLevel('read committed')",
+    "test": "test/daily-close.test.ts",
+    "pattern": "one database snapshot"
+  },
+  {
+    "label": "Earlier-order adjustments visible",
+    "dir": "packages/database",
+    "file": "src/reports/daily-close.ts",
+    "from": "dailyCloseTotals(sales, receipts, movements, earlierOrders)",
+    "to": "dailyCloseTotals(sales, receipts, movements)",
+    "test": "test/daily-close.test.ts",
+    "pattern": "uses payment business date|shows repricing"
+  },
+  {
+    "label": "Route permission",
+    "dir": "apps/api",
+    "file": "src/routes/reports.ts",
+    "from": "'/reports/daily-close',\n    { config: { auth: { permission: 'REPORTS_VIEW' } } },",
+    "to": "'/reports/daily-close',\n    { config: { auth: { permission: 'MENU_VIEW' } } },",
+    "test": "test/reports-pg.test.ts",
+    "pattern": "daily close preview"
+  },
+  {
+    "label": "Hub chooses business date",
+    "dir": "apps/admin",
+    "file": "src/components/DailyCloseTab.tsx",
+    "from": "queryFn: () => getDailyClose(date)",
+    "to": "queryFn: () => getDailyClose(date ?? '2026-11-08')",
+    "test": "test/daily-close.test.tsx",
+    "pattern": "shows hub-chosen"
+  }
+]
