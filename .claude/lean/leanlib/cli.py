@@ -39,7 +39,7 @@ def build() -> argparse.ArgumentParser:
     p.set_defaults(fn=runner.run)
 
     p = sub.add_parser("hook", help="Claude Code hook entry point (reads the hook JSON on stdin)")
-    p.add_argument("event", choices=sorted(hooks.HANDLERS) + ["bg"])
+    p.add_argument("event", choices=sorted(hooks.HANDLERS) + ["bg", "exec"])
     p.add_argument("extra", nargs="*")
     p.set_defaults(fn=hooks.run)
 

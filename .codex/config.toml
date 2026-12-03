@@ -1,0 +1,4 @@
+# Project MCP servers for Codex (loaded only when this repo is trusted). Sign in once: codex mcp login <name>
+
+[mcp_servers.vercel]
+url = "https://mcp.vercel.com"

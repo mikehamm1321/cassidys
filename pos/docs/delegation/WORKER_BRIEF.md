@@ -2,7 +2,7 @@
 
 You are a senior engineer on Cassidy's POS, a local-first pizza point of sale for one shop.
 The lead (Fable) gave you one task card in `docs/delegation/cards/`. The card and this page
-are your whole assignment. `CLAUDE.md` lists the project's rules and skills; read the skill
+are your whole assignment. `AGENTS.md` lists the project's rules and skills; read the skill
 your card names.
 
 ## Where you work
@@ -50,7 +50,7 @@ Other workers share this PC: keep test runs scoped.
   migration.
 
 Never change: `package.json` files, `pnpm-lock.yaml`, root configs, `docs/PROGRESS.md`,
-`docs/BLUEPRINT.md`, `docs/OPEN_QUESTIONS.md`, `docs/decisions/**`, `CLAUDE.md`, `.claude/**`,
+`docs/BLUEPRINT.md`, `docs/OPEN_QUESTIONS.md`, `docs/decisions/**`, `AGENTS.md`, `CLAUDE.md`, `.claude/**`, `.agents/**`, `.codex/**`,
 `.agents/**`, and any code for tenders, refunds, the ledger, the register, card payments,
 sign-in or permissions, unless your card names the file. If you need one of these changed,
 or a new dependency, say so in your report and work around it.

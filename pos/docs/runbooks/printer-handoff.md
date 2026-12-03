@@ -14,7 +14,7 @@ engineer: report in plain language.
   database reachable from this PC only. It is not in this branch yet: while testing, the
   practice database is reachable from other devices on the home network. Tell the owner;
   do not merge it here without asking.
-- Read first: `CLAUDE.md`, the top of `docs/PROGRESS.md` and its 2026-11-23 entries,
+- Read first: `AGENTS.md`, the top of `docs/PROGRESS.md` and its 2026-11-23 entries,
   `docs/runbooks/printer-bench-test.md`, `docs/discovery/POSBANK_A11_PRINTER.md`,
   `docs/discovery/STAR_COMMANDS.md`.
 
@@ -70,6 +70,6 @@ engineer: report in plain language.
 - Write the results into `docs/runbooks/printer-bench-test.md` ("Results, <date>") and a short
   entry in `docs/PROGRESS.md`: what worked and what did not, the exact queue and driver
   names, the settings that worked, and any code change the results call for.
-- A bug in our code: failing test first, then the fix (CLAUDE.md). No speculative changes.
+- A bug in our code: failing test first, then the fix (AGENTS.md). No speculative changes.
 - Commit through `ship.mjs`, push, and tell the owner in plain words what works, what does
   not, and what is next.
