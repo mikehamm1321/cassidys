@@ -1,6 +1,7 @@
-"""Claude Code hooks: lean runs by itself, with no command from anyone.
+"""Claude Code and Codex hooks: lean runs by itself, with no command from anyone.
 
-Wired in a repo's .claude/settings.json (see tools/rollout.py), one entry point per event:
+Wired in a repo's .claude/settings.json and .codex/hooks.json (see tools/rollout.py), one entry point per event
+(Codex's entries add the word `codex`, e.g. `hook pre-bash codex`; both tools send the same JSON shape):
     python3 lean.py hook session-start   SessionStart: the latest handoff checkpoint and the repo's STATUS
     python3 lean.py hook pre-bash        PreToolUse Bash: long-output commands run with the full log on disk
     python3 lean.py hook pre-read        PreToolUse Read: a whole read of a very long file gets its outline first
@@ -31,6 +32,11 @@ EVENT_EVERY = 120      # after a merge or a finished step
 POST_CAP_CHARS = 20_000
 READ_MD_CHARS = 24_000      # about 6k tokens
 READ_CODE_CHARS = 48_000    # about 12k tokens
+AGENT = "claude"            # "codex" when Codex runs the hook (set in run())
+
+
+def is_codex(transcript: str = "") -> bool:
+    return AGENT == "codex" or Path(transcript or "").name.startswith("rollout-")
 
 
 def py() -> str:
@@ -201,7 +207,10 @@ def classify(cmd: str) -> str | None:
 
 def log_path(cmd: str, cwd: str) -> Path:
     name = re.sub(r"[^A-Za-z0-9_.-]+", "-", " ".join(cmd.split()[:3]))[:50].strip("-") or "cmd"
-    d = STATE / "logs" / (Path(cwd).name or "root")
+    base = STATE / "logs"
+    if AGENT == "codex":  # the command runs in Codex's sandbox: temp folders are writable there, ~/.lean may not be
+        base = Path(tempfile.gettempdir()) / "lean-logs"
+    d = base / (Path(cwd).name or "root")
     d.mkdir(parents=True, exist_ok=True)
     return d / f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid() % 1000:03d}-{name}.log"
 
@@ -280,8 +289,63 @@ def _tail_lines(path: str, nbytes: int = 400_000) -> list:
         return []
 
 
+def codex_context_tokens(transcript: str) -> int:
+    """Codex: the last request's input (cached input is part of input_tokens there)."""
+    for line in reversed(_tail_lines(transcript)):
+        if '"token_count"' not in line:
+            continue
+        try:
+            info = (json.loads(line).get("payload") or {}).get("info") or {}
+        except ValueError:
+            continue
+        u = info.get("last_token_usage") or {}
+        if u:
+            return int(u.get("input_tokens") or 0)
+    return 0
+
+
+def codex_session_facts(transcript: str) -> dict:
+    """Codex rollout (~/.codex/sessions/**/rollout-*.jsonl): typed asks, replies and the update_plan steps."""
+    facts = {"goal": "", "last_user": "", "last_reply": "", "tasks": []}
+    plan = None
+    try:
+        f = open(transcript, encoding="utf-8", errors="replace")
+    except (OSError, TypeError):
+        return facts
+    with f:
+        for line in f:
+            if '"response_item"' not in line:
+                continue
+            try:
+                p = json.loads(line).get("payload") or {}
+            except ValueError:
+                continue
+            if p.get("type") == "message" and p.get("role") in ("user", "assistant"):
+                t = "\n".join(c.get("text", "") for c in p.get("content") or [] if isinstance(c, dict)).strip()
+                if not t or t.startswith(("<", "# AGENTS.md")):
+                    continue
+                if p["role"] == "user":
+                    facts["goal"] = facts["goal"] or t
+                    facts["last_user"] = t
+                else:
+                    facts["last_reply"] = t
+            elif p.get("type") == "function_call" and p.get("name") == "update_plan":
+                try:
+                    plan = (json.loads(p.get("arguments") or "{}") or {}).get("plan")
+                except ValueError:
+                    pass
+    if isinstance(plan, list):
+        facts["tasks"] = [f"[{s.get('status', '?')}] {str(s.get('step', ''))[:120]}" for s in plan
+                          if isinstance(s, dict) and s.get("status") != "completed"][:12]
+    for k, n in (("goal", 600), ("last_user", 500), ("last_reply", 900)):
+        facts[k] = " ".join(facts[k].split())[:n]
+    return facts
+
+
 def context_tokens(transcript: str) -> int:
     """Context size at the last request: input + cache write + cache read (the API's own numbers)."""
+    if is_codex(transcript):
+        return codex_context_tokens(transcript)
     for line in reversed(_tail_lines(transcript)):
         if '"usage"' not in line:
             continue
@@ -305,6 +369,8 @@ def _text(content) -> str:
 
 def session_facts(transcript: str) -> dict:
     """Goal, latest ask, latest reply and open tasks, read from the transcript (no model)."""
+    if is_codex(transcript):
+        return codex_session_facts(transcript)
     facts = {"goal": "", "last_user": "", "last_reply": "", "tasks": []}
     todos, tasks = None, {}
     try:
@@ -561,6 +627,8 @@ def pre_bash(inp: dict) -> int:
         return 0
     if os.environ.get("LEAN_WRAP") == "0" or ti.get("run_in_background"):
         return 0
+    if AGENT == "codex" and os.name == "nt":  # Codex runs commands in PowerShell there; the wrapper is bash
+        return 0
     mode = classify(cmd)
     if not mode:
         return 0
@@ -631,6 +699,10 @@ def post_tool(inp: dict) -> int:
                 emit({"hookSpecificOutput": {"hookEventName": "PostToolUse", "updatedToolOutput": {
                     "stdout": view, "stderr": "", "interrupted": bool(tr.get("interrupted")), "isImage": False}}})
         return 0
+    if name == "update_plan":  # Codex
+        if any(isinstance(t, dict) and t.get("status") == "completed" for t in ti.get("plan") or []):
+            maybe_background(inp, "step", EVENT_EVERY)
+        return 0
     if name in ("TodoWrite", "TaskUpdate"):
         done = ti.get("status") == "completed" or any(t.get("status") == "completed" for t in ti.get("todos") or [] if isinstance(t, dict))
         if done:
@@ -644,6 +716,8 @@ def post_tool(inp: dict) -> int:
 def pre_compact(inp: dict) -> int:
     status = checkpoint_now(inp.get("cwd") or os.getcwd(), "compact", inp.get("session_id", ""), inp.get("transcript_path", ""), push=False)
     background("push", {"cwd": inp.get("cwd"), "session": inp.get("session_id", ""), "transcript": ""})
+    if AGENT == "codex":  # Codex ignores text here; the checkpoint is what counts
+        return 0
     print("Keep in the summary: the user's goal and constraints in their words, decisions and why, files changed, "
           "PR numbers and branch, what is done, what is next, and anything blocked. Leave out raw tool output: full "
           f"logs are on disk and a handoff checkpoint was just saved ({status}).")
@@ -681,8 +755,11 @@ HANDLERS = {"session-start": session_start, "pre-bash": pre_bash, "pre-read": pr
 
 
 def run(args) -> int:
+    global AGENT
     if os.environ.get("LEAN_HOOKS") == "0":
         return 0
+    if "codex" in (args.extra or []):
+        AGENT = "codex"
     try:
         if args.event == "bg":
             return bg(args.extra[0], args.extra[1])
@@ -690,7 +767,7 @@ def run(args) -> int:
         inp = json.loads(raw) if raw.strip() else {}
         fn = HANDLERS.get(args.event)
         return fn(inp) if fn else 0
-    except Exception as e:  # a lean problem must never block Claude
+    except Exception as e:  # a lean problem must never block Claude or Codex
         try:
             with (STATE / "hook-errors.log").open("a", encoding="utf-8") as f:
                 f.write(f"{now_iso()} {args.event}: {type(e).__name__}: {e}\n")

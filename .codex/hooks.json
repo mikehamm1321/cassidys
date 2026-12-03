@@ -1,0 +1,66 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B \"$(git rev-parse --show-toplevel)/.claude/lean/lean.py\" hook session-start codex 2>/dev/null || python -B \"$(git rev-parse --show-toplevel)/.claude/lean/lean.py\" hook session-start codex",
+            "commandWindows": "for /f \"delims=\" %r in ('git rev-parse --show-toplevel') do @python -B \"%r/.claude/lean/lean.py\" hook session-start codex",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B \"$(git rev-parse --show-toplevel)/.claude/lean/lean.py\" hook pre-bash codex 2>/dev/null || python -B \"$(git rev-parse --show-toplevel)/.claude/lean/lean.py\" hook pre-bash codex",
+            "commandWindows": "for /f \"delims=\" %r in ('git rev-parse --show-toplevel') do @python -B \"%r/.claude/lean/lean.py\" hook pre-bash codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(Bash|update_plan|mcp__.*merge.*)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B \"$(git rev-parse --show-toplevel)/.claude/lean/lean.py\" hook post-tool codex 2>/dev/null || python -B \"$(git rev-parse --show-toplevel)/.claude/lean/lean.py\" hook post-tool codex",
+            "commandWindows": "for /f \"delims=\" %r in ('git rev-parse --show-toplevel') do @python -B \"%r/.claude/lean/lean.py\" hook post-tool codex",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B \"$(git rev-parse --show-toplevel)/.claude/lean/lean.py\" hook pre-compact codex 2>/dev/null || python -B \"$(git rev-parse --show-toplevel)/.claude/lean/lean.py\" hook pre-compact codex",
+            "commandWindows": "for /f \"delims=\" %r in ('git rev-parse --show-toplevel') do @python -B \"%r/.claude/lean/lean.py\" hook pre-compact codex",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -B \"$(git rev-parse --show-toplevel)/.claude/lean/lean.py\" hook stop codex 2>/dev/null || python -B \"$(git rev-parse --show-toplevel)/.claude/lean/lean.py\" hook stop codex",
+            "commandWindows": "for /f \"delims=\" %r in ('git rev-parse --show-toplevel') do @python -B \"%r/.claude/lean/lean.py\" hook stop codex",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

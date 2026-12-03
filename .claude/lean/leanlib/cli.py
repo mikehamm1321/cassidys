@@ -2,7 +2,7 @@ import argparse
 import os
 import sys
 
-from . import assets, audit, codex, baseline, checkpoint, filters, floor, hooks, prepush, local, nightly, outline, projects, runner, search, section, selftest
+from . import assets, audit, codex, codextrust, baseline, checkpoint, filters, floor, hooks, prepush, local, nightly, outline, projects, runner, search, section, selftest
 
 
 def build() -> argparse.ArgumentParser:
@@ -38,10 +38,15 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("cmd", nargs=argparse.REMAINDER)
     p.set_defaults(fn=runner.run)
 
-    p = sub.add_parser("hook", help="Claude Code hook entry point (reads the hook JSON on stdin)")
+    p = sub.add_parser("hook", help="Claude Code / Codex hook entry point (reads the hook JSON on stdin)")
     p.add_argument("event", choices=sorted(hooks.HANDLERS) + ["bg"])
     p.add_argument("extra", nargs="*")
     p.set_defaults(fn=hooks.run)
+
+    p = sub.add_parser("codex-trust", help="trust lean's own Codex hooks in these repos (no /hooks review needed)")
+    p.add_argument("repos", nargs="*")
+    p.add_argument("--codex", help="path to the codex executable (default: on PATH)")
+    p.set_defaults(fn=codextrust.run)
 
     p = sub.add_parser("digest", help="print the summary view of a finished command's log (used by the hooks)")
     p.add_argument("log")

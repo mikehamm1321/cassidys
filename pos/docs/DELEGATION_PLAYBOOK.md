@@ -16,7 +16,7 @@ Parallel agents pay off only where the work is **independent**, **cheaply checka
 | `packages/contracts/**` | Every app depends on it | Fable only. Freeze the relevant schemas **before** spawning workers that use them. |
 | `packages/database/migrations/**` | Ordering and conflicts | Fable only |
 | `package.json`, `pnpm-lock.yaml`, root configs (`turbo.json`, `tsconfig.base.json`, ESLint) | Non-mergeable and shared | Fable only. Workers list the dependencies they need in their report. |
-| `docs/BLUEPRINT.md`, `PROGRESS.md`, `OPEN_QUESTIONS.md`, `docs/decisions/**`, `CLAUDE.md`, `.claude/**` | Project memory | Fable only. Workers may propose text in their report. |
+| `docs/BLUEPRINT.md`, `PROGRESS.md`, `OPEN_QUESTIONS.md`, `docs/decisions/**`, `AGENTS.md`, `CLAUDE.md`, `.claude/**`, `.agents/**`, `.codex/**` | Project memory | Fable only. Workers may propose text in their report. |
 | Full test suite / CI run | Heavy on one machine | Workers run **scoped** tests only (`pnpm --filter <pkg> test`). Fable runs the full suite after integrating. |
 | Dev PostgreSQL | Shared state | Workers use **testcontainers** or their own database `cassidys_wt_<taskid>`. Never the shared dev DB. |
 | Physical printers, card readers, the shop hub | Exclusive hardware / live ops | Fable only (plus human gates) |
@@ -31,7 +31,7 @@ Parallel agents pay off only where the work is **independent**, **cheaply checka
 
 **Never delegate:** architecture or ADR decisions; contracts; migrations; dependency changes; the pricing engine core (`packages/pricing/src/engine/**`); `packages/payments/**`; state machines in `packages/domain`; anything behind a human gate; owner communication; integration and commits.
 
-## 4. Helper roster (`.claude/agents/`)
+## 4. Helper roster (`.claude/agents/`; Codex: `.codex/agents/`, generated from them)
 
 | Agent | Model | Can edit? | Use for |
 |---|---|---|---|
@@ -158,7 +158,7 @@ Mostly **L** + owner (live operations). W: training material drafts (`docs/train
 - **S — library and API check** before adopting a new dependency (maintenance, license, security history).
 
 ## 6a. Field notes (from real sessions)
-- **Agent registration:** the `pos-*` agent types in `.claude/agents/` are only registered when Claude Code is **started inside** `C:\Dev\cassidys-pos`. If a session was started elsewhere, spawn `general-purpose` and paste the agent file's standing instructions at the top of the task card. Behaviour is identical.
+- **Agent registration:** the `pos-*` agent types in `.claude/agents/` are only registered when Claude Code is **started inside** `C:\Dev\cassidys-pos`. If a session was started elsewhere, spawn `general-purpose` and paste the agent file's standing instructions at the top of the task card. Behaviour is identical. Codex loads `.codex/agents/` from the repo root down, so in Codex the `pos-*` agents are there whenever the session is inside the repo.
 - **Worktrees start from the last commit.** Commit any dependency or contract a worker needs *before* spawning it; the worker runs `pnpm install --frozen-lockfile` in its worktree.
 - **Stage by path when integrating.** A stray `git add -A` while a worker's files are copied in will fold them into the wrong commit. Integrate one card at a time: copy → wire exports → `pnpm check` → `git add <paths>` → commit → `git worktree remove --force <path>` and delete its branch.
 - **Workers can't wire exports** in `src/index.ts` of shared packages (lead-owned). Expect their package-level checks to fail on that alone; verify after wiring.
@@ -371,7 +371,7 @@ Objective (one paragraph): <what and why, in plain terms>
 
 Read first:
 - docs/BLUEPRINT.md §<n> (<section name>)
-- .claude/skills/<skill>/SKILL.md
+- .agents/skills/<skill>/SKILL.md
 - <specific files>
 
 You own (may create/edit): <paths>
