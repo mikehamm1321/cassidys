@@ -1,4 +1,6 @@
 """Before `git push`: the repo's own quick checks on the files this branch changed, so CI does not fail on them.
+It checks what the push sends (the committed version of each file), not the working copy, and never writes a file:
+an uncommitted fix does not let a bad commit through, and an uncommitted mess does not stop a good push.
 
 Only checks a repo already uses: Prettier where the package installs it and has a Prettier config or a script that
 runs it; Ruff or Black where pyproject.toml configures them and the tool is installed. Only the changed files, so it
@@ -62,21 +64,41 @@ def _prettier_root(f: Path, repo: Path) -> Path | None:
         d = d.parent
 
 
-def _run(cmd: list, cwd: Path, left: float) -> tuple:
+def _run(cmd: list, cwd: Path, left: float, stdin: str | None = None) -> tuple:
     if left <= 0.5:
         return None, ""
     try:
-        p = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=left)
-        return p.returncode, (p.stdout + p.stderr).strip()
+        p = subprocess.run(cmd, cwd=str(cwd), input=stdin, capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=left)
+        # with stdin the output is the formatted file, compared as is; otherwise the report, both streams
+        return p.returncode, p.stdout if stdin is not None else (p.stdout + p.stderr).strip()
     except (OSError, subprocess.TimeoutExpired):
         return None, ""
 
 
+def dirty(repo: Path) -> set:
+    """Tracked files whose working copy differs from the commit (staged or not): what is checked for them is the
+    committed version, because that is what the push sends."""
+    out = _git(repo, "diff", "--name-only", "HEAD")
+    return {(repo / f).resolve() for f in out.splitlines() if f}
+
+
+def _committed(repo: Path, f: Path) -> str | None:
+    rel = f.resolve().relative_to(repo.resolve()).as_posix()
+    try:
+        p = subprocess.run(["git", "-C", str(repo), "show", f"HEAD:{rel}"], capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return p.stdout.decode("utf-8", "replace") if p.returncode == 0 else None
+
+
 def check(repo: Path) -> list:
-    """Problems found: [(check name, files, fix command, output)]. Empty when clean or nothing could run."""
+    """Problems found in the commits being pushed: [(check name, files, fix command, output)].
+    Empty when clean or when nothing could run. Never writes a file."""
     start = time.time()
     left = lambda: BUDGET - (time.time() - start)
     files = changed_files(repo)
+    changed_here = dirty(repo)
     problems = []
     groups = {}
     for f in files:
@@ -85,28 +107,56 @@ def check(repo: Path) -> list:
             if root:
                 groups.setdefault(root, []).append(f)
     for root, fs in groups.items():
-        exe = root / "node_modules" / ".bin" / ("prettier.cmd" if os.name == "nt" else "prettier")
-        rel = [str(f.relative_to(root)) for f in fs]
-        code, out = _run([str(exe), "--check", "--ignore-unknown", *rel], root, left())
-        if code:
-            bad = [ln.split("] ", 1)[-1].strip() for ln in out.splitlines() if ln.startswith("[warn]") and "Code style" not in ln]
-            bad = bad or rel
-            problems.append(("Prettier", bad, f"cd {root} && npx prettier --write {' '.join(bad)}", out))
+        exe = str(root / "node_modules" / ".bin" / ("prettier.cmd" if os.name == "nt" else "prettier"))
+        bad = []
+        clean = [f for f in fs if f.resolve() not in changed_here]
+        if clean:
+            rel = [f.relative_to(root).as_posix() for f in clean]
+            code, out = _run([exe, "--check", "--ignore-unknown", *rel], root, left())
+            if code == 1:  # 1: files need formatting; 2: Prettier itself failed, which says nothing about the files
+                bad += [ln.split("] ", 1)[-1].strip() for ln in out.splitlines()
+                        if ln.startswith("[warn]") and "Code style" not in ln] or rel
+        for f in fs:
+            if f.resolve() in changed_here:
+                text = _committed(repo, f)
+                if text is None:
+                    continue
+                rel = f.relative_to(root).as_posix()
+                code, out = _run([exe, "--stdin-filepath", rel], root, left(), stdin=text)
+                if code == 0 and out != text:
+                    bad.append(rel)
+        if bad:
+            note = (" (also has uncommitted edits: --write formats those too, so commit only what belongs in this push)"
+                    if any(f.resolve() in changed_here for f in fs if f.relative_to(root).as_posix() in bad) else "")
+            problems.append(("Prettier", bad, f"cd {root} && npx prettier --write {' '.join(bad)}, then commit{note}", ""))
     py = [f for f in files if f.suffix == ".py"]
     pyproject = repo / "pyproject.toml"
     conf = pyproject.read_text(encoding="utf-8", errors="replace") if py and pyproject.exists() else ""
-    rel = [str(f.relative_to(repo)) for f in py]
     if "[tool.ruff" in conf and shutil.which("ruff"):
-        code, out = _run(["ruff", "format", "--check", *rel], repo, left())
-        if code:
-            problems.append(("Ruff format", rel, f"ruff format {' '.join(rel)}", out))
-        code, out = _run(["ruff", "check", *rel], repo, left())
-        if code:
-            problems.append(("Ruff", rel, f"ruff check --fix {' '.join(rel)}", out))
+        tools = [("Ruff format", ["ruff", "format", "--check"], ["ruff", "format", "--check", "--stdin-filename"], "ruff format"),
+                 ("Ruff", ["ruff", "check"], ["ruff", "check", "--stdin-filename"], "ruff check --fix")]
     elif "[tool.black" in conf and shutil.which("black"):
-        code, out = _run(["black", "--check", "-q", *rel], repo, left())
-        if code:
-            problems.append(("Black", rel, f"black {' '.join(rel)}", out))
+        tools = [("Black", ["black", "--check", "-q"], ["black", "--check", "-q", "--stdin-filename"], "black")]
+    else:
+        tools = []
+    for name, cmd, stdin_cmd, fix in tools:
+        bad, outs = [], []
+        clean = [f.relative_to(repo).as_posix() for f in py if f.resolve() not in changed_here]
+        if clean:
+            code, out = _run(cmd + clean, repo, left())
+            if code == 1:
+                bad += clean
+                outs.append(out)
+        for f in py:
+            if f.resolve() in changed_here:
+                text = _committed(repo, f)
+                rel = f.relative_to(repo).as_posix()
+                if text is not None:
+                    code, _ = _run(stdin_cmd + [rel, "-"], repo, left(), stdin=text)
+                    if code == 1:
+                        bad.append(rel)
+        if bad:
+            problems.append((name, bad, f"{fix} {' '.join(bad)}, then commit", "\n".join(outs)))
     return problems
 
 
