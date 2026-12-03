@@ -245,13 +245,17 @@ describe.skipIf(!base)('AI call transcripts and the AI order review (M7-T11)', (
     expect(lines[3]!.text).toContain('[phone removed]');
     expect(lines[4]!.text).toContain('[email removed]');
     expect(lines[4]!.text).toContain('[address removed]');
-    // Nothing else the hub keeps holds the text: no retry answer, no audit entry.
+    // Nothing else the hub keeps holds the text: no retry answer, no audit entry. The card is
+    // matched as the caller said it ("4111 1111", spaced or not), never a bare "4111": the rows
+    // hold random hex ids, which can contain "4111" by chance (as in settlements-pg.test.ts),
+    // and that failed a full check once.
     const anywhere = await sql<{ n: number }>`
       SELECT count(*)::int AS n FROM (
         SELECT response_body::text AS t FROM idempotency_keys
         UNION ALL SELECT details::text FROM audit_logs
         UNION ALL SELECT payload::text FROM order_events
-      ) x WHERE t LIKE '%4111%' OR t LIKE '%dana.smith%' OR t LIKE '%Oak Street%'`.execute(db);
+      ) x WHERE t LIKE '%4111 1111%' OR t LIKE '%41111111%'
+        OR t LIKE '%dana.smith%' OR t LIKE '%Oak Street%'`.execute(db);
     expect(anywhere.rows[0]!.n).toBe(0);
 
     const again = await postTranscript(order.orderId, { lines: CALL });
