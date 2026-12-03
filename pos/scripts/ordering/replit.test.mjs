@@ -45,7 +45,10 @@ function run(command, bin, extraEnv = {}) {
   });
 }
 
-describe('scripts/ordering/replit.sh', () => {
+// replit.sh runs on Replit (Linux) only, and these tests drive it with /bin/sh and a POSIX PATH, which Windows lacks.
+const posix = process.platform !== 'win32';
+
+describe('scripts/ordering/replit.sh', { skip: !posix && 'POSIX shell script for Replit; not run on Windows' }, () => {
   it('refuses Node 20 and Node 22.11 with one clear line and a non-zero exit', () => {
     for (const v of ['20.11.0', '22.11.0', '22.1.0']) {
       const r = run('start', fakeBin({ nodeVersion: v }));
