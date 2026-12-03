@@ -2,7 +2,7 @@ import argparse
 import os
 import sys
 
-from . import assets, audit, baseline, checkpoint, filters, hooks, local, nightly, outline, projects, runner, search, section, selftest
+from . import assets, audit, codex, baseline, checkpoint, filters, floor, hooks, prepush, local, nightly, outline, projects, runner, search, section, selftest
 
 
 def build() -> argparse.ArgumentParser:
@@ -17,8 +17,15 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("--transcript", action="append", help="one session's .jsonl (repeatable); ignores --days")
     p.add_argument("--no-simulate", action="store_true", help="skip replaying lean's filters on recorded output")
     p.add_argument("--history", action="store_true", help="per-session measurements saved by the hooks on the shared branch")
+    p.add_argument("--codex", action="store_true", help="measure Codex sessions (~/.codex/sessions) instead")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=audit.run)
+
+    p = sub.add_parser("floor", help="what a session carries before any work, and which parts you can change")
+    p.set_defaults(fn=floor.run)
+
+    p = sub.add_parser("prepush", help="the repo's own quick checks on files this branch changed (run before git push)")
+    p.set_defaults(fn=prepush.run)
 
     p = sub.add_parser("run", help="run a command; full log to ~/.lean/logs, short summary out")
     p.add_argument("--name")
