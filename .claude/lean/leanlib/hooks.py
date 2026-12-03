@@ -363,6 +363,19 @@ def session_facts(transcript: str) -> dict:
         return facts
     with f:
         for line in f:
+            if '"response_item"' in line and '"message"' in line:  # a Codex rollout line
+                try:
+                    p = json.loads(line).get("payload") or {}
+                except ValueError:
+                    continue
+                t = "\n".join(c.get("text", "") for c in p.get("content") or []
+                              if isinstance(c, dict) and c.get("type") in ("input_text", "output_text")).strip()
+                if p.get("role") == "user" and t and not t.startswith(("<", "# AGENTS.md instructions")):
+                    facts["goal"] = facts["goal"] or t
+                    facts["last_user"] = t
+                elif p.get("role") == "assistant" and t:
+                    facts["last_reply"] = t
+                continue
             if '"type":"user"' not in line and '"type":"assistant"' not in line and '"type": "user"' not in line and '"type": "assistant"' not in line:
                 continue
             try:
