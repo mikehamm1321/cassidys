@@ -26,7 +26,7 @@
     "hub:key": "tsx --env-file-if-exists=../../.env src/cli.ts key"
   },
   "dependencies": {
-    "kysely": "^0.29.8",
+    "kysely": "^0.29.9",
     "pg": "^8.23.1",
     "@cassidys/domain": "workspace:*",
     "@cassidys/payments": "workspace:*",

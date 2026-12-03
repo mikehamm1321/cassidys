@@ -30,7 +30,7 @@
     "@cassidys/contracts": "workspace:*",
     "@cassidys/database": "workspace:*",
     "@cassidys/testing": "workspace:*",
-    "playwright-core": "1.65.0",
+    "playwright-core": "1.65.1",
     "tsx": "^4.23.15"
   }
 }

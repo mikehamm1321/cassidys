@@ -17,7 +17,7 @@
   "dependencies": {
     "@cassidys/contracts": "workspace:*",
     "@cassidys/domain": "workspace:*",
-    "stripe": "23.1.0"
+    "stripe": "23.2.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
