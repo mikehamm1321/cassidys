@@ -7,7 +7,7 @@
 > 1. The owner's explicit instruction in chat
 > 2. `docs/decisions/` ADRs (newer wins)
 > 3. **This blueprint**
-> 4. Project skills in `.claude/skills/`
+> 4. Project skills in `.claude/skills/` (Codex reaches them through entry points in `.agents/skills/`)
 > 5. Existing code
 >
 > If you (Fable) find a conflict between levels 3–5, don't silently pick one. Fix the lower-precedence one, or log it in `docs/OPEN_QUESTIONS.md` if it needs the owner.
@@ -54,11 +54,11 @@ You will build this system across many sessions. You will not remember earlier s
 | `docs/milestones/M*-acceptance.md` | Proof each milestone met its exit criteria | At milestone close |
 | `docs/DELEGATION_PLAYBOOK.md` | When/how to use parallel helper agents; task card | When delegation rules change |
 | `docs/FABLE_PROMPT.md` | The session prompt the owner pastes to start each session | Owner-owned |
-| `CLAUDE.md` | Short orientation + work-loop summary | Rarely |
+| `AGENTS.md` (`CLAUDE.md` points to it) | Short orientation + work-loop summary | Rarely |
 | `.claude/skills/*` | Detailed rules per domain (printing, payments, offline, domain, testing) | When a rule changes (with ADR) |
 
 **Every session, in this order:**
-1. Read `CLAUDE.md`, then `docs/PROGRESS.md` (current milestone, current task, last session's notes).
+1. Read `AGENTS.md`, then `docs/PROGRESS.md` (current milestone, current task, last session's notes).
 2. Read only the blueprint sections that the current task references, plus the relevant skill(s).
 3. Follow the build loop in [§16](#16-fable-work-protocol-the-build-loop).
 
@@ -269,8 +269,8 @@ These outrank feature requests. Violating one is a blocking defect.
 
 ```
 cassidys-pos/
-├── CLAUDE.md
-├── .claude/skills/              # Project skills (see CLAUDE.md for list)
+├── AGENTS.md                    # CLAUDE.md points to it
+├── .claude/skills/              # Project skills (see AGENTS.md for list; .agents/skills/ has Codex entry points)
 ├── apps/
 │   ├── api/                     # Hub API (Fastify), WebSocket hub, provider boundary
 │   ├── pos/                     # Employee touchscreen (React PWA)
@@ -760,7 +760,7 @@ When blocked by a gate or unknown: log it in `OPEN_QUESTIONS.md`, mark the task 
 
 ### 16.5 Parallel work (helper agents)
 **Full rules, the milestone-by-milestone parallel map and the task card are in `docs/DELEGATION_PLAYBOOK.md`.** Summary:
-- Fable is the only integrator. Helpers (`pos-worker`, `pos-reviewer`, `pos-researcher` in `.claude/agents/`) do one narrow task each, in parallel, and report back. They **never commit, push, merge, or hand off to each other**.
+- Fable is the only integrator. Helpers (`pos-worker`, `pos-reviewer`, `pos-researcher` in `.claude/agents/`; for Codex, `pos_worker`, `pos_reviewer`, `pos_researcher` in `.codex/agents/`) do one narrow task each, in parallel, and report back. They **never commit, push, merge, or hand off to each other**.
 - Parallelize only across **bounded areas with frozen contracts** (e.g., KDS UI vs. print encoder once `contracts` for production tickets are committed).
 - One owner per directory per wave. `packages/contracts`, migrations, dependency files and project docs are **serial**: Fable only.
 - Code workers run in their own git worktree and leave changes uncommitted. Fable verifies there are no commits and only owned paths changed, applies the diff, runs the full suite, and commits. Integrations go one at a time.

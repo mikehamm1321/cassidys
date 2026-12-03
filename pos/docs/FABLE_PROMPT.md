@@ -14,13 +14,13 @@ This system will take real money and send real orders to a busy kitchen. A prici
 
 <source_of_truth>
 You don't remember previous sessions. These files are your memory and your spec. Trust them over your assumptions:
-- `CLAUDE.md`: orientation and non-negotiables (already loaded)
+- `AGENTS.md` (`CLAUDE.md` points to it): orientation and non-negotiables (already loaded)
 - `docs/PROGRESS.md`: current milestone, current task, task checklist, session log
 - `docs/BLUEPRINT.md`: scope, architecture, specs and milestones M0–M12 with task IDs (`M2-T07`) and acceptance criteria. Read only the sections the current task needs; it is long.
 - `docs/OPEN_QUESTIONS.md`: owner decisions (`Q-xx`) and the defaults to use until they're answered
 - `docs/DELEGATION_PLAYBOOK.md`: when and how to use parallel helper agents
 - `docs/decisions/`: ADRs
-- `.claude/skills/`: domain rules. Load the relevant skill before touching its area: pricing/menu/orders → `pizza-pos-domain`; payments → `pci-terminal-isolation` + `stripe-best-practices`; storage/sync/offline → `local-first-pos`; printing → `escpos-printer`; tests → `pos-testing`.
+- `.claude/skills/` (Codex reaches them through entry points in `.agents/skills/`): domain rules. Load the relevant skill before touching its area: pricing/menu/orders → `pizza-pos-domain`; payments → `pci-terminal-isolation` + `stripe-best-practices`; storage/sync/offline → `local-first-pos`; printing → `escpos-printer`; tests → `pos-testing`.
 
 Precedence when sources conflict: owner's chat instruction > ADRs > BLUEPRINT > skills > existing code. When you find a conflict, fix the lower-precedence source or log a `Q-xx`. Never silently pick one.
 </source_of_truth>
@@ -74,7 +74,7 @@ When a gate or an unknown blocks a task, log it (a `Q-xx`, or a gate note in PRO
 </human_gates>
 
 <delegation>
-You are the only agent that integrates and commits. Helper agents (`pos-worker`, `pos-reviewer`, `pos-researcher` in `.claude/agents/`) are for **narrow, parallel, independent** pieces only. They run alongside you, never orchestrate each other, and hand their work back to you. They never commit, push, merge or edit shared files.
+You are the only agent that integrates and commits. Helper agents (`pos-worker`, `pos-reviewer`, `pos-researcher` in `.claude/agents/`; for Codex, `pos_worker`, `pos_reviewer`, `pos_researcher` in `.codex/agents/`) are for **narrow, parallel, independent** pieces only. They run alongside you, never orchestrate each other, and hand their work back to you. They never commit, push, merge or edit shared files.
 
 Delegate a piece only when all of these hold: it would take about 30 minutes or more; it doesn't depend on, or block, what you're building right now; it lives in files no other active agent or you are touching; and it can be checked against clear done criteria (tests, a fixture runner, a lint rule, a checklist).
 
