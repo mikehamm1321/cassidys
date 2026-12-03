@@ -10,7 +10,15 @@ Wired in a repo's .claude/settings.json (see tools/rollout.py), one entry point 
 
 Every handler reads the hook's JSON on stdin, never raises, and exits 0, so a lean problem never blocks work.
 Off switches: LEAN_HOOKS=0 (all), LEAN_WRAP=0 (output filtering only), `LEAN=0 cmd` (one command).
+
+Codex runs the same handlers from a repo's .codex/hooks.json with `codex` after the event name
+(`lean.py hook pre-bash codex`). Its payloads match Claude Code's (tool_name "Bash", tool_input.command), but its
+shell is Windows PowerShell and it cannot replace a tool's output afterwards, so a long-output command is rewritten
+to `lean.py hook exec codex ...`, which runs the original line (base64, no quoting) in PowerShell, keeps the full log
+and prints the short view. Codex has no Read tool, so pre-read never fires there. One command raw: end it with
+`# LEAN=0`.
 """
+import base64
 import contextlib
 import io
 import json
@@ -31,6 +39,7 @@ EVENT_EVERY = 120      # after a merge or a finished step
 POST_CAP_CHARS = 20_000
 READ_MD_CHARS = 24_000      # about 6k tokens
 READ_CODE_CHARS = 48_000    # about 12k tokens
+HOST = "claude"             # "codex" when .codex/hooks.json calls `hook EVENT codex`
 
 
 def py() -> str:
@@ -216,6 +225,47 @@ def wrap(cmd: str, mode: str, cwd: str, session: str) -> str:
     digest = (f"{q(py())} -B {q(str(LEAN_PY).replace(chr(92), '/'))} digest {q(log)} --code $__lean_rc --mode {mode} "
               f"--cmd {q(short)} --session {q(session[:40])}")
     return f"( {{\n{cmd}\n}} > {q(log)} 2>&1; __lean_rc=$?; {digest} || cat {q(log)}; exit $__lean_rc ){tail}"
+
+
+def _psq(s: str) -> str:
+    return "'" + s.replace("'", "''") + "'"
+
+
+def wrap_codex(cmd: str, mode: str, session: str) -> str:
+    """Codex (PowerShell): the original line travels base64-encoded, so no quote in it can break."""
+    b64 = base64.b64encode(cmd.encode("utf-16-le")).decode("ascii")
+    return (f"& {_psq(py())} -B {_psq(str(LEAN_PY).replace(chr(92), '/'))} hook exec codex {mode} "
+            f"{_psq(session[:40] or 'none')} {b64}; exit $LASTEXITCODE")
+
+
+def exec_codex(mode: str, session: str, b64: str) -> int:
+    """Run a Codex command line in Windows PowerShell (the shell Codex itself uses), log it whole, print the view.
+    Codex's sandbox user may not reach ~/.lean: then the log goes to its temp folder, or the output is shown raw."""
+    cmd = base64.b64decode(b64).decode("utf-16-le")
+    try:
+        p = subprocess.run(["powershell.exe", "-NonInteractive", "-EncodedCommand", b64],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        out, code = p.stdout.decode("utf-8", errors="replace").replace("\r\n", "\n"), p.returncode
+    except OSError as e:
+        print(f"[lean] could not start PowerShell: {e}")
+        return 127
+    log = None
+    for where in ("lean", "temp"):
+        try:
+            log = log_path(cmd, os.getcwd()) if where == "lean" else \
+                Path(tempfile.gettempdir()) / "lean-logs" / f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}.log"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text(out, encoding="utf-8")
+            break
+        except Exception:  # a read-only sandbox has no writable folder, not even a temp one
+            log = None
+    if log is None:  # nowhere to keep the full log: show all of it rather than a view with no way back
+        sys.stdout.write(out)
+        return code
+    digest(type("A", (), {"log": str(log).replace("\\", "/"), "code": code, "mode": mode,
+                          "cmd": " ".join(cmd.split())[:100], "session": session})())
+    sys.stdout.flush()
+    return code
 
 
 def stat(session: str, kind: str, before: int, after: int) -> None:
@@ -517,8 +567,9 @@ def session_start(inp: dict) -> int:
     if source in ("startup", "clear"):
         L += status_lines(repo)
     if source != "resume":
+        raw = "end a command with # LEAN=0" if HOST == "codex" else "prefix LEAN=0"
         L.append(f"lean is automatic here: long test/build/API/git output is summarized with the full log on disk "
-                 f"(prefix LEAN=0 to see raw output); handoffs are saved for the next session. Run lean as: {lean_cmd()} "
+                 f"({raw} to see raw output); handoffs are saved for the next session. Run lean as: {lean_cmd()} "
                  "(section, outline, checkpoint \"goal; done; next; blocked\").")
     text = "\n".join(L)[:9000]
     if text:
@@ -565,7 +616,10 @@ def pre_bash(inp: dict) -> int:
     if not mode:
         return 0
     new = dict(ti)
-    new["command"] = wrap(cmd, mode, inp.get("cwd") or os.getcwd(), inp.get("session_id", ""))
+    if HOST == "codex":
+        new["command"] = wrap_codex(cmd, mode, inp.get("session_id", ""))
+    else:
+        new["command"] = wrap(cmd, mode, inp.get("cwd") or os.getcwd(), inp.get("session_id", ""))
     emit({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
                                  "permissionDecisionReason": f"lean: {mode} command, run as written with output summarized (full log kept)",
                                  "updatedInput": new}})
@@ -618,7 +672,7 @@ def post_tool(inp: dict) -> int:
         cmd = ti.get("command") or ""
         if MERGE.search(cmd):
             maybe_background(inp, "merge", EVENT_EVERY)
-        if isinstance(tr, dict) and os.environ.get("LEAN_WRAP") != "0" and "LEAN=0" not in cmd and "lean.py" not in cmd:
+        if HOST != "codex" and isinstance(tr, dict) and os.environ.get("LEAN_WRAP") != "0" and "LEAN=0" not in cmd and "lean.py" not in cmd:
             out = (tr.get("stdout") or "")
             if len(out) + len(tr.get("stderr") or "") > POST_CAP_CHARS and not tr.get("isImage"):
                 from . import filters
@@ -644,6 +698,8 @@ def post_tool(inp: dict) -> int:
 def pre_compact(inp: dict) -> int:
     status = checkpoint_now(inp.get("cwd") or os.getcwd(), "compact", inp.get("session_id", ""), inp.get("transcript_path", ""), push=False)
     background("push", {"cwd": inp.get("cwd"), "session": inp.get("session_id", ""), "transcript": ""})
+    if HOST == "codex":
+        return 0  # Codex takes no summary instructions from this hook
     print("Keep in the summary: the user's goal and constraints in their words, decisions and why, files changed, "
           "PR numbers and branch, what is done, what is next, and anything blocked. Leave out raw tool output: full "
           f"logs are on disk and a handoff checkpoint was just saved ({status}).")
@@ -681,8 +737,13 @@ HANDLERS = {"session-start": session_start, "pre-bash": pre_bash, "pre-read": pr
 
 
 def run(args) -> int:
+    global HOST
+    if args.event == "exec":  # not a hook: the command a Codex pre-bash rewrite runs; its exit code is the command's
+        return exec_codex(*args.extra[1:4])
     if os.environ.get("LEAN_HOOKS") == "0":
         return 0
+    if args.extra and args.extra[0] == "codex":
+        HOST = "codex"
     try:
         if args.event == "bg":
             return bg(args.extra[0], args.extra[1])
