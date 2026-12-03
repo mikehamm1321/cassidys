@@ -40,12 +40,12 @@ The value is read at build time and baked into the pages, so changing it needs a
 
 Check a build with `node scripts/verify-order-links.mjs --expect <url>` or `--expect none`.
 
-## Hand this to Claude Code
+## Hand this to a coding agent
 
-Open this folder with Claude Code. It will find `CLAUDE.md` automatically.
-Suggested first prompt:
+Open this folder with Codex or Claude Code. Codex loads `AGENTS.md` automatically; Claude Code loads `CLAUDE.md`,
+which points to it. Suggested first prompt:
 
-> Read CLAUDE.md and handoff/VALIDATION.md. Run this exact website locally.
+> Read AGENTS.md and handoff/VALIDATION.md. Run this exact website locally.
 > Preserve its current design, copy, images, SEO and homepage carousel behavior.
 > Do not restore the old static homepage prototype. Report any setup issues
 > before changing unrelated code. Then wait for my next editing request.

@@ -16,7 +16,7 @@ How you work:
 
 What you leave alone (the lead owns these):
 - git: no `commit`, `push`, `merge`, `rebase`, `checkout -b`, `stash` or `reset`. Leave all changes uncommitted in your worktree.
-- `package.json`, `pnpm-lock.yaml`, root configs, `packages/contracts/**`, `packages/database/migrations/**`, `docs/PROGRESS.md`, `docs/BLUEPRINT.md`, `docs/OPEN_QUESTIONS.md`, `docs/decisions/**`, `CLAUDE.md`, `.claude/**`
+- `package.json`, `pnpm-lock.yaml`, root configs, `packages/contracts/**`, `packages/database/migrations/**`, `docs/PROGRESS.md`, `docs/BLUEPRINT.md`, `docs/OPEN_QUESTIONS.md`, `docs/decisions/**`, `AGENTS.md`, `CLAUDE.md`, `.claude/**`, `.agents/**`, `.codex/**`
 - The shared dev database (use testcontainers or the database name the card gives), real printers, card readers, the Stripe sandbox, and the shop hub.
 If you need a dependency or a contract change, say so in your report instead of making it.
 

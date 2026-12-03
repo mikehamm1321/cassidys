@@ -17,7 +17,7 @@ This repository is private. It holds no customer data, no payment keys and no ca
 | Try the POS at home                         | `docs/runbooks/try-it.md`                          |
 | Install the hub at the shop                 | `docs/runbooks/hub-install.md`, then the go-live checklist |
 | Bring the data back after a failure         | `docs/runbooks/disaster-recovery.md`               |
-| Work on it as an AI session                 | `CLAUDE.md`, then `docs/FABLE_PROMPT.md`           |
+| Work on it as an AI session                 | `AGENTS.md`, then `docs/FABLE_PROMPT.md`           |
 
 ## What is in here
 
@@ -33,7 +33,7 @@ This repository is private. It holds no customer data, no payment keys and no ca
 - `scripts/hub`, `scripts/backup`: install, upgrade, backup and restore for the hub PC.
 - `docs/`: blueprint, specifications, decisions (ADRs), runbooks, security and training.
 
-## Working rules (the short version; the full list is in `CLAUDE.md`)
+## Working rules (the short version; the full list is in `AGENTS.md`)
 
 - Money is integer cents. Clients never compute an authoritative total.
 - No card data in this software. In the shop, cards are charged on the shop's own terminals
