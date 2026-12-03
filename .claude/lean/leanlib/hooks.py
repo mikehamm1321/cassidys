@@ -6,7 +6,7 @@ Wired in a repo's .claude/settings.json (see tools/rollout.py), one entry point 
     python3 lean.py hook pre-read        PreToolUse Read: a whole read of a very long file gets its outline first
     python3 lean.py hook post-tool       PostToolUse: cap a huge result; checkpoint after a merge or a finished step
     python3 lean.py hook pre-compact     PreCompact: write the checkpoint; tell the summary what to keep
-    python3 lean.py hook stop            Stop: checkpoint now and then; past LEAN_HANDOFF_AT ask for a handoff
+    python3 lean.py hook stop            Stop: checkpoint now and then (never interrupts)
 
 Every handler reads the hook's JSON on stdin, never raises, and exits 0, so a lean problem never blocks work.
 Off switches: LEAN_HOOKS=0 (all), LEAN_WRAP=0 (output filtering only), `LEAN=0 cmd` (one command).
@@ -26,8 +26,6 @@ from pathlib import Path
 from .common import STATE, git
 
 LEAN_PY = Path(__file__).resolve().parent.parent / "lean.py"
-HANDOFF_AT = int(os.environ.get("LEAN_HANDOFF_AT", "150000"))
-HANDOFF_STEP = 80_000
 AUTO_EVERY = 600       # seconds between automatic checkpoints at Stop
 EVENT_EVERY = 120      # after a merge or a finished step
 POST_CAP_CHARS = 20_000
@@ -395,6 +393,8 @@ def session_record(repo: Path, session: str, transcript: str) -> dict:
     if s:
         rec.update({"requests": len(s["order"]), "max_context": s["max_context"], "start_context": s["start_context"],
                     "effective": s["effective"], "compactions": s.get("compactions", 0),
+                    "usd": s["usd"], "usd_parts": {k: round(v, 4) for k, v in s["cost"].items()},
+                    "asks": s["asks"], "quality": s["quality"], "models": dict(s["models"]),
                     "kinds": audit.by_kind([s])})
     return rec
 
@@ -526,12 +526,40 @@ def session_start(inp: dict) -> int:
     return 0
 
 
+PUSH = re.compile(r"\bgit\s+(?:-C\s+(\"[^\"]+\"|'[^']+'|\S+)\s+)?(?:-c\s+\S+\s+)*push\b")
+CD = re.compile(r"^\s*cd\s+(\"[^\"]+\"|'[^']+'|\S+)\s*&&")
+
+
+def prepush(inp: dict, cmd: str) -> bool:
+    """True when the push was stopped (the repo's own checks fail on changed files)."""
+    m = PUSH.search(cmd)
+    if not m or os.environ.get("LEAN_PREPUSH") == "0" or re.search(r"(^|\s)LEAN_PREPUSH=0\s", cmd) or "--delete" in cmd:
+        return False
+    where = m.group(1) or (CD.match(cmd).group(1) if CD.match(cmd) else "") or inp.get("cwd") or os.getcwd()
+    where = os.path.expanduser(where.strip("\"'"))
+    if not os.path.isabs(where):
+        where = os.path.join(inp.get("cwd") or os.getcwd(), where)
+    repo = repo_root(where)
+    if not repo:
+        return False
+    from . import prepush as pp
+    problems = pp.check(repo)
+    if not problems:
+        return False
+    stat(inp.get("session_id", ""), "prepush-stopped", 1, 0)
+    emit({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                 "permissionDecisionReason": pp.reason(problems)}})
+    return True
+
+
 def pre_bash(inp: dict) -> int:
-    if os.environ.get("LEAN_WRAP") == "0":
-        return 0
     ti = inp.get("tool_input") or {}
     cmd = ti.get("command") or ""
-    if ti.get("run_in_background") or inp.get("tool_name") not in (None, "Bash"):
+    if inp.get("tool_name") not in (None, "Bash"):
+        return 0
+    if prepush(inp, cmd):
+        return 0
+    if os.environ.get("LEAN_WRAP") == "0" or ti.get("run_in_background"):
         return 0
     mode = classify(cmd)
     if not mode:
@@ -623,24 +651,12 @@ def pre_compact(inp: dict) -> int:
 
 
 def stop(inp: dict) -> int:
+    """Save a checkpoint now and then (in the background). Never asks Claude to stop or to hand off: a long session
+    that is still on task is cheap to continue (cached context costs 2.5-10% of fresh input), and a fresh one pays
+    the starting context again and re-learns what this one knows. Restarting is the user's call, at a task boundary."""
     if inp.get("agent_id"):
         return 0
     maybe_background(inp, "auto", AUTO_EVERY)
-    if inp.get("stop_hook_active"):
-        return 0
-    ctx = context_tokens(inp.get("transcript_path", ""))
-    p, st = sess_state(inp.get("session_id", ""))
-    last = st.get("nudged_at", 0)
-    if ctx < HANDOFF_AT or (last and ctx < last + HANDOFF_STEP):
-        return 0
-    st["nudged_at"] = ctx
-    save_state(p, st)
-    emit({"decision": "block", "reason": (
-        f"lean: this session's context is {ctx // 1000}k tokens and every turn re-sends all of it. Before you stop, "
-        f"save the handoff: {lean_cmd()} checkpoint \"goal: ...; done: ...; next: ...; blocked: ...; key facts: ...\" "
-        "(branch, commits and open tasks are added by itself). Then end your reply with one line telling the user the "
-        "handoff is saved and that a fresh session in this repo will pick it up automatically, so starting one now is cheaper. "
-        "Do not start new work.")})
     return 0
 
 

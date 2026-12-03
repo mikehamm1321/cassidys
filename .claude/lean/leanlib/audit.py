@@ -183,18 +183,49 @@ def family(model: str) -> str:
     return "other"
 
 
-def effective_tokens(u: dict) -> float:
-    """Input-token equivalents: input x1, cache write x1.25 (5m) or x2 (1h), cache read x0.1, output x5."""
-    cc = u.get("cache_creation") if isinstance(u.get("cache_creation"), dict) else None
+# API list prices, $ per million tokens: (input, output, cache read). Cache writes cost 1.25x input (5-minute cache)
+# or 2x input (1-hour cache, which Claude Code uses in cloud sessions). Checked against Anthropic's published table,
+# Nov 2026. A subscription is not billed per token: these give API-equivalent cost, for comparing sessions and changes.
+PRICES = [  # first match on the model id wins
+    ("fable-5-2", (8.0, 40.0, 0.20)), ("mythos-5-2", (8.0, 40.0, 0.20)),
+    ("fable", (10.0, 50.0, 1.00)), ("mythos", (10.0, 50.0, 1.00)),
+    ("opus-5-5", (4.0, 20.0, 0.20)), ("opus", (5.0, 25.0, 0.50)),
+    ("sonnet-5-5", (2.0, 10.0, 0.10)), ("sonnet-5", (2.0, 10.0, 0.20)), ("sonnet", (3.0, 15.0, 0.30)),
+    ("haiku-5-5", (0.10, 0.50, 0.01)), ("haiku", (1.0, 5.0, 0.10)),
+]
+DEFAULT_PRICE = (4.0, 20.0, 0.20)
+
+
+def price(model: str) -> tuple:
+    m = (model or "").lower()
+    for key, p in PRICES:
+        if key in m:
+            return p
+    return DEFAULT_PRICE
+
+
+def split_usage(u: dict) -> dict:
+    """Tokens by what they cost: fresh input, cache writes (5m, 1h), cache reads, output."""
+    cc = u.get("cache_creation") if isinstance(u.get("cache_creation"), dict) else {}
     total_cw = int(u.get("cache_creation_input_tokens") or 0)
-    if cc and ("ephemeral_5m_input_tokens" in cc or "ephemeral_1h_input_tokens" in cc):
-        w5 = int(cc.get("ephemeral_5m_input_tokens") or 0)
-        w1 = int(cc.get("ephemeral_1h_input_tokens") or 0)
-        write = w5 * 1.25 + w1 * 2 + max(0, total_cw - w5 - w1) * 1.25
-    else:
-        write = total_cw * 1.25
-    return (int(u.get("input_tokens") or 0) + write + int(u.get("cache_read_input_tokens") or 0) * 0.1
-            + int(u.get("output_tokens") or 0) * 5)
+    w1 = int(cc.get("ephemeral_1h_input_tokens") or 0)
+    w5 = total_cw - w1
+    return {"in": int(u.get("input_tokens") or 0), "w5": max(0, w5), "w1": w1,
+            "cr": int(u.get("cache_read_input_tokens") or 0), "out": int(u.get("output_tokens") or 0)}
+
+
+def cost_parts(u: dict, model: str) -> dict:
+    """API-equivalent dollars for one request, by part."""
+    pi, po, pr = price(model)
+    t = split_usage(u)
+    return {"fresh": t["in"] * pi / 1e6, "write": (t["w5"] * 1.25 + t["w1"] * 2) * pi / 1e6,
+            "read": t["cr"] * pr / 1e6, "output": t["out"] * po / 1e6}
+
+
+def effective_tokens(u: dict, model: str = "") -> float:
+    """The request's cost expressed in fresh input tokens of its own model (so models of different prices compare)."""
+    pi = price(model)[0]
+    return sum(cost_parts(u, model).values()) * 1e6 / pi
 
 
 def _user_text(msg) -> str:
@@ -234,10 +265,70 @@ def _instructions(entry: dict, into: dict) -> None:
             f["tokens"] = max(f["tokens"], size)
 
 
+# ------------------------------------------------------------------ quality signals
+# Signs of work done twice, read from the transcript: a cheaper turn that has to be redone is not cheaper.
+#   log_reopens   a summarized log (~/.lean/logs) opened again: the summary left out something needed
+#   raw_reruns    a command run again with LEAN=0 to see unfiltered output
+#   outline_skips a long file read whole right after lean showed its outline instead
+#   repeats       the same shell command run again in the session (tests after a fix are expected; many is a loop)
+#   fail_streaks  a failed shell command right after another failure
+#   pushes        git push count (each push past the first is often another CI round)
+TRIVIAL = re.compile(r"^\s*(git (status|log|diff|branch|fetch)|ls|pwd|cat|head|tail|wc|echo|sleep)\b")
+
+
+def _is_ask(d: dict, msg: dict) -> bool:
+    if d.get("isMeta") or d.get("isCompactSummary") or d.get("isSidechain"):
+        return False
+    c = msg.get("content")
+    if isinstance(c, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):
+        return False
+    t = _user_text(msg).strip()
+    return bool(t) and not t.startswith("<")
+
+
+def _quality_use(s: dict, name: str, inp: dict) -> None:
+    q = s["quality"]
+    for k in ("log_reopens", "raw_reruns", "outline_skips", "repeats", "fail_streaks", "pushes", "bash"):
+        q.setdefault(k, 0)
+    seen = s.setdefault("_cmds", Counter())
+    if name == "Read":
+        f = inp.get("file_path") or ""
+        if ".lean/logs/" in f.replace("\\", "/"):
+            q["log_reopens"] += 1
+        if f in s.setdefault("_outlined", set()) and not inp.get("offset") and not inp.get("limit"):
+            q["outline_skips"] += 1
+            s["_outlined"].discard(f)
+    elif name == "Bash":
+        cmd = inp.get("command") or ""
+        q["bash"] += 1
+        if ".lean/logs/" in cmd:
+            q["log_reopens"] += 1
+        if re.search(r"(^|[\s;&])LEAN=0\b", cmd):
+            q["raw_reruns"] += 1
+        if re.search(r"\bgit\s+(-C\s+\S+\s+)?(-c\s+\S+\s+)*push\b", cmd):
+            q["pushes"] += 1
+        key = " ".join(cmd.split())
+        if not TRIVIAL.match(key) and not inp.get("run_in_background"):
+            if seen[key]:
+                q["repeats"] += 1
+            seen[key] += 1
+
+
+def _quality_result(s: dict, name: str, inp: dict, error: bool, text: str) -> None:
+    q = s["quality"]
+    if name == "Read" and error and "lean:" in text and "outline" in text:
+        s.setdefault("_outlined", set()).add(inp.get("file_path") or "")
+    if name == "Bash":
+        if error and s.get("_last_bash_failed"):
+            q["fail_streaks"] = q.get("fail_streaks", 0) + 1
+        s["_last_bash_failed"] = error
+
+
 def parse_session(path: Path, keep_text: bool = False) -> dict:
     s = {"file": str(path), "project": path.parent.name, "sidechain": "subagents" in path.parts,
          "requests": {}, "order": [], "models": Counter(), "results": [], "reads": Counter(),
-         "first": None, "last": None, "first_user": "", "families": Counter(), "instructions": {}, "compactions": 0}
+         "first": None, "last": None, "first_user": "", "families": Counter(), "instructions": {}, "compactions": 0,
+         "cost": {"fresh": 0.0, "write": 0.0, "read": 0.0, "output": 0.0}, "asks": 0, "quality": {}}
     tool_uses = {}
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -266,8 +357,13 @@ def parse_session(path: Path, keep_text: bool = False) -> dict:
                 s["requests"][rid] = {k: int(u.get(k) or 0) for k in
                                       ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")}
                 s["order"].append(rid)
-                eff = effective_tokens(u)
+                model = msg.get("model") or d.get("requestedModel") or ""
+                eff = effective_tokens(u, model)
                 s["requests"][rid]["effective"] = eff
+                parts = cost_parts(u, model)
+                s["requests"][rid]["usd"] = parts
+                for k, v in parts.items():
+                    s["cost"][k] += v
                 s["families"][family(msg.get("model") or d.get("requestedModel"))] += eff
                 s["models"][msg.get("model") or d.get("requestedModel") or "?"] += s["requests"][rid]["output_tokens"]
             for c in msg.get("content") or []:
@@ -276,8 +372,11 @@ def parse_session(path: Path, keep_text: bool = False) -> dict:
                     tool_uses[c.get("id")] = (c.get("name", "?"), _describe(c.get("name", ""), inp), inp)
                     if c.get("name") == "Read" and isinstance(inp, dict) and inp.get("file_path"):
                         s["reads"][inp["file_path"]] += 1
-        elif d.get("type") == "user" and not s["first_user"] and _user_text(msg).strip():
-            s["first_user"] = " ".join(_user_text(msg).split())[:80]
+                    _quality_use(s, c.get("name", ""), inp if isinstance(inp, dict) else {})
+        elif d.get("type") == "user" and _is_ask(d, msg):
+            s["asks"] += 1
+            if not s["first_user"]:
+                s["first_user"] = " ".join(_user_text(msg).split())[:80]
         if d.get("type") == "user" and isinstance(msg.get("content"), list):
             for c in msg["content"]:
                 if isinstance(c, dict) and c.get("type") == "tool_result":
@@ -288,6 +387,7 @@ def parse_session(path: Path, keep_text: bool = False) -> dict:
                     if keep_text:
                         r["text"], r["cmd"] = text, (inp.get("command") if isinstance(inp, dict) else "") or ""
                     s["results"].append(r)
+                    _quality_result(s, name, inp if isinstance(inp, dict) else {}, r["error"], text)
     n = len(s["order"])
     for r in s["results"]:
         r["tokens"] = tokens(r["chars"])
@@ -299,6 +399,9 @@ def parse_session(path: Path, keep_text: bool = False) -> dict:
         s["start_context"] = 0
     s["effective"] = int(round(sum(r["effective"] for r in s["requests"].values())))
     s["families"] = {k: int(round(v)) for k, v in s["families"].items()}
+    for k in ("_cmds", "_outlined", "_last_bash_failed"):
+        s.pop(k, None)
+    s["usd"] = round(sum(s["cost"].values()), 4)
     s["max_context"] = max((r["input_tokens"] + r["cache_creation_input_tokens"] + r["cache_read_input_tokens"]
                             for r in s["requests"].values()), default=0)
     s["totals"] = {k: sum(r[k] for r in s["requests"].values()) for k in
@@ -351,7 +454,20 @@ def summarize(sessions: list, top: int = 8) -> dict:
         fams.update(s["families"])
     opus_helpers = [{"project": s["project"], "file": s["file"], "effective": s["effective"], "asked": s["first_user"]}
                     for s in helpers if s["families"].get("opus") or s["families"].get("fable")]  # top tier
+    cost = Counter()
+    quality = Counter()
+    for s_ in allreq:
+        cost.update(s_["cost"])
+        if not s_["sidechain"]:
+            quality.update(s_["quality"])
+    asks = sum(s_["asks"] for s_ in main)
+    usd = sum(cost.values())
+    floor = sum(s_["start_context"] * price(next(iter(s_["models"]), ""))[2] * len(s_["order"]) / 1e6 for s_ in main)
     return {
+        "usd": {"total": round(usd, 4), "parts": {k: round(v, 4) for k, v in cost.items()},
+                "per_ask": round(usd / asks, 2) if asks else None, "asks": asks,
+                "floor_reads": round(floor, 2)},
+        "quality": dict(quality),
         "effective": {"total": total_eff, "lead": lead_eff, "helpers": help_eff,
                       "lead_share": lead_eff / total_eff if total_eff else 0, "helpers_share": help_eff / total_eff if total_eff else 0},
         "families": {k: {"effective": v, "share": v / total_eff if total_eff else 0} for k, v in fams.most_common()},
@@ -374,8 +490,9 @@ def summarize(sessions: list, top: int = 8) -> dict:
 def suggestions(sm: dict) -> list:
     out = []
     if sm["start_avg"] > 60_000:
-        out.append(f"Sessions start at {fmt_tokens(sm['start_avg'])} tokens on average before any work. Turn off connectors and "
-                   "plugins you do not use for coding, and open only the repo the task needs.")
+        out.append(f"Sessions start at {fmt_tokens(sm['start_avg'])} tokens on average before any work, re-read on every request. "
+                   "Turn off plugins and connectors you do not use for coding (claude.ai settings; a repo cannot turn them off); "
+                   "`lean floor` lists what is loaded.")
     for f, v in (sm.get("instructions") or {}).items():
         if v["tokens"] > INSTRUCTION_BUDGET_TOKENS:
             out.append(f"{f} is ~{fmt_tokens(v['tokens'])} tokens and was loaded {v['loads']} time{'s' if v['loads'] != 1 else ''} in {v['sessions']} session{'s' if v['sessions'] != 1 else ''}; every "
@@ -397,12 +514,19 @@ def suggestions(sm: dict) -> list:
     mcp = sum(v["tokens"] for k, v in t.items() if k.startswith("mcp__"))
     if mcp > 50_000:
         out.append(f"MCP tool results added {fmt_tokens(mcp)} tokens. Ask connectors for fewer fields or smaller pages.")
+    q = sm.get("quality") or {}
+    if q.get("bash") and (q.get("log_reopens", 0) + q.get("raw_reruns", 0)) * 10 > q["bash"]:
+        out.append(f"Summarized output was reopened or re-run raw {q.get('log_reopens', 0) + q.get('raw_reruns', 0)} times in "
+                   f"{q['bash']} shell commands: the summaries hide too much here; show more (raise filters.CAP_CHARS).")
     if sm["opus_helpers"]:
-        out.append(f"{len(sm['opus_helpers'])} helper runs used Opus or Fable ({fmt_tokens(sm['opus_helper_effective'])} effective tokens); "
-                   "give search, digests and checks to Haiku, routine code and docs to Sonnet.")
+        out.append(f"{len(sm['opus_helpers'])} helper runs used Opus or Fable ({fmt_tokens(sm['opus_helper_effective'])} effective tokens). "
+                   "Right for work that needs judgment; for mechanical lookups (find a file, list callers) a cheaper model gives "
+                   "the same answer. Check what they were asked before changing anything.")
     if sm["lead_over_200k"]:
-        out.append(f"{sm['lead_over_200k']} lead sessions went past 200k context; start a fresh session per wave "
-                   "and hand off through the progress file.")
+        out.append(f"{sm['lead_over_200k']} lead sessions went past 200k context. That is fine while they stay on one task "
+                   "(cached context is cheap); when a task ends, a fresh session picks up the handoff and carries less.")
+    if q.get("fail_streaks", 0) >= 5:
+        out.append(f"{q['fail_streaks']} failed commands followed another failure: stop and read the error in full before retrying.")
     return out
 
 
@@ -418,6 +542,18 @@ def report(sm: dict, top: int = 8) -> str:
         L.append(f"{name[:24]:24} {p['sessions']:>4} {p['requests']:>5} {fmt_tokens(avg):>9} {fmt_tokens(p['cr']):>8} "
                  f"{fmt_tokens(p['cw']):>8} {fmt_tokens(p['out']):>7}")
     L.append(f"Starting context: average {fmt_tokens(sm['start_avg'])}, largest {fmt_tokens(sm['start_max'])} tokens.")
+    u = sm["usd"]
+    if u["total"]:
+        parts = ", ".join(f"{k} {v / u['total']:.0%}" for k, v in sorted(u["parts"].items(), key=lambda kv: -kv[1]) if v)
+        L.append(f"API-equivalent cost: ${u['total']:.2f} ({parts}); ${u['per_ask']:.2f} per request you typed ({u['asks']})"
+                 if u["per_ask"] is not None else f"API-equivalent cost: ${u['total']:.2f} ({parts})")
+        L.append(f"  of which the starting context re-read on every request: ${u['floor_reads']:.2f} "
+                 f"({u['floor_reads'] / u['total']:.0%}). List prices per model; a subscription is not billed per token.")
+    q = sm["quality"]
+    if q.get("bash"):
+        L.append(f"Redone work: {q.get('log_reopens', 0)} summarized logs reopened, {q.get('raw_reruns', 0)} raw re-runs (LEAN=0), "
+                 f"{q.get('outline_skips', 0)} outlines skipped, {q.get('repeats', 0)} repeated commands, "
+                 f"{q.get('fail_streaks', 0)} failures in a row, {q.get('pushes', 0)} pushes.")
     e = sm["effective"]
     L.append(f"Lead vs helpers (effective tokens): lead {fmt_tokens(e['lead'])} ({e['lead_share']:.0%}), "
              f"helpers {fmt_tokens(e['helpers'])} ({e['helpers_share']:.0%}).")
@@ -459,18 +595,28 @@ def history(args) -> int:
         print(f"lean audit --history: no session measurements on origin/{store.REF} for {repo.name} yet")
         return 1
     print(f"Sessions measured in {repo.name} (saved by the Stop hook; newest last):")
-    print(f"  {'when':16} {'reqs':>5} {'max ctx':>8} {'compact':>7} {'effective':>9} {'tool out':>8} {'lean saved':>10}")
+    print(f"  {'when':16} {'reqs':>5} {'asks':>4} {'start':>6} {'max ctx':>8} {'API $':>7} {'$/ask':>6} {'tool out':>8} {'lean saved':>10} {'redone':>6}")
     for r in recs[-args.top * 3:]:
         kinds = r.get("kinds") or {}
         out = sum(v.get("tokens", 0) for v in kinds.values())
         lean = r.get("lean") or {}
         saved = tokens(sum(v["before"] - v["after"] for v in lean.values()))
-        print(f"  {r.get('at', '')[:16].replace('T', ' '):16} {r.get('requests', 0):>5} {fmt_tokens(r.get('max_context', 0)):>8} "
-              f"{r.get('compactions', 0):>7} {fmt_tokens(r.get('effective', 0)):>9} {fmt_tokens(out):>8} {fmt_tokens(saved):>10}")
+        q = r.get("quality") or {}
+        redone = q.get("log_reopens", 0) + q.get("raw_reruns", 0) + q.get("outline_skips", 0) + q.get("fail_streaks", 0)
+        usd, asks = r.get("usd"), r.get("asks") or 0
+        per = f"{usd / asks:.2f}" if usd and asks else "-"
+        print(f"  {r.get('at', '')[:16].replace('T', ' '):16} {r.get('requests', 0):>5} {asks:>4} {fmt_tokens(r.get('start_context', 0)):>6} "
+              f"{fmt_tokens(r.get('max_context', 0)):>8} {(f'{usd:.2f}' if usd is not None else '-'):>7} {per:>6} {fmt_tokens(out):>8} "
+              f"{fmt_tokens(saved):>10} {redone if q else '-':>6}")
+    print("  API $ = list-price equivalent (a subscription is not billed per token); redone = logs reopened, raw re-runs,")
+    print("  outlines skipped and failures in a row. Compare like with like: sessions differ in what they were asked.")
     return 0
 
 
 def run(args) -> int:
+    if getattr(args, "codex", False):
+        from . import codex
+        return codex.run(args)
     if getattr(args, "history", False):
         return history(args)
     if getattr(args, "transcript", None):
