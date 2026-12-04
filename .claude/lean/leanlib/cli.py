@@ -2,7 +2,7 @@ import argparse
 import os
 import sys
 
-from . import assets, audit, codex, baseline, checkpoint, filters, floor, hooks, prepush, local, nightly, outline, projects, runner, search, section, selftest
+from . import assets, audit, codex, codextrust, baseline, checkpoint, filters, floor, hooks, prepush, local, nightly, outline, projects, runner, search, section, selftest
 
 
 def build() -> argparse.ArgumentParser:
@@ -37,6 +37,12 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("--explain", action="store_true", help="on failure, add a local model's first guess")
     p.add_argument("cmd", nargs=argparse.REMAINDER)
     p.set_defaults(fn=runner.run)
+
+    p = sub.add_parser("codex-trust", help="by hand only: trust lean's exact Codex hooks in these repos (refuses a "
+                                           "repo whose .codex/hooks.json holds anything else)")
+    p.add_argument("repos", nargs="*", help="repo folders (default: this one)")
+    p.add_argument("--codex", help="path to the codex CLI (default: the one on PATH)")
+    p.set_defaults(fn=codextrust.run)
 
     p = sub.add_parser("hook", help="Claude Code hook entry point (reads the hook JSON on stdin)")
     p.add_argument("event", choices=sorted(hooks.HANDLERS) + ["bg", "exec"])
