@@ -13,9 +13,10 @@ Off switches: LEAN_HOOKS=0 (all), LEAN_WRAP=0 (output filtering only), `LEAN=0 c
 
 Codex runs the same handlers from a repo's .codex/hooks.json with `codex` after the event name
 (`lean.py hook pre-bash codex`). Its payloads match Claude Code's (tool_name "Bash", tool_input.command), but its
-shell is Windows PowerShell and it cannot replace a tool's output afterwards, so a long-output command is rewritten
-to `lean.py hook exec codex ...`, which runs the original line (base64, no quoting) in PowerShell, keeps the full log
-and prints the short view. Codex has no Read tool, so pre-read never fires there. One command raw: end it with
+shell is Windows PowerShell on Windows and it cannot replace a tool's output afterwards, so there a long-output command
+is rewritten to `lean.py hook exec codex ...`, which runs the original line (base64, no quoting) in PowerShell, keeps
+the full log and prints the short view. On Linux and macOS (Codex cloud included) Codex's shell is bash or zsh, so the
+same bash wrapper as Claude Code's is used, with the log in the temp folder (Codex's sandbox can write there). Codex has no Read tool, so pre-read never fires there. One command raw: end it with
 `# LEAN=0`.
 """
 import base64
@@ -121,7 +122,7 @@ def classify(cmd: str) -> str | None:
         words = words[1:]
     if not words:
         return None
-    w0 = Path(words[0]).name.lower()
+    w0 = re.sub(r"\.(exe|cmd|bat)$", "", Path(words[0].replace("\\", "/")).name.lower())  # Windows: python.exe, npm.cmd
     rest = words[1:]
     line = " ".join([w0] + rest)
     if LOG_CMDS.match(line):
@@ -210,7 +211,9 @@ def classify(cmd: str) -> str | None:
 
 def log_path(cmd: str, cwd: str) -> Path:
     name = re.sub(r"[^A-Za-z0-9_.-]+", "-", " ".join(cmd.split()[:3]))[:50].strip("-") or "cmd"
-    d = STATE / "logs" / (Path(cwd).name or "root")
+    # Under Codex the wrapped command runs in its sandbox, which can write the temp folder but not ~/.lean.
+    base = Path(tempfile.gettempdir()) / "lean-logs" if HOST == "codex" else STATE / "logs"
+    d = base / (Path(cwd).name or "root")
     d.mkdir(parents=True, exist_ok=True)
     return d / f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid() % 1000:03d}-{name}.log"
 
@@ -629,7 +632,7 @@ def pre_bash(inp: dict) -> int:
     if not mode:
         return 0
     new = dict(ti)
-    if HOST == "codex":
+    if HOST == "codex" and os.name == "nt":  # Codex on Windows runs commands in PowerShell; elsewhere in bash/zsh
         new["command"] = wrap_codex(cmd, mode, inp.get("session_id", ""))
     else:
         new["command"] = wrap(cmd, mode, inp.get("cwd") or os.getcwd(), inp.get("session_id", ""))

@@ -7,6 +7,11 @@ Written with git plumbing and a throwaway index, so the working tree, the index 
 never touched, and nothing appears in a pull request. A new session anywhere (cloud container, the PC)
 fetches the branch and reads the newest checkpoint. With no origin or no network the same commit stays
 local (refs/lean/checkpoints) and in ~/.lean, and the next push carries it.
+
+What leaves the machine is cleaned first. Every string that goes into a commit has credential-shaped text replaced
+(`redact`). The conversation fields (goal, last ask, last reply, tasks, the note) go to the shared branch only when
+the repo is known to be private on GitHub (checked once a week without credentials: a public repo answers the API,
+a private one does not; any doubt counts as public). Otherwise they stay in ~/.lean on this machine.
 """
 import json
 import os
@@ -14,6 +19,8 @@ import re
 import subprocess
 import tempfile
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 from .common import STATE
@@ -24,6 +31,76 @@ REMOTE = "refs/lean/remote"       # last fetched copy of the shared branch
 ENV = {"GIT_TERMINAL_PROMPT": "0", "GIT_AUTHOR_NAME": "lean", "GIT_AUTHOR_EMAIL": "lean@localhost",
        "GIT_COMMITTER_NAME": "lean", "GIT_COMMITTER_EMAIL": "lean@localhost"}
 KEEP_DAYS = 45
+PRIVATE_FIELDS = ("goal", "last_user", "last_reply", "tasks", "note")  # shared only from private repos
+
+SECRET_RES = [re.compile(p) for p in (
+    r"sk-ant-[A-Za-z0-9_-]{16,}", r"sk-(?:proj-)?[A-Za-z0-9_-]{20,}", r"(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{12,}",
+    r"whsec_[A-Za-z0-9]{16,}", r"gh[pousr]_[A-Za-z0-9]{30,}", r"github_pat_[A-Za-z0-9_]{30,}", r"AKIA[0-9A-Z]{16}",
+    r"AIza[0-9A-Za-z_-]{35}", r"xox[abpr]-[A-Za-z0-9-]{10,}", r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,}",
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)",
+    r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]{16,}=*",
+    r"[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@",  # a password inside a URL
+)]
+ASSIGN_RE = re.compile(r"(?i)\b([A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY|PRIVATE_KEY|SERVICE_ROLE)[A-Z0-9_]*)"
+                       r"(\s*[=:]\s*[\"']?)([^\s\"']{8,})")
+
+
+def redact(value):
+    """The same value with credential-shaped text replaced by [redacted]; dicts and lists are walked."""
+    if isinstance(value, str):
+        for r in SECRET_RES:
+            value = r.sub("[redacted]", value)
+        return ASSIGN_RE.sub(lambda m: m.group(1) + m.group(2) + "[redacted]", value)
+    if isinstance(value, dict):
+        return {k: redact(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact(v) for v in value]
+    return value
+
+
+def is_private(repo: Path) -> bool:
+    """True when the origin is a folder on this machine or network, or a GitHub repo that the API, asked without
+    credentials, does not show. Cached for 7 days in ~/.lean/visibility.json. Any other host, offline, or any
+    error: False."""
+    url = _git(repo, "remote", "get-url", "origin", timeout=5)[1]
+    if url and not re.match(r"^[a-z][a-z0-9+.-]*://|^[^/\\]+@[^/\\]+:", url, re.I) or url.lower().startswith("file://"):
+        return True  # a path: the copy never leaves machines that already have the repo
+    m = re.search(r"github\.com[:/]+([^/\s]+)/([^/\s]+?)(?:\.git)?/?$", url)
+    if not m:
+        return False
+    slug = f"{m.group(1)}/{m.group(2)}"
+    cache = STATE / "visibility.json"
+    try:
+        known = json.loads(cache.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        known = {}
+    hit = known.get(slug)
+    if hit and time.time() - hit.get("checked", 0) < 7 * 86400:
+        return bool(hit.get("private"))
+    private = False
+    try:
+        urllib.request.urlopen(urllib.request.Request(f"https://api.github.com/repos/{slug}",
+                                                      headers={"User-Agent": "lean"}), timeout=4)
+    except urllib.error.HTTPError as e:
+        private = e.code == 404  # hidden from anonymous readers
+    except Exception:
+        return False  # unknown: not cached, asked again next time
+    known[slug] = {"private": private, "checked": time.time()}
+    try:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps(known, indent=1), encoding="utf-8")
+    except OSError:
+        pass
+    return private
+
+
+def shared_copy(repo: Path, data: dict) -> dict:
+    """What goes to the shared branch: redacted, and without the conversation unless the repo is private."""
+    data = redact(data)
+    if any(data.get(k) for k in PRIVATE_FIELDS) and not is_private(repo):
+        data = {k: v for k, v in data.items() if k not in PRIVATE_FIELDS}
+        data["conversation"] = "kept on the machine that wrote it (repo not known to be private)"
+    return data
 
 
 def _git(repo: Path, *args, input_text=None, env=None, timeout=20) -> tuple:
@@ -88,7 +165,7 @@ def _commit(repo: Path, files: dict, base: str, message: str) -> str:
             if data is None:
                 _git(repo, "update-index", "--force-remove", path, env=env)
                 continue
-            code, blob = _git(repo, "hash-object", "-w", "--stdin", input_text=json.dumps(data, indent=1, ensure_ascii=False))
+            code, blob = _git(repo, "hash-object", "-w", "--stdin", input_text=json.dumps(redact(data), indent=1, ensure_ascii=False))
             if code != 0:
                 return ""
             _git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},{path}", env=env)
@@ -139,8 +216,10 @@ def save_checkpoint(repo: Path, data: dict, push: bool = True) -> str:
     branch = data.get("branch") or "detached"
     local = STATE / "checkpoints" / f"{repo.name}--{safe_name(branch)}.json"
     local.parent.mkdir(parents=True, exist_ok=True)
+    data = redact(data)
     local.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
-    return write(repo, {f"checkpoints/{safe_name(branch)}.json": data}, f"checkpoint {branch}: {data.get('kind', 'auto')}", push)
+    shared = shared_copy(repo, data) if push else data  # push=False stays in refs/lean/checkpoints until a later push
+    return write(repo, {f"checkpoints/{safe_name(branch)}.json": shared}, f"checkpoint {branch}: {data.get('kind', 'auto')}", push)
 
 
 def latest(repo: Path, branch: str = "", do_fetch: bool = True) -> tuple:
