@@ -3,7 +3,7 @@
 Codex runs a project's .codex/hooks.json only after each hook is reviewed and trusted by hash (`/hooks`, stored as
 hooks.state."<key>".trusted_hash in ~/.codex/config.toml). `lean codex-trust` does that review for lean's own hooks
 and nothing else:
- - The repo's .codex/hooks.json must hold exactly lean's five entries, each with the exact command, matcher and
+ - The repo's .codex/hooks.json must hold exactly lean's four entries, each with the exact command, matcher and
    timeout below (the ones rollout writes for that repo). Anything else in the file, or any other project hook
    Codex reports for the repo (from .codex/config.toml, say), and the repo is refused: nothing in it is trusted.
  - Only those exact commands are trusted, through Codex's own API (`codex app-server`: hooks/list gives each hook's
@@ -18,12 +18,11 @@ import shutil
 import subprocess
 from pathlib import Path
 
-# (event, matcher, handler, timeout). Codex has no Read tool, and PostToolUse cannot replace output, so only the
-# merge checkpoint uses it. tools/rollout.py writes these; codex-trust accepts exactly these.
+# (event, matcher, handler, timeout). None changes a command or its output: pre-bash only looks at `git push`.
+# tools/rollout.py writes these; codex-trust accepts exactly these.
 EVENTS = [
     ("SessionStart", None, "session-start", 30),
     ("PreToolUse", "Bash", "pre-bash", 10),
-    ("PostToolUse", "Bash", "post-tool", 15),
     ("PreCompact", None, "pre-compact", 60),
     ("Stop", None, "stop", 15),
 ]

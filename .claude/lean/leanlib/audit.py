@@ -7,6 +7,7 @@ sessions that were compacted).
 """
 import json
 import re
+import shlex
 import time
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -31,8 +32,155 @@ SHELL_READ = {"cat", "head", "tail", "sed", "awk", "nl", "less", "wc", "ls", "tr
 SHELL_SEARCH = {"grep", "egrep", "fgrep", "rg", "ag", "ack"}
 
 
+# ------------------------------------------------------------------ command labels (for the report only)
+
+TEST_SCRIPTS = re.compile(r"^(test|tests|t|build|lint|typecheck|type-check|types|check|checks|tsc|e2e|ci|verify|validate)([:_-][\w:-]*)?$")
+TEST_TOOLS = {"vitest", "jest", "pytest", "tsc", "eslint", "ruff", "mypy", "pyright", "playwright", "vue-tsc", "svelte-check",
+              "biome", "prettier", "next", "vite", "turbo", "nx", "astro", "tox", "nox", "phpunit", "rspec", "ctest"}
+NO_TEST = re.compile(r"(--watch\b|\bwatch\b|\bdev\b|\bstart\b|\bserve\b|\bpreview\b|--ui\b|--fix\b|--write\b|--init\b)")
+LOG_CMDS = re.compile(r"^(gh run view .*--log|gh run watch|vercel logs|vercel inspect .*--logs|docker logs|kubectl logs|"
+                      r"docker compose logs|fly logs|railway logs)\b")
+READ_TOOLS = {"cat", "head", "tail", "nl", "grep", "egrep", "fgrep", "rg", "ag", "ls", "tree", "wc", "find", "sort",
+              "uniq", "diff", "jq", "stat", "du", "awk", "sed", "column", "cut"}
+GIT_READ = {"log", "diff", "show", "blame", "grep", "reflog", "shortlog", "ls-files", "ls-tree", "status", "branch",
+            "tag", "for-each-ref", "rev-list", "cat-file", "whatchanged", "range-diff"}
+UNSAFE = re.compile(r"[|;<>`\n]|\$\(|&")  # pipes, redirects, chains, substitutions: left as they are
+
+
+def _strip(cmd: str) -> tuple:
+    """Split off `cd DIR &&` prefixes and a trailing 2>&1; returns (prefix, core) or (None, None)."""
+    s = cmd.strip()
+    s = re.sub(r"\s+2>&1\s*$", "", s)
+    prefix = ""
+    while True:
+        m = re.match(r"cd\s+(\"[^\"]*\"|'[^']*'|[^\s;&|]+)\s*&&\s*", s)
+        if not m:
+            break
+        prefix += m.group(0)
+        s = s[m.end():]
+    if not s or UNSAFE.search(s):
+        return None, None
+    return prefix, s
+
+
+TAIL_PIPE = re.compile(r"\s*(2>&1\s*)?\|\s*(tail|head)(\s+-n)?\s+-?\d+\s*$")
+
+
+def split_tail(cmd: str) -> tuple:
+    """`npm test 2>&1 | tail -40` -> ('npm test', ' | tail -40'): a test run cut by hand, wrapped the same way."""
+    m = TAIL_PIPE.search(cmd or "")
+    if not m:
+        return cmd, ""
+    return cmd[:m.start()], " | " + cmd[m.end() - len(m.group(0)):].split("|", 1)[1].strip()
+
+
+def classify(cmd: str) -> str | None:
+    """'test', 'log', 'json', 'cap' or None (leave the command alone). Only test-like and read-only shapes."""
+    if not cmd or re.search(r"(^|\s)LEAN=0(\s|$)", cmd) or "lean.py" in cmd or "leanlib" in cmd:
+        return None
+    core_cmd, tail = split_tail(cmd)
+    if tail:
+        mode = classify(core_cmd)
+        return mode if mode in ("test", "log") else None
+    _, core = _strip(cmd)
+    if core is None:
+        return None
+    try:
+        words = shlex.split(core)
+    except ValueError:
+        return None
+    while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+        words = words[1:]
+    if not words:
+        return None
+    w0 = re.sub(r"\.(exe|cmd|bat)$", "", Path(words[0].replace("\\", "/")).name.lower())  # Windows: python.exe, npm.cmd
+    rest = words[1:]
+    line = " ".join([w0] + rest)
+    if LOG_CMDS.match(line):
+        return "log"
+    if w0 in ("npm", "pnpm", "yarn", "bun"):
+        sub = [w for w in rest if not w.startswith("-")]
+        if not sub or NO_TEST.search(line):
+            return None
+        if sub[0] in ("test", "t", "build", "lint", "tsc"):
+            return "test"
+        if sub[0] in ("run", "run-script", "exec") and len(sub) > 1 and (TEST_SCRIPTS.match(sub[1]) or sub[1] in TEST_TOOLS):
+            return "test"
+        if sub[0] in ("ls", "list", "outdated", "audit", "view", "why"):
+            return "cap"
+        if w0 in ("pnpm", "yarn", "bun") and TEST_SCRIPTS.match(sub[0]):
+            return "test"
+        return None
+    if w0 in ("npx", "pnpx", "bunx"):
+        sub = [w for w in rest if not w.startswith("-")]
+        if sub and sub[0] in TEST_TOOLS and not NO_TEST.search(line):
+            return "test"
+        return None
+    if w0 in TEST_TOOLS and not NO_TEST.search(line):
+        return "test" if w0 not in ("next", "vite", "astro") or (rest and rest[0] in ("build", "check", "lint")) else None
+    if w0 in ("python", "python3", "py") and rest[:1] == ["-m"] and len(rest) > 1 and rest[1] in ("pytest", "unittest", "mypy", "ruff", "tox", "pyright"):
+        return "test"
+    if w0 == "node" and "--test" in rest:
+        return "test"
+    if (w0 == "cargo" and rest[:1] and rest[0] in ("test", "build", "check", "clippy")) or \
+       (w0 == "go" and rest[:1] and rest[0] in ("test", "build", "vet")) or \
+       (w0 in ("dotnet",) and rest[:1] and rest[0] in ("build", "test")) or \
+       w0 in ("make", "gradle", "gradlew", "mvn", "ctest"):
+        return "test" if not NO_TEST.search(line) else None
+    if w0 == "gh":
+        if rest[:1] == ["api"]:
+            write = {"-f", "-F", "--field", "--raw-field", "--input"}
+            if any(w in write or w.startswith(("--field=", "--raw-field=", "--input=")) for w in rest):
+                return None
+            for i, w in enumerate(rest):
+                method = None
+                if w in ("-X", "--method") and i + 1 < len(rest):
+                    method = rest[i + 1]
+                elif w.startswith("--method="):
+                    method = w.split("=", 1)[1]
+                elif w.startswith("-X") and len(w) > 2:
+                    method = w[2:]
+                if method is not None and method.upper() != "GET":
+                    return None
+                if w in ("--jq", "-q", "--template", "-t") or w.startswith(("--jq=", "--template=")):
+                    return "cap"
+            return "json"
+        if len(rest) >= 2 and rest[1] in ("view", "list", "status", "checks", "diff"):
+            return "json" if "--json" in rest else "cap"
+        return None
+    if w0 == "curl":
+        bad = re.compile(r"^(-X|--request|-d|--data.*|-F|--form|-T|--upload-file|-o|--output|-O|--remote-name|-K|--config)$")
+        for i, w in enumerate(rest):
+            if bad.match(w.split("=")[0]):
+                if w in ("-X", "--request") and i + 1 < len(rest) and rest[i + 1].upper() == "GET":
+                    continue
+                return None
+        return "json"
+    if w0 == "git":
+        sub = [w for w in rest if not w.startswith("-")]
+        if sub and sub[0] in GIT_READ:
+            if sub[0] in ("branch", "tag") and any(w in ("-d", "-D", "-m", "-M", "--delete", "-f") for w in rest):
+                return None
+            return "cap"
+        return None
+    if w0 == "vercel" and rest[:1] and rest[0] in ("ls", "list", "inspect", "env", "domains", "project", "deployments", "alias"):
+        if any(w in ("add", "rm", "remove", "pull", "set") for w in rest[1:2]):
+            return None
+        return "cap"
+    if w0 in READ_TOOLS:
+        if w0 == "sed" and any(w == "-i" or w.startswith(("-i", "--in-place")) for w in rest):
+            return None
+        if w0 == "find" and any(w in ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf", "-fls") for w in rest):
+            return None
+        if w0 in ("sort",) and any(w in ("-o",) or w.startswith("--output") for w in rest):
+            return None
+        if w0 == "awk" and any("system(" in w or "print >" in w or "getline" in w for w in rest):
+            return None
+        return "cap"
+    return None
+
+
 def bash_kind(cmd: str) -> str:
-    from .hooks import classify
     s = re.sub(r"^(\s*cd\s+\S+\s*&&\s*)+", "", cmd or "").strip()
     s = re.sub(r"^([A-Za-z_][A-Za-z0-9_]*=\S*\s+)+", "", s)
     words = s.split()
@@ -86,51 +234,16 @@ def by_kind(sessions: list) -> dict:
     return out
 
 
-def simulate(sessions: list) -> dict:
-    """Replay the hooks on recorded results: what each Bash result would cost with lean's filters, and how
-    many whole reads of long files the Read hook would have turned into an outline first."""
-    from . import filters, hooks
-    out = {}
-    for s in sessions:
-        for r in s["results"]:
-            if r["tool"] != "Bash" or "text" not in r:
-                continue
-            mode = hooks.classify(r["cmd"])
-            k = out.setdefault(r["kind"], {"calls": 0, "before": 0, "after": 0, "filtered": 0})
-            k["calls"] += 1
-            k["before"] += tokens(r["chars"])
-            if mode:
-                header = "PASS x  N lines  log: ~/.lean/logs/x.log" if mode in ("test", "log") else "[lean: N lines, full output: ~/.lean/logs/x.log]"
-                view = (filters.test_view(r["text"], 1 if r["error"] else 0, header) if mode in ("test", "log") and len(r["text"]) > filters.PASS_THROUGH_CHARS
-                        else filters.view(mode, r["text"], 1 if r["error"] else 0, header))
-                after = min(tokens(len(view)), tokens(r["chars"]))
-                k["filtered"] += 1
-            elif r["chars"] > hooks.POST_CAP_CHARS:
-                after = tokens(len(filters.cap_view(r["text"], "[lean: N lines kept in ~/.lean/logs/x.log]")))
-                k["filtered"] += 1
-            else:
-                after = tokens(r["chars"])
-            k["after"] += after
-    return out
-
-
-def kinds_report(sessions: list, sim: dict | None = None) -> list:
+def kinds_report(sessions: list) -> list:
     bk = by_kind(sessions)
     total = sum(v["tokens"] for v in bk.values()) or 1
     L = ["Tool output by kind (tokens Claude read; carried = re-read by later turns):",
-         f"  {'kind':18} {'calls':>5} {'tokens':>8} {'share':>6} {'carried':>8}" + (f" {'with lean':>9} {'saved':>6}" if sim else "")]
+         f"  {'kind':18} {'calls':>5} {'tokens':>8} {'share':>6} {'carried':>8}"]
     for k in sorted(bk, key=lambda k: -bk[k]["tokens"]):
         v = bk[k]
         line = f"  {k:18} {v['calls']:>5} {fmt_tokens(v['tokens']):>8} {v['tokens'] / total:>6.0%} {fmt_tokens(v['carried']):>8}"
-        if sim and k in sim:
-            m = sim[k]
-            saved = 1 - m["after"] / m["before"] if m["before"] else 0
-            line += f" {fmt_tokens(v['tokens'] - m['before'] + m['after']):>9} {saved:>6.0%}"
         L.append(line)
     tot = f"  {'total':18} {sum(v['calls'] for v in bk.values()):>5} {fmt_tokens(total):>8}"
-    if sim:
-        b = sum(m["before"] for m in sim.values()); a = sum(m["after"] for m in sim.values())
-        tot += f" {'':>6} {'':>8} {fmt_tokens(total - b + a):>9} {(b - a) / total:>6.0%}"
     L.append(tot)
     return L
 
@@ -267,9 +380,6 @@ def _instructions(entry: dict, into: dict) -> None:
 
 # ------------------------------------------------------------------ quality signals
 # Signs of work done twice, read from the transcript: a cheaper turn that has to be redone is not cheaper.
-#   log_reopens   a summarized log (~/.lean/logs) opened again: the summary left out something needed
-#   raw_reruns    a command run again with LEAN=0 to see unfiltered output
-#   outline_skips a long file read whole right after lean showed its outline instead
 #   repeats       the same shell command run again in the session (tests after a fix are expected; many is a loop)
 #   fail_streaks  a failed shell command right after another failure
 #   pushes        git push count (each push past the first is often another CI round)
@@ -288,23 +398,12 @@ def _is_ask(d: dict, msg: dict) -> bool:
 
 def _quality_use(s: dict, name: str, inp: dict) -> None:
     q = s["quality"]
-    for k in ("log_reopens", "raw_reruns", "outline_skips", "repeats", "fail_streaks", "pushes", "bash"):
+    for k in ("repeats", "fail_streaks", "pushes", "bash"):
         q.setdefault(k, 0)
     seen = s.setdefault("_cmds", Counter())
-    if name == "Read":
-        f = inp.get("file_path") or ""
-        if ".lean/logs/" in f.replace("\\", "/"):
-            q["log_reopens"] += 1
-        if f in s.setdefault("_outlined", set()) and not inp.get("offset") and not inp.get("limit"):
-            q["outline_skips"] += 1
-            s["_outlined"].discard(f)
-    elif name == "Bash":
+    if name == "Bash":
         cmd = inp.get("command") or ""
         q["bash"] += 1
-        if ".lean/logs/" in cmd:
-            q["log_reopens"] += 1
-        if re.search(r"(^|[\s;&])LEAN=0\b", cmd):
-            q["raw_reruns"] += 1
         if re.search(r"\bgit\s+(-C\s+\S+\s+)?(-c\s+\S+\s+)*push\b", cmd):
             q["pushes"] += 1
         key = " ".join(cmd.split())
@@ -316,8 +415,6 @@ def _quality_use(s: dict, name: str, inp: dict) -> None:
 
 def _quality_result(s: dict, name: str, inp: dict, error: bool, text: str) -> None:
     q = s["quality"]
-    if name == "Read" and error and "lean:" in text and "outline" in text:
-        s.setdefault("_outlined", set()).add(inp.get("file_path") or "")
     if name == "Bash":
         if error and s.get("_last_bash_failed"):
             q["fail_streaks"] = q.get("fail_streaks", 0) + 1
@@ -515,9 +612,6 @@ def suggestions(sm: dict) -> list:
     if mcp > 50_000:
         out.append(f"MCP tool results added {fmt_tokens(mcp)} tokens. Ask connectors for fewer fields or smaller pages.")
     q = sm.get("quality") or {}
-    if q.get("bash") and (q.get("log_reopens", 0) + q.get("raw_reruns", 0)) * 10 > q["bash"]:
-        out.append(f"Summarized output was reopened or re-run raw {q.get('log_reopens', 0) + q.get('raw_reruns', 0)} times in "
-                   f"{q['bash']} shell commands: the summaries hide too much here; show more (raise filters.CAP_CHARS).")
     if sm["opus_helpers"]:
         out.append(f"{len(sm['opus_helpers'])} helper runs used Opus or Fable ({fmt_tokens(sm['opus_helper_effective'])} effective tokens). "
                    "Right for work that needs judgment; for mechanical lookups (find a file, list callers) a cheaper model gives "
@@ -551,8 +645,7 @@ def report(sm: dict, top: int = 8) -> str:
                  f"({u['floor_reads'] / u['total']:.0%}). List prices per model; a subscription is not billed per token.")
     q = sm["quality"]
     if q.get("bash"):
-        L.append(f"Redone work: {q.get('log_reopens', 0)} summarized logs reopened, {q.get('raw_reruns', 0)} raw re-runs (LEAN=0), "
-                 f"{q.get('outline_skips', 0)} outlines skipped, {q.get('repeats', 0)} repeated commands, "
+        L.append(f"Redone work: {q.get('repeats', 0)} repeated commands, "
                  f"{q.get('fail_streaks', 0)} failures in a row, {q.get('pushes', 0)} pushes.")
     e = sm["effective"]
     L.append(f"Lead vs helpers (effective tokens): lead {fmt_tokens(e['lead'])} ({e['lead_share']:.0%}), "
@@ -595,21 +688,19 @@ def history(args) -> int:
         print(f"lean audit --history: no session measurements on origin/{store.REF} for {repo.name} yet")
         return 1
     print(f"Sessions measured in {repo.name} (saved by the Stop hook; newest last):")
-    print(f"  {'when':16} {'reqs':>5} {'asks':>4} {'start':>6} {'max ctx':>8} {'API $':>7} {'$/ask':>6} {'tool out':>8} {'lean saved':>10} {'redone':>6}")
+    print(f"  {'when':16} {'reqs':>5} {'asks':>4} {'start':>6} {'max ctx':>8} {'API $':>7} {'$/ask':>6} {'tool out':>8} {'redone':>6}")
     for r in recs[-args.top * 3:]:
         kinds = r.get("kinds") or {}
         out = sum(v.get("tokens", 0) for v in kinds.values())
-        lean = r.get("lean") or {}
-        saved = tokens(sum(v["before"] - v["after"] for v in lean.values()))
         q = r.get("quality") or {}
-        redone = q.get("log_reopens", 0) + q.get("raw_reruns", 0) + q.get("outline_skips", 0) + q.get("fail_streaks", 0)
+        redone = q.get("repeats", 0) + q.get("fail_streaks", 0)
         usd, asks = r.get("usd"), r.get("asks") or 0
         per = f"{usd / asks:.2f}" if usd and asks else "-"
         print(f"  {r.get('at', '')[:16].replace('T', ' '):16} {r.get('requests', 0):>5} {asks:>4} {fmt_tokens(r.get('start_context', 0)):>6} "
               f"{fmt_tokens(r.get('max_context', 0)):>8} {(f'{usd:.2f}' if usd is not None else '-'):>7} {per:>6} {fmt_tokens(out):>8} "
-              f"{fmt_tokens(saved):>10} {redone if q else '-':>6}")
-    print("  API $ = list-price equivalent (a subscription is not billed per token); redone = logs reopened, raw re-runs,")
-    print("  outlines skipped and failures in a row. Compare like with like: sessions differ in what they were asked.")
+              f"{redone if q else '-':>6}")
+    print("  API $ = list-price equivalent (a subscription is not billed per token); redone = repeated commands and")
+    print("  failures in a row. Compare like with like: sessions differ in what they were asked.")
     return 0
 
 
@@ -628,23 +719,17 @@ def run(args) -> int:
     if not files:
         print(f"lean audit: no transcripts under {base}")
         return 1
-    sim_on = not getattr(args, "no_simulate", False)
-    sessions = [parse_session(f, keep_text=sim_on) for f in files]
+    sessions = [parse_session(f) for f in files]
     if args.project:
         sessions = [s for s in sessions if args.project.lower() in s["project"].lower()]
     sm = summarize(sessions, args.top)
-    sim = simulate(sessions) if sim_on else None
     if args.json:
         sm["kinds"] = by_kind(sessions)
-        sm["simulated"] = sim
         print(json.dumps(sm, indent=1, default=str))
     else:
         print(report(sm, args.top))
         print()
-        print("\n".join(kinds_report(sessions, sim)))
-        if sim:
-            print("  'with lean' replays today's hooks on the recorded output: Bash results that the hooks filter are")
-            print("  re-cut with the same code; other kinds are unchanged. Reads of long files are counted, not replayed.")
+        print("\n".join(kinds_report(sessions)))
         print()
         print("\n".join(length_report(sessions)))
     return 0

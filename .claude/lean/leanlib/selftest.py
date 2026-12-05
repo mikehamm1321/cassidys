@@ -6,7 +6,6 @@ import sqlite3
 import subprocess
 import sys
 
-from . import local
 from .common import HOME, SCRIPTS, SKILL, STATE, TOOLS, repos, roots
 
 
@@ -36,11 +35,6 @@ def run(args) -> int:
     ver = (SKILL / "VERSION").read_text(encoding="utf-8").strip() if (SKILL / "VERSION").exists() else "dev"
     check("lean", True, f"version {ver} at {SKILL} (state in {STATE})")
     check("search index", (STATE / "index.db").exists(), "" if (STATE / "index.db").exists() else "not built here: lean index", warn=True)
-    try:
-        local.check_model(local.MODEL)
-        check("ollama", True, f"{local.MODEL} installed and local")
-    except local.LocalError as e:
-        check("ollama (optional)", False, str(e), warn=True)
     tests = TOOLS / "tests" if TOOLS else None
     if args.quick or not (tests and tests.is_dir()):
         check("unit tests", True, "skipped (" + ("--quick" if args.quick else "tests ship with the repo copy only") + ")")
@@ -57,7 +51,6 @@ def run(args) -> int:
     settings = here / ".claude" / "settings.json"
     wired = settings.exists() and 'lean.py\\" hook ' in settings.read_text(encoding="utf-8", errors="replace")
     check("hooks in this repo", wired, str(settings) if wired else f"not wired in {here.name}: python claude-home/tools/rollout.py {here}", warn=True)
-    check("bash for wrapped commands", bool(shutil.which("bash")), shutil.which("bash") or "not on PATH: output filtering needs Git Bash", warn=True)
     if (here / ".git").exists() and store.has_origin(here):
         ok = store.fetch(here)
         check("shared checkpoints", ok, f"origin/{store.REF}" if ok else f"origin/{store.REF} not fetched (none yet, or offline)", warn=True)

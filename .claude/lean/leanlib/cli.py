@@ -2,11 +2,11 @@ import argparse
 import os
 import sys
 
-from . import assets, audit, codex, codextrust, baseline, checkpoint, filters, floor, hooks, prepush, local, nightly, outline, projects, runner, search, section, selftest
+from . import assets, audit, baseline, checkpoint, codextrust, filters, floor, hooks, outline, prepush, projects, runner, search, section, selftest
 
 
 def build() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="lean", description="Deterministic helpers that save Claude tokens.")
+    ap = argparse.ArgumentParser(prog="lean", description="Optional deterministic helpers, run by hand. Nothing here changes what an agent reads.")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("audit", help="measure Claude Code token use from transcripts")
@@ -15,7 +15,6 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("--top", type=int, default=8)
     p.add_argument("--transcripts", help="folder of transcripts (default ~/.claude/projects)")
     p.add_argument("--transcript", action="append", help="one session's .jsonl (repeatable); ignores --days")
-    p.add_argument("--no-simulate", action="store_true", help="skip replaying lean's filters on recorded output")
     p.add_argument("--history", action="store_true", help="per-session measurements saved by the hooks on the shared branch")
     p.add_argument("--codex", action="store_true", help="measure Codex sessions (~/.codex/sessions) instead")
     p.add_argument("--json", action="store_true")
@@ -34,7 +33,6 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("--timeout", type=float, default=3600)
     p.add_argument("--shell", action="store_true", help='run through the shell; pass the whole line as one argument: -- "a && b"')
     p.add_argument("--verbose", action="store_true", help="show problem lines even on success")
-    p.add_argument("--explain", action="store_true", help="on failure, add a local model's first guess")
     p.add_argument("cmd", nargs=argparse.REMAINDER)
     p.set_defaults(fn=runner.run)
 
@@ -44,18 +42,10 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("--codex", help="path to the codex CLI (default: the one on PATH)")
     p.set_defaults(fn=codextrust.run)
 
-    p = sub.add_parser("hook", help="Claude Code hook entry point (reads the hook JSON on stdin)")
-    p.add_argument("event", choices=sorted(hooks.HANDLERS) + ["bg", "exec"])
+    p = sub.add_parser("hook", help="hook entry point for Claude Code and Codex (reads the hook JSON on stdin)")
+    p.add_argument("event")  # unknown events (from an older settings file) do nothing
     p.add_argument("extra", nargs="*")
     p.set_defaults(fn=hooks.run)
-
-    p = sub.add_parser("digest", help="print the summary view of a finished command's log (used by the hooks)")
-    p.add_argument("log")
-    p.add_argument("--code", type=int, default=0)
-    p.add_argument("--mode", choices=["test", "log", "json", "cap"], default="cap")
-    p.add_argument("--cmd", default="")
-    p.add_argument("--session", default="")
-    p.set_defaults(fn=hooks.digest)
 
     p = sub.add_parser("json", help="compact JSON on stdin (drop URL/id fields and empty values)")
     p.set_defaults(fn=lambda a: print(filters.view("json", sys.stdin.read(), 0, "[lean json]")) or 0)
@@ -112,11 +102,6 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("repo", nargs="?")
     p.set_defaults(fn=checkpoint.resume)
 
-    p = sub.add_parser("nightly", help="run the checks listed in config; write ~/.lean/NIGHTLY.md")
-    p.add_argument("--only", action="append")
-    p.add_argument("--schedule", action="store_true", help="print the Windows Task Scheduler command")
-    p.set_defaults(fn=nightly.run)
-
     p = sub.add_parser("baseline", help="save or compare before/after numbers")
     p.add_argument("action", choices=["save", "compare"])
     p.add_argument("name")
@@ -129,16 +114,6 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("--quick", action="store_true", help="skip the unit tests")
     p.set_defaults(fn=selftest.run)
 
-    p = sub.add_parser("local", help="ask the local Ollama model (loopback only)")
-    p.add_argument("--task", required=True)
-    p.add_argument("--file", action="append")
-    p.add_argument("--json", action="store_true")
-    p.add_argument("--effort", choices=["low", "medium", "high"], default="low")
-    p.add_argument("--max-tokens", type=int, default=6000)
-    p.add_argument("--timeout", type=float, default=240)
-    p.add_argument("--model")
-    p.add_argument("--no-stdin", action="store_true")
-    p.set_defaults(fn=local.run)
     return ap
 
 

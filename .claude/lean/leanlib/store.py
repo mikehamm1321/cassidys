@@ -8,10 +8,15 @@ never touched, and nothing appears in a pull request. A new session anywhere (cl
 fetches the branch and reads the newest checkpoint. With no origin or no network the same commit stays
 local (refs/lean/checkpoints) and in ~/.lean, and the next push carries it.
 
-What leaves the machine is cleaned first. Every string that goes into a commit has credential-shaped text replaced
-(`redact`). The conversation fields (goal, last ask, last reply, tasks, the note) go to the shared branch only when
-the repo is known to be private on GitHub (checked once a week without credentials: a public repo answers the API,
-a private one does not; any doubt counts as public). Otherwise they stay in ~/.lean on this machine.
+What leaves the machine is cleaned first, in one place: every file lean commits passes `shared_copy` inside
+`_commit`, whichever path wrote it (automatic, manual, offline, before compaction, deferred push). Credential-shaped
+text is replaced (`redact`). What is shared is the technical handoff: git state, the written note and the open tasks,
+the last two only when the repo is known to be private (a folder origin, or a GitHub repo the API does not show without
+credentials, checked once a week; any doubt counts as public). The raw conversation (first ask, latest ask and reply)
+is never committed: it stays in ~/.lean on the machine that wrote it.
+
+A push is always one new commit on origin's own tip, never this machine's unpushed commits: the files those changed
+are carried onto it (when origin changed the same file meanwhile, the newer copy wins) and cleaned again on the way.
 """
 import json
 import os
@@ -31,7 +36,8 @@ REMOTE = "refs/lean/remote"       # last fetched copy of the shared branch
 ENV = {"GIT_TERMINAL_PROMPT": "0", "GIT_AUTHOR_NAME": "lean", "GIT_AUTHOR_EMAIL": "lean@localhost",
        "GIT_COMMITTER_NAME": "lean", "GIT_COMMITTER_EMAIL": "lean@localhost"}
 KEEP_DAYS = 45
-PRIVATE_FIELDS = ("goal", "last_user", "last_reply", "tasks", "note")  # shared only from private repos
+LOCAL_FIELDS = ("goal", "last_user", "last_reply")  # the raw conversation: never committed, kept in ~/.lean
+PRIVATE_FIELDS = ("tasks", "note")                  # the written handoff: committed only from private repos
 
 SECRET_RES = [re.compile(p) for p in (
     r"sk-ant-[A-Za-z0-9_-]{16,}", r"sk-(?:proj-)?[A-Za-z0-9_-]{20,}", r"(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{12,}",
@@ -94,12 +100,25 @@ def is_private(repo: Path) -> bool:
     return private
 
 
-def shared_copy(repo: Path, data: dict) -> dict:
-    """What goes to the shared branch: redacted, and without the conversation unless the repo is private."""
+def has_handoff(data) -> bool:
+    return isinstance(data, dict) and any(data.get(k) for k in PRIVATE_FIELDS)
+
+
+def shared_copy(repo: Path, data: dict, private: bool | None = None) -> dict:
+    """What may go into a commit (and so to origin): redacted, never the raw conversation, and the note and open
+    tasks only when the repo is private. `private` is the caller's answer from is_private, when it already has one."""
     data = redact(data)
-    if any(data.get(k) for k in PRIVATE_FIELDS) and not is_private(repo):
-        data = {k: v for k, v in data.items() if k not in PRIVATE_FIELDS}
-        data["conversation"] = "kept on the machine that wrote it (repo not known to be private)"
+    if not isinstance(data, dict):
+        return data
+    drop = [k for k in LOCAL_FIELDS if k in data]
+    if has_handoff(data) and not (is_private(repo) if private is None else private):
+        drop += [k for k in PRIVATE_FIELDS if k in data]
+    if not drop:
+        return data
+    held = any(data.get(k) for k in drop)
+    data = {k: v for k, v in data.items() if k not in drop}
+    if held:
+        data["conversation"] = "kept on the machine that wrote it"
     return data
 
 
@@ -155,8 +174,14 @@ def read_all(repo: Path, folder: str) -> list:
     return list(seen.values())
 
 
+def _rev(repo: Path, ref: str) -> str:
+    return _git(repo, "rev-parse", "--verify", "-q", ref)[1] if ref else ""
+
+
 def _commit(repo: Path, files: dict, base: str, message: str) -> str:
-    """A commit on top of base with these files replaced (value None removes). Returns its id, or ''."""
+    """A commit on top of base with these files replaced (value None removes). Returns its id, or ''.
+    The only place lean puts data into git: every file passes shared_copy here."""
+    private = None  # asked at most once per commit, and only when a file holds a note or tasks
     with tempfile.TemporaryDirectory() as d:
         env = {"GIT_INDEX_FILE": str(Path(d) / "index")}
         if base:
@@ -165,7 +190,10 @@ def _commit(repo: Path, files: dict, base: str, message: str) -> str:
             if data is None:
                 _git(repo, "update-index", "--force-remove", path, env=env)
                 continue
-            code, blob = _git(repo, "hash-object", "-w", "--stdin", input_text=json.dumps(redact(data), indent=1, ensure_ascii=False))
+            if private is None and has_handoff(data):
+                private = is_private(repo)
+            clean = shared_copy(repo, data, private=bool(private))
+            code, blob = _git(repo, "hash-object", "-w", "--stdin", input_text=json.dumps(clean, indent=1, ensure_ascii=False))
             if code != 0:
                 return ""
             _git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},{path}", env=env)
@@ -177,29 +205,84 @@ def _commit(repo: Path, files: dict, base: str, message: str) -> str:
         return commit if code == 0 else ""
 
 
+def _old(path: str) -> bool:
+    """A measurement past KEEP_DAYS (sessions/<date>-<id>.json), dropped so the branch stays small."""
+    cutoff = time.strftime("%Y-%m-%d", time.gmtime(time.time() - KEEP_DAYS * 86400))
+    return path.startswith("sessions/") and path[len("sessions/"):][:10] < cutoff
+
+
 def _expired(repo: Path, base: str) -> dict:
-    """Old measurements to drop, so the branch stays small."""
     if not base:
         return {}
-    cutoff = time.strftime("%Y-%m-%d", time.gmtime(time.time() - KEEP_DAYS * 86400))
     _, out = _git(repo, "ls-tree", "--name-only", f"{base}:sessions")
-    return {f"sessions/{x}": None for x in out.splitlines() if x[:10] < cutoff}
+    return {f"sessions/{x}": None for x in out.splitlines() if _old(f"sessions/{x}")}
+
+
+def _remote_tip(repo: Path):
+    """Origin's tip of the shared branch, fetched into refs/lean/remote: its id; '' when origin answers and has no
+    such branch; None when origin cannot be reached."""
+    if fetch(repo):
+        return _rev(repo, REMOTE)
+    code, _ = _git(repo, "ls-remote", "--exit-code", "origin", f"refs/heads/{REF}", timeout=8)
+    if code == 2:  # reachable, no such branch (new, or removed on purpose): forget the stale copy
+        _git(repo, "update-ref", "-d", REMOTE)
+        return ""
+    return None
+
+
+def _blob(repo: Path, tip: str, path: str) -> str:
+    return _rev(repo, f"{tip}:{path}") if tip else ""
+
+
+def _pending(repo: Path, remote: str, local: str) -> dict:
+    """{path: data} for the files this machine's unpushed commits (refs/lean/checkpoints ahead of origin) changed.
+    A file origin also changed since they forked keeps the copy with the newer "at"; on a tie, origin's."""
+    if not local or local == remote:
+        return {}
+    if remote and _git(repo, "merge-base", "--is-ancestor", local, remote)[0] == 0:
+        return {}  # origin already has all of it
+    fork = _git(repo, "merge-base", remote, local)[1] if remote else ""
+    _, out = _git(repo, "log", "--format=", "--name-only", "--no-renames", f"{remote}..{local}" if remote else local)
+    carry = {}
+    for path in sorted({x.strip() for x in out.splitlines() if x.strip()}):
+        mine = _blob(repo, local, path)
+        theirs = _blob(repo, remote, path)
+        if not mine or mine == theirs or _old(path):
+            continue  # removed or expired here, or origin has the same copy
+        data = read(repo, path, local)
+        if data is None:
+            continue
+        if theirs and theirs != _blob(repo, fork, path):  # origin changed it too
+            if data.get("at", "") <= (read(repo, path, remote) or {}).get("at", ""):
+                continue
+        carry[path] = data
+    return carry
 
 
 def write(repo: Path, files: dict, message: str, push: bool = True) -> str:
-    """Commit files on top of the shared branch and push; on a race, fetch and redo (3 tries).
-    Returns 'pushed', 'local' (saved here, not pushed) or 'failed'."""
+    """Commit files and push them to the shared branch; on a race, fetch and redo (3 tries).
+    Returns 'pushed', 'local' (saved here, not pushed) or 'failed'.
+
+    Online, the commit goes on origin's tip (or starts the branch) and carries what earlier writes here could not push
+    (see _pending), so a deferred update is never dropped and this machine's own commits never leave it. Offline, with
+    push=False or with no origin, it goes on refs/lean/checkpoints and waits for the next write that can push."""
     online = push and has_origin(repo)
     for _ in range(3):
-        fetched = online and fetch(repo)
-        base = _git(repo, "rev-parse", "--verify", "-q", REMOTE if fetched else LOCAL)[1]
-        if not base and fetched is False and online:
-            base = _git(repo, "rev-parse", "--verify", "-q", LOCAL)[1]  # branch not on origin yet
-        commit = _commit(repo, {**_expired(repo, base), **files}, base, message)
+        remote = _remote_tip(repo) if online else None
+        local = _rev(repo, LOCAL)
+        if remote is None:
+            base, carry = local or _rev(repo, REMOTE), {}
+        else:
+            base, carry = remote, _pending(repo, remote, local)
+            if not files and not carry:
+                if local != remote and remote:
+                    _git(repo, "update-ref", LOCAL, remote)
+                return "pushed"  # nothing waiting
+        commit = _commit(repo, {**_expired(repo, base), **carry, **files}, base, message)
         if not commit:
             return "failed"
         _git(repo, "update-ref", LOCAL, commit)
-        if not online:
+        if remote is None:
             return "local"
         code, _ = _git(repo, "push", "--quiet", "origin", f"{commit}:refs/heads/{REF}", timeout=30)
         if code == 0:
@@ -212,26 +295,32 @@ def safe_name(branch: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", branch or "detached")[:120]
 
 
-def save_checkpoint(repo: Path, data: dict, push: bool = True) -> str:
+def save_checkpoint(repo: Path, data: dict, push: bool = True, extra: dict | None = None, message: str = "") -> str:
+    """The one way a checkpoint is saved: the whole of it in ~/.lean (credentials redacted, conversation kept; it never
+    leaves this machine from there), and through write() (so shared_copy) to the shared branch, with any extra files."""
     branch = data.get("branch") or "detached"
-    local = STATE / "checkpoints" / f"{repo.name}--{safe_name(branch)}.json"
-    local.parent.mkdir(parents=True, exist_ok=True)
     data = redact(data)
-    local.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
-    shared = shared_copy(repo, data) if push else data  # push=False stays in refs/lean/checkpoints until a later push
-    return write(repo, {f"checkpoints/{safe_name(branch)}.json": shared}, f"checkpoint {branch}: {data.get('kind', 'auto')}", push)
+    try:
+        local = STATE / "checkpoints" / f"{repo.name}--{safe_name(branch)}.json"
+        local.parent.mkdir(parents=True, exist_ok=True)
+        local.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    files = {f"checkpoints/{safe_name(branch)}.json": data, **(extra or {})}
+    return write(repo, files, message or f"checkpoint {branch}: {data.get('kind', 'auto')}", push)
 
 
 def latest(repo: Path, branch: str = "", do_fetch: bool = True) -> tuple:
     """(newest checkpoint of any branch, the newest for this branch); either may be None."""
     if do_fetch:
         fetch(repo)
-    found = read_all(repo, "checkpoints")
+    found = []  # this machine's own copies first: on a tie they win over the shared copy, which may lack the conversation
     for p in (STATE / "checkpoints").glob(f"{repo.name}--*.json"):
         try:
             found.append(json.loads(p.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             pass
+    found += read_all(repo, "checkpoints")
     if not found:
         return None, None
     key = lambda d: d.get("at", "")
