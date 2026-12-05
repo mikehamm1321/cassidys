@@ -1,4 +1,6 @@
-"""lean run: run a command, keep the full output on disk, print a short summary.
+"""lean run (by hand only): run a command, keep the full output on disk, print a summary: count lines, failing files,
+a build's page list and, on a failure, the distinct error lines. Each part has a limit (filters.test_view,
+reference.md); the log keeps everything.
 
 A passing test suite can print thousands of lines; Claude needs one: it passed. A failing one needs the
 failing lines, not the other 9,000. The log stays in ~/.lean/logs/<folder>/ for the rare case the summary is not enough.
@@ -44,8 +46,44 @@ def digest(lines: list, max_signal: int = 12) -> tuple:
             order.append(key)
         groups[key][1] += 1
     signal = [groups[k] for k in order][:max_signal]
-    summary = [ln.strip()[:200] for ln in lines if SUMMARY.search(ln) and not SIGNAL.search(ln)][-4:]
+    summary = totals(lines) or [ln.strip()[:200] for ln in lines if SUMMARY.search(ln) and not SIGNAL.search(ln)][-4:]
     return signal, summary, len(order)
+
+
+# Count lines a runner prints at the end, kept whole whether they say passed, failed, skipped or cancelled
+# (vitest/jest, node --test TAP, pytest, unittest, go, cargo, tsc, eslint). Per-file pass lines are not totals.
+TOTALS = re.compile(
+    r"^\s*(#\s*(tests|suites|pass|fail|cancelled|skipped|todo|duration_ms)\s+[\d.]+\s*$|Test Files\s|Tests?\s+\d|Tests?:\s|"
+    r"Test Suites:|Snapshots:|Duration\s|Ran \d+ tests?|=+ .*\b\d+ (passed|failed|errors?|skipped|deselected)\b|"
+    r"(OK|FAILED)( \(.*\))?\s*$|Found \d+ errors?|[✖×]?\s*\d+ problems? \(|test result:|\d+ (passed|failed);)", re.I)
+# A failing test file, test or type-checked file, as each runner names it.
+FAIL_FILE = re.compile(
+    r"^\s*(FAIL\s+\S+|not ok \d+ - .+|FAILED \S+|ERROR \S+::\S+|--- FAIL: \S+|FAIL\t\S+|[×✗✖]\s+\S+.*|"
+    r"\S+\.(ts|tsx|js|jsx|mjs|cjs|vue|svelte|py|go|rs)\(\d+,\d+\): error .*|"
+    r"\S+\.(ts|tsx|js|jsx|mjs|cjs|vue|svelte|py|go|rs):\d+(:\d+)?:? .*\berror\b.*)")
+# A build's list of pages (Next.js route table and its legend).
+PAGES = re.compile(r"^\s*(Route \((app|pages)\)|[┌├└│]\s|\+ First Load JS|ƒ Middleware|[○●ƒ◐λ]\s+\()")
+
+
+def _unique(xs: list, n: int) -> list:
+    seen, out = set(), []
+    for x in xs:
+        if x not in seen:
+            seen.add(x)
+            out.append(x)
+    return out[-n:]
+
+
+def totals(lines: list) -> list:
+    return _unique([ln.strip()[:300] for ln in lines if TOTALS.search(ln)], 16)
+
+
+def failing_files(lines: list) -> list:
+    return _unique([ln.strip()[:300] for ln in lines if FAIL_FILE.search(ln) and not NOT_SIGNAL.search(ln)], 60)
+
+
+def build_pages(lines: list) -> list:
+    return [ln.rstrip()[:200] for ln in lines if PAGES.search(ln)][:400]
 
 
 def resolve(cmd: list) -> list:
@@ -114,15 +152,5 @@ def run(args) -> int:
     if code == 0 and args.verbose and signal:
         for text, n, at in signal:
             print(f"  L{at}{' x' + str(n) if n > 1 else ''}: {text}")
-    if code != 0 and args.explain:
-        from . import local
-        excerpt = "\n".join(t for t, _, _ in signal) + "\n---\n" + "\n".join(lines[-40:])
-        guess = local.ask("In at most 5 short bullets: what most likely failed and the first thing to check. "
-                          "Quote the exact error line. Say 'unclear' if the log does not show it.",
-                          excerpt[-12000:], effort="low", max_tokens=1500, quiet=True)
-        if guess:
-            print("  local model guess (unchecked):")
-            for g in guess.strip().splitlines()[:6]:
-                print(f"    {g[:200]}")
     sys.stdout.flush()
     return code

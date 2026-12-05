@@ -23,18 +23,6 @@
         ]
       }
     ],
-    "PostToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python -B -c \"import runpy,subprocess,sys;sys.argv=['lean.py','hook','post-tool','codex'];runpy.run_path(subprocess.check_output(['git','rev-parse','--show-toplevel'],text=True).strip()+'/.claude/lean/lean.py',run_name='__main__')\"",
-            "timeout": 15
-          }
-        ]
-      }
-    ],
     "PreCompact": [
       {
         "hooks": [

@@ -1,19 +1,20 @@
 """What Claude sees from a long command: three honest views of a full log kept on disk.
 
-    test  tests, builds, type checks: one line on a pass; on a failure every distinct failure with the lines
-          that follow it (the assertion, the stack), the summary and the tail. Nothing is hidden on failure
-          that the budget allows; the log path is always printed.
+    test  tests, builds, type checks: count lines (passed, failed, skipped, cancelled), failing files and a build's
+          page list, pass or fail; on a failure also the distinct error lines with the lines that follow them (the
+          assertion, the stack) and the tail. Each part is capped (the last 16 count lines and 60 failing files, the
+          first 400 page lines, 40 error lines and 120 lines of detail); the log path is always printed.
     json  API answers (gh api, curl): the same data without URL and id fields, empty values and avatar
           noise; users and repos shortened to their names; long arrays cut with a count.
     cap   anything else (git, grep, cat): short output passes through unchanged; long lines are cut and a
           long output shows its head and tail with the log path, so Claude can grep or sed the rest.
 
-Used by `lean run`, `lean digest` (the hooks) and `lean json`. The command's exit code is never changed here.
+Used only by commands run by hand: `lean run` and `lean json`. No hook calls this. The command's exit code is never changed here.
 """
 import json
 import re
 
-from .runner import digest as _digest
+from .runner import build_pages, digest as _digest, failing_files
 
 PASS_THROUGH_CHARS = 2_000  # smaller than this: show as is in every mode
 CAP_CHARS = 10_000          # cap mode shows output up to this size whole
@@ -56,14 +57,19 @@ def failure_blocks(lines: list, signal: list, budget: int = FAIL_BUDGET) -> list
 def test_view(text: str, code: int, header: str) -> str:
     lines = text.splitlines()
     signal, summary, kinds = _digest(lines, max_signal=40)
-    if code == 0:
-        L = [header]
-        L += [f"  {s}" for s in summary]
-        return "\n".join(L)
-    if len(text) <= PASS_THROUGH_CHARS * 2:  # a short failure: the whole output is the clearest view
+    failed, pages = failing_files(lines), build_pages(lines)
+    if code != 0 and len(text) <= PASS_THROUGH_CHARS * 2:  # a short failure: the whole output is the clearest view
         return header + "\n" + text.rstrip()
     L = [header]
     L += [f"  {s}" for s in summary]
+    if failed:
+        L.append(f"  failing ({len(failed)}):")
+        L += [f"    {f}" for f in failed]
+    if pages:
+        L.append("  pages:")
+        L += [f"    {x}" for x in pages]
+    if code == 0:
+        return "\n".join(L)
     if signal:
         L.append(f"  {kinds} distinct problem lines; each with the lines after it:")
         L += failure_blocks(lines, signal)

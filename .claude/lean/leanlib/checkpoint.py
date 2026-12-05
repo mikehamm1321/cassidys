@@ -4,8 +4,9 @@
     lean resume [REPO]                                                     brief + last checkpoint + what moved since
 
 A checkpoint is one small JSON file per branch on the repo's `claude/lean-checkpoints` branch (see store.py),
-so a new session on any machine finds it; ~/.lean/checkpoints keeps a local copy. It holds the note, the goal,
-latest ask and reply, open tasks, branch, commit and uncommitted paths. The hooks write one by themselves
+so a new session on any machine finds it. The shared copy is the technical handoff: branch, commit, uncommitted
+paths and, from a private repo, the note and open tasks. ~/.lean/checkpoints keeps the whole of it on this machine,
+including the goal and the latest ask and reply, which are never committed. The hooks write one by themselves
 (at compaction, after a merge or finished step, every ten minutes at Stop); the SessionStart hook prints it.
 """
 import os
